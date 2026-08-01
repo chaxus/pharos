@@ -25,41 +25,38 @@
 | **web（网页）**   | `apps/web`          | TS       | 设备门户 + 自渲染终端 (xterm) + 命令日志 (IndexedDB) + OIDC 登录（PKCE）。                      |
 | protocol          | `packages/protocol` | TS       | 三方共享的线协议类型（单一事实来源）；中转的 Rust serde 结构体镜像它。                          |
 
-## 快速开始（本地）
+## 快速开始
 
 前置：Node ≥22、pnpm、Rust(cargo)、每台设备装 `ttyd` + `tmux`。
 
-一条命令起全栈（ttyd + 中转 + agent + 网页），本地开发**不需要跑 IdP**：
+**改代码 / 先看看效果** —— 一条命令起全栈，不需要 IdP、不需要公网：
 
 ```bash
 pnpm install
 cd apps/relay-rs && cargo build --release && cd ../..
-bash scripts/dev.sh          # 然后开 http://localhost:5173
-bash scripts/dev-stop.sh     # 停
+pnpm dev          # ttyd + 中转 + agent + vite，然后开 http://localhost:5173
+pnpm dev:stop     # 停
 ```
 
-手动起的话：
+**真正拿来用** —— 完整步骤见 **[上手指南](./docs/getting-started.md)**。两条路线：
+
+| | 路线 A · 自用（推荐） | 路线 B · 公开给别人用 |
+|---|---|---|
+| 网络 | **Tailscale 内网**，不用公网/域名 | 公网 VPS + 域名 + TLS |
+| 身份 | Tailscale 就是门 | 外部 OIDC（Dex/Logto） |
+| 上手 | **~20 分钟** | 半天起步 |
+
+路线 A 的关键：中转带上 `WEB_DIR` 就会**顺带托管网页**，所以
+不需要 Vercel / Cloudflare Pages / 另跑一个 vite——**一个二进制搞定全部**，也没有跨域问题。
 
 ```bash
-# 1) 每台设备本地起一个终端服务（仅绑回环，无需域名）
-#    -a + launcher 支持「项目级会话」（每项目一个 tmux 会话+目录）；设备级默认 main
-ttyd -p 7681 -i lo0 -W -a -c <user>:<强随机密码> ./scripts/tether-tmux.sh
-
-# 2) 起中转（Rust；生产部署到你的公网机器/VPS）
-#    本地开发用 TETHER_DEV_USER 免登录；生产改成 OIDC_ISSUER + OIDC_AUDIENCE
-cd apps/relay-rs && cargo build --release
-TETHER_DB=./dev.db TETHER_DEV_USER=me@local PORT=8787 ./target/release/tether-relay
-
-# 3) 在网页里「生成设备令牌」，填进 apps/agent/.env（DEVICE_TOKEN=），然后
-pnpm --filter @tether/agent start
-
-# 4) 网页
-pnpm --filter @tether/web dev
+TETHER_DB=~/.tether/tether.db TETHER_DEV_USER=me \
+WEB_DIR=$(pwd)/apps/web/dist BIND=<你的 tailnet IP> \
+./apps/relay-rs/target/release/tether-relay
 ```
 
-生产是**跨域 + 外部 IdP 登录**：网页静态托管在一个域名，中转在云端 VPS，身份由标准 OIDC
-（Dex / Logto / 任意）签发，中转本地验签。配置见 [`apps/relay-rs/README.md`](./apps/relay-rs/README.md)
-与 [`apps/web/.env.example`](./apps/web/.env.example)。
+> ⚠️ `TETHER_DEV_USER` 会跳过身份验签，靠的是"网络层已经是门"。
+> **`BIND` 必须绑内网地址**，绝不能 `0.0.0.0` + 公网 IP。详见 [SECURITY.md](./SECURITY.md)。
 
 ## 部署与费用
 

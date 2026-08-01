@@ -16,6 +16,7 @@
 - `apps/agent` — 设备常驻 Node 守护进程，拨出连中转（带 `DEVICE_TOKEN`）+ 桥接本地 ttyd。
 - `apps/web` — 网页(xterm 终端 + 设备门户 + IndexedDB 日志 + 项目维度 + 设备令牌自助，套 ranui)。**跨域**：连 `VITE_RELAY_URL`，身份走 OIDC PKCE 登录（`lib/auth.ts`，用 id_token 当凭据）、WS 带 `?token=`、API 带 Bearer。本地开发三个 VITE_ 变量留空 → 走 vite 代理 + 中转的 `TETHER_DEV_USER` 免登录。
 - `changelog/` — 决策与踩坑复盘记录。
+- `docs/getting-started.md` — 上手指南（路线 A 自用 = Tailscale 内网 + `WEB_DIR` 让中转顺带托管网页；路线 B 公开 = 公网 + OIDC）。
 
 ## 工程约定
 
