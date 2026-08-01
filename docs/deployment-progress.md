@@ -1,5 +1,8 @@
 # 部署进度快照 / 恢复清单
 
+> 📖 **要照着做部署，请看 [getting-started.md](./getting-started.md)** —— 那里是整理好的操作步骤
+> （路线 A 自用 / 路线 B 公开）。本文件是**作者的部署日志**，记"做到哪了"，不是使用指南。
+>
 > ⚠️ **动手前先读 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。**
 > 定位在 2026-08 复盘后收窄了，**本文件的阶段 3-5（Dex、GitHub OAuth、橙云、防火墙锁 CF）
 > 在「自用」路线下可以整个跳过** —— 自己用几台自己的机器时，Tailscale 内网 + 预共享密钥就够，

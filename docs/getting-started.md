@@ -10,8 +10,7 @@
 | 要准备 | 一个 Tailscale 账号 | 域名 + VPS + IdP + 反代 |
 | 上手时间 | **~20 分钟** | 半天起步 |
 
-> 绝大多数人要的是 **A**。B 见 [apps/relay-rs/README.md](../apps/relay-rs/README.md) 和
-> [deployment-progress.md](./deployment-progress.md)。
+> 绝大多数人要的是 **A**（下面第一节）。B 在[后半篇](#路线-b公开给别人用)。
 > 为什么这么分，见 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。
 
 ---
@@ -190,3 +189,223 @@ lsof -tiTCP:8787 | xargs kill              # 端口
 - ttyd 只绑 `127.0.0.1`（`-i lo0`），再加 basic-auth 兜底
 - 每台设备一个独立令牌，网页上点「吊销」即时失效并踢掉在线连接
 - 完整威胁模型见 [SECURITY.md](../SECURITY.md)
+
+---
+
+# 路线 B：公开给别人用
+
+> ⚠️ **先读这段再动手。**
+>
+> 1. **代码已就绪，但从没和真实 IdP 对接过。** 中转的 OIDC 验签有 23 项测试，
+>    但测的是仓库自带的 **mock IdP**。跟真的 Dex 第一次联调，大概率要来回调几次
+>    （redirect URI 严格匹配、`aud` 的具体形态、issuer 尾斜杠……）。**预留调试时间。**
+> 2. **你要为别人的远程 shell 负责。** 给不认识的人开号 = 你成了"远程 shell 服务商"，
+>    要准备滥用处理、备份、监控。给家人/同事开号则轻得多。这个分界见
+>    [changelog/0007 §2](../changelog/0007-positioning-and-competitive-review.md)。
+>
+> 只是想自己多台机器用？**回去用路线 A**，别走这条。
+
+## 0. 架构
+
+```
+Cloudflare（橙云代理，藏源站 IP + 免费 DDoS 防护）
+   ├─ auth.example.com ──▶ Caddy ──▶ Dex     (127.0.0.1:5556)   签发 JWT + 暴露 JWKS
+   └─ term.example.com ──▶ Caddy ──▶ 中转    (127.0.0.1:8787)   网页 + API + WS
+                                       ▲
+                     各设备 agent ──────┘  DEVICE_TOKEN，主动出站
+```
+
+**关键简化**：中转带 `WEB_DIR` 把网页一起托管了，所以网页和 API **同源**——
+不用单独部署前端（CF Pages / Vercel 都不需要），也**不用配 CORS**。
+
+> 早期设计是"网页托管在别处 + 跨域 + CORS"（changelog/0004），`WEB_DIR` 之后那套不必要了。
+
+## 1. 前置
+
+- 一台公网 VPS（1GB 内存够：Dex ~25MB + 中转 ~20MB + Caddy ~30MB + 系统 ~150MB）
+- 一个域名，两条 A 记录 `auth` / `term` 指向 VPS
+- **先用灰云（DNS only）**，等 Caddy 把证书签下来再切橙云
+- 建 1GB swap（1GB 内存机器保险），**记得写进 `/etc/fstab`**，否则重启就丢
+
+## 2. GitHub OAuth App（Dex 的上游身份源）
+
+GitHub → Settings → Developer settings → OAuth Apps → New：
+
+- Homepage URL：`https://auth.example.com`
+- **Authorization callback URL：`https://auth.example.com/callback`** ← 是 Dex 的地址，不是 tether 的
+
+拿到 Client ID 和 Secret（Secret 只显示一次）。
+
+> 一个 OAuth App 只能填一个回调。**回调落在 Dex 上**，以后加别的应用都复用这一个 Dex，
+> 不用再注册 OAuth App —— 这正是引入 IdP 的意义。
+
+## 3. Caddy（自动 TLS）
+
+```bash
+# /etc/caddy/Caddyfile
+auth.example.com {
+    reverse_proxy 127.0.0.1:5556
+}
+term.example.com {
+    reverse_proxy 127.0.0.1:8787   # WebSocket 自动支持，不用额外配置
+}
+```
+
+```bash
+sudo systemctl reload caddy
+curl -I https://term.example.com     # 证书应已自动签好
+```
+
+## 4. Dex
+
+官方没有 Linux 二进制发布，用 Docker：
+
+```yaml
+# /etc/dex/config.yaml
+issuer: https://auth.example.com
+storage:
+  type: sqlite3
+  config: { file: /var/lib/dex/dex.db }
+web:
+  http: 0.0.0.0:5556          # 容器内监听；对外只经 Caddy
+  allowedOrigins:             # ← 必填！见下面的坑
+    - 'https://term.example.com'
+connectors:
+  - type: github
+    id: github
+    name: GitHub
+    config:
+      clientID: <GitHub OAuth App 的 Client ID>
+      clientSecret: <Secret>
+      redirectURI: https://auth.example.com/callback
+staticClients:
+  - id: tether-web
+    name: tether
+    public: true              # ← 必须。public client 才允许 PKCE、且不要 secret
+    redirectURIs:
+      - 'https://term.example.com/'   # ← 网页根路径，结尾斜杠要有
+```
+
+⚠️ **四个最容易卡住的点**：
+
+1. **`web.allowedOrigins` 必须填网页的源。** Dex **默认完全不开 CORS**——不配这项，
+   浏览器 fetch `.well-known/openid-configuration` 和 `/token` 会**直接被拦**。
+   症状是点了登录毫无反应、只在浏览器 console 里看到 CORS 报错，很难联想到是 IdP 的配置。
+   > 中转那边同源所以不用 CORS，但**网页 ↔ Dex 之间始终是跨域的**（`term.*` fetch `auth.*`），
+   > 这一层躲不掉。
+2. `public: true` **且不写 `secret`** —— 写了 secret 就不是 public client，PKCE 换 token 会被拒
+3. `redirectURIs` **精确匹配**，差一个斜杠都不行。网页用的是 `location.origin + location.pathname`，
+   部署在根路径就是 `https://term.example.com/`
+4. `issuer` 必须和中转的 `OIDC_ISSUER` **完全一致**（尾斜杠也算）
+
+```bash
+sudo docker run -d --name dex --restart unless-stopped \
+  -p 127.0.0.1:5556:5556 \
+  -v /etc/dex:/etc/dex:ro -v /var/lib/dex:/var/lib/dex \
+  ghcr.io/dexidp/dex:latest dex serve /etc/dex/config.yaml
+
+# 验证：应返回 JSON，且里面的 issuer 与上面一致
+curl -s https://auth.example.com/.well-known/openid-configuration | head -5
+```
+
+## 5. 构建网页
+
+在**能跑 pnpm 的机器上**构建（VPS 内存小的话本地构建再传上去）：
+
+```bash
+# apps/web/.env
+VITE_RELAY_URL=                              # ← 留空！网页由中转托管 = 同源
+VITE_OIDC_ISSUER=https://auth.example.com    # 与 Dex 的 issuer 一致
+VITE_OIDC_CLIENT_ID=tether-web               # 与 staticClients[].id 一致
+```
+
+```bash
+pnpm build:web        # 产出 apps/web/dist，整个传到 VPS
+```
+
+> `VITE_RELAY_URL` 留空时，网页连当前站点的 `/ws` 并用相对路径调 API —— 正好是同源部署要的。
+> `VITE_` 前缀的值**会被打进 bundle**，所以这三个都只能是公开信息（issuer 和 client id 本来就是公开的）。
+
+## 6. 中转
+
+交叉编译一个 linux 二进制（`rustup target add x86_64-unknown-linux-musl`；注意 rusqlite 的
+`bundled` 需要目标平台 C 工具链），scp 上去，然后：
+
+```ini
+# /etc/systemd/system/tether-relay.service
+[Unit]
+Description=tether relay
+After=network.target
+
+[Service]
+Environment=TETHER_DB=/var/lib/tether/tether.db
+Environment=OIDC_ISSUER=https://auth.example.com
+Environment=OIDC_AUDIENCE=tether-web
+Environment=WEB_DIR=/opt/tether/web
+Environment=BIND=127.0.0.1
+Environment=PORT=8787
+Environment=ADMIN_SUBS=
+Environment=MAX_USERS=20
+ExecStart=/opt/tether/tether-relay
+Restart=always
+RestartSec=2
+User=tether
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- `OIDC_AUDIENCE` = Dex 的 client id。**不设它中转会拒绝启动** —— 少了 `aud`，
+  同一个 IdP 签给别家应用的 token 也能进来。
+- **绝不要设 `TETHER_DEV_USER`**（路线 B 有真身份，设了等于全部作废）
+- 不需要 `WEB_ORIGIN`：同源，没有跨域
+
+### `ADMIN_SUBS` 怎么填（先有鸡还是先有蛋）
+
+`sub` 是 Dex 分配的，你事先不知道。所以：
+
+```bash
+# 1. 先留空启动，登录一次网页，然后
+curl -s https://term.example.com/me -H "Authorization: Bearer <浏览器 localStorage 里的 tether.idToken>"
+# → {"sub":"CgYxMjM0NTY...","label":"you@example.com",...}
+
+# 2. 把那个 sub 填进 unit 的 ADMIN_SUBS，重启
+sudo systemctl restart tether-relay
+```
+
+## 7. 加固（证书通了之后尽快做）
+
+1. Cloudflare 两条记录切**橙云**；SSL 模式 **Full (strict)**
+2. Caddy 换 **Cloudflare Origin 证书**（不再用自动 HTTPS）
+3. **防火墙 443/80 只放行 [Cloudflare IP 段](https://www.cloudflare.com/ips/)** ——
+   挡住绕过 CF 直打源站的流量
+
+> 第 3 步不做的话，橙云藏 IP 就是白藏的。按量计费的云（GCP/AWS）尤其要做——
+> 被打产生的 egress 是真金白银，详见 [changelog/0005 §10](../changelog/0005-deployment-and-idp.md)。
+
+## 8. 加人 / 加设备
+
+- **加人**：在 Dex 里管（GitHub connector 的话，就是谁能用 GitHub 登录）。
+  中转不维护白名单——首次登录自动建档，只受 `MAX_USERS` 配额约束。
+- **加设备**：和路线 A 一样，用户自己在网页里生成令牌，不用找管理员。
+  `RELAY_URL=wss://term.example.com`（注意是 `wss://`）。
+
+## 9. 联调排查（大概率会用到）
+
+| 症状 | 查什么 |
+|---|---|
+| **点登录毫无反应**，console 里是 CORS 报错 | Dex 的 `web.allowedOrigins` 有没有填网页的源（**最常见**） |
+| 点登录跳到 Dex 后报错 | `redirectURIs` 是否**精确**匹配（尾斜杠！） |
+| 换 token 失败 400/401 | `public: true` 是否设了、`secret` 是否**没写** |
+| `/me` 返回 401 | 中转 `OIDC_ISSUER` 与 Dex `issuer` 是否**逐字符相同**；`OIDC_AUDIENCE` 是否 = client id |
+| 中转日志 "拉 JWKS 失败" | 中转能否访问 `auth.example.com`（橙云后有时要走公网绕一圈） |
+| WS 连不上但 API 正常 | Caddy 是否在 WS 路径上剥了 header；`?token=` 是否带上了 |
+
+中转启动时会打印 `JWKS 已缓存：N 把公钥`——**没有这行就是 IdP 没通**，先解决它。
+
+## 10. 这条路线上还没做的
+
+- **管理员控制台页面**：`/admin/*` 接口都在（列用户、删用户、吊销任意设备），
+  但网页里没有对应界面，目前只能 curl。
+- **审计日志 / 一键批量吊销 / DB 备份 / 监控**：都还没有。
+  真要服务别人，这些得先补上（[docs/multi-tenant-design.md](./multi-tenant-design.md) §6 有清单）。
