@@ -52,6 +52,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 | `ADMIN_TOKEN`          |                | 空               | break-glass：`X-Admin-Token` 头直接过 admin 门禁          |
 | `TETHER_DEV_USER`      |                | —                | ⚠️ **仅本地开发**：设了就跳过验签，把所有请求当成这个 sub |
 | `WEB_ORIGIN`           |                | 任意源           | CORS 放行的网页源，如 `https://term.example.com`          |
+| `WEB_DIR`              |                | 不托管           | 网页静态目录（`apps/web/dist`）。设了就由中转顺带托管 → 一个二进制搞定全部，无需另部署前端、也没有跨域问题 |
 | `PORT` / `BIND`        |                | 8787 / `0.0.0.0` | 反代后建议 `BIND=127.0.0.1`                               |
 | `MAX_USERS`            |                | 20               | 服务总用户数上限                                          |
 | `MAX_CONCURRENT`       |                | 20               | 同时在线用户数（同一用户多标签页共享一槽）                |

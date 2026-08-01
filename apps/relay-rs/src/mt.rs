@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::services::{ServeDir, ServeFile};
 
 use crate::db::{Db, DeviceRow};
 use crate::oidc::{Identity, Oidc};
@@ -139,6 +140,9 @@ pub struct Config {
     pub max_concurrent: usize,
     pub max_devices: usize,
     pub web_origin: Option<String>,
+    /// 可选：网页静态文件目录（`apps/web/dist`）。设了就由中转顺带托管，
+    /// 于是「一个二进制 = 全部」——不需要另外部署前端，也就不需要跨域和 CORS。
+    pub web_dir: Option<String>,
 }
 
 /// 由配置装出完整 Router（含 CORS）。DB 打不开视为致命。
@@ -179,7 +183,7 @@ pub fn build_router(cfg: Config) -> Router {
         None => CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any),
     };
 
-    Router::new()
+    let mut router = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/me", get(me_handler))
         .route("/ws", get(ws_handler))
@@ -190,9 +194,19 @@ pub fn build_router(cfg: Config) -> Router {
         .route("/admin/users", get(admin_list_users))
         .route("/admin/users/{sub}", delete(admin_del_user))
         .route("/admin/devices", get(admin_list_devices).post(admin_add_device))
-        .route("/admin/devices/{id}", delete(admin_del_device))
-        .layer(cors)
-        .with_state(state)
+        .route("/admin/devices/{id}", delete(admin_del_device));
+
+    // 顺带托管网页：未命中上面任何路由的请求都落到静态目录。
+    // 网页是 SPA，深链接（如 OIDC 回调）也要回 index.html，所以 ServeDir 再兜一层 ServeFile。
+    if let Some(dir) = &cfg.web_dir {
+        let index = std::path::Path::new(dir).join("index.html");
+        if !index.exists() {
+            eprintln!("⚠️  WEB_DIR={dir} 下没有 index.html —— 先跑 pnpm build:web");
+        }
+        router = router.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)));
+    }
+
+    router.layer(cors).with_state(state)
 }
 
 pub async fn run(port: u16, db_path: String) {
@@ -233,6 +247,7 @@ pub async fn run(port: u16, db_path: String) {
         max_concurrent,
         max_devices,
         web_origin: std::env::var("WEB_ORIGIN").ok().filter(|s| !s.is_empty()),
+        web_dir: std::env::var("WEB_DIR").ok().filter(|s| !s.is_empty()),
     });
 
     // 同源部署时中转只需绑回环、由反代/vite 代理转发（BIND=127.0.0.1）；默认 0.0.0.0。

@@ -159,6 +159,7 @@ pub async fn spawn_relay(opts: Opts) -> Relay {
         max_concurrent: opts.max_concurrent,
         max_devices: opts.max_devices,
         web_origin: None,
+        web_dir: None,
     });
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
