@@ -9,9 +9,11 @@
   },
   "packageManager": "pnpm@11.6.0",
   "scripts": {
-    "dev:relay": "pnpm --filter @tether/relay dev",
-    "dev:runner": "pnpm --filter @tether/runner dev",
+    "dev": "bash scripts/dev.sh",
+    "dev:stop": "bash scripts/dev-stop.sh",
     "dev:web": "pnpm --filter @tether/web dev",
+    "dev:agent": "pnpm --filter @tether/agent dev",
+    "build:web": "pnpm --filter @tether/web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint .",
     "format": "prettier --write ."

@@ -1,6 +1,10 @@
 # 附录：单机备选方案（ttyd + Cloudflare Tunnel + Access）
 
-> 状态：**备选/历史**。主线已转向中央中转架构（见 `README` / `docs/architecture.md`）。
+> 状态：**备选/历史**。主线已转向中央中转架构（见 [README](../README.md)）。
+> 自己用几台机器时，更省事的是 **Tailscale 内网**（不用域名、不用隧道、不用 Access）——
+> 见 [docs/getting-started.md](./getting-started.md) 与 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。
+> 本文仍有价值的部分：**Cloudflare Tunnel 的完整配法**——需要把 dev server 或某个端口
+> 开到公网（比如手机上看前端页面）时可以照抄。
 > 本文所有域名、ID、邮箱、路径均为**占位符**，请替换为你自己的值。**不要把真实密钥/令牌写进仓库。**
 
 适用场景：只想把**一台**机器的终端安全地开到浏览器、且不介意每台机器各配一个子域。若要"一个网页管理多台设备、加设备不用新域名"，用主线的中转方案。
