@@ -1,0 +1,24 @@
+{
+  "name": "tether",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "从手机远程语音驱动电脑上的 AI agent 执行任务",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.6.0",
+  "scripts": {
+    "dev:relay": "pnpm --filter @tether/relay dev",
+    "dev:runner": "pnpm --filter @tether/runner dev",
+    "dev:web": "pnpm --filter @tether/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "oxlint .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "oxlint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:"
+  }
+}

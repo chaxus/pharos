@@ -1,0 +1,24 @@
+node_modules/
+dist/
+.wrangler/
+*.log
+
+# Rust 构建产物（1.6G+，绝不能提交）
+target/
+**/*.rs.bk
+
+# 密钥 / 本机私有 —— 永不提交
+.env
+.env.*
+!.env.example
+*.local.*
+.dev.vars
+*.tsbuildinfo
+
+# 多租户 SQLite（含设备令牌哈希，本机私有）
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+.DS_Store
