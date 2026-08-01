@@ -1,6 +1,5 @@
 node_modules/
 dist/
-.wrangler/
 *.log
 
 # Rust 构建产物（1.6G+，绝不能提交）
@@ -12,7 +11,6 @@ target/
 .env.*
 !.env.example
 *.local.*
-.dev.vars
 *.tsbuildinfo
 
 # 多租户 SQLite（含设备令牌哈希，本机私有）
