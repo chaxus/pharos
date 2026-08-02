@@ -79,8 +79,10 @@ exits with code 2 and an explanation rather than waiting for an answer nobody ca
   task from the phone. Leave it out and you type the path instead. These paths are reported to
   the relay with `cli.hello` and stored there, and they usually contain your username — whether
   to expose them is your call, so nothing is filled in for you.
-- **`allowedTools`**: tools that may run unattended (read-only ones by default). Anything not
-  listed — `Bash`, `Edit`, `Write`… — is pushed to the browser and waits for your approval.
+- **`allowedTools`** (optional, unset by default): tools to auto-approve. Beware the name —
+  these entries do not _restrict_ anything. Each one approves that tool outright **before**
+  tether's approval prompt is consulted, and it overrides deny rules in your own settings
+  files. Left unset, a remote session obeys exactly the permission rules a local one does.
 - **`permissionMode`** (optional): unset means **follow this machine's own claude settings**,
   read in order from `<project>/.claude/settings.local.json` → `<project>/.claude/settings.json`
   → `~/.claude/settings.json` (`permissions.defaultMode`). The project level may only _tighten_

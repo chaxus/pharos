@@ -63,15 +63,15 @@ tether version
   "url": "https://tether.xxx.workers.dev",
   "key": "…",
   "name": "mac-mini",
-  "projects": ["/Users/me/dev/proj-a", "/Users/me/dev/proj-b"],
-  "allowedTools": ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite", "Task"]
+  "projects": ["/Users/me/dev/proj-a", "/Users/me/dev/proj-b"]
 }
 ```
 
 - **`projects`**（可选，默认空）：从手机派活时给你选的目录列表。不填就手动输路径。这些路径会随
   `cli.hello` 上报给中转并存下来，而它们通常包含你的用户名——要不要暴露是你的决定，所以默认什么都不填。
-- **`allowedTools`**：可以无人值守直接跑的工具（默认只有只读那些）。没列进去的——`Bash`、`Edit`、
-  `Write`……——一律推到浏览器等你批准。
+- **`allowedTools`**（可选，默认不设）：要免询问自动放行的工具。注意这个名字有坑——它**不是限制**，
+  列进去的工具会在 tether 的批准环节**之前**被直接放行，还会盖掉你自己设置文件里的 deny 规则。
+  不设的话，远程会话遵守的权限规则和本地会话**完全一样**。
 - **`permissionMode`**（可选）：不设就**跟随这台机器自己的 claude 配置**，按
   `<项目>/.claude/settings.local.json` → `<项目>/.claude/settings.json` → `~/.claude/settings.json`
   的顺序读 `permissions.defaultMode`。项目级只能**收紧**、不能放宽：那个文件是提交进仓库的，
