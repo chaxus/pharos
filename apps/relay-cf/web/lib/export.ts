@@ -112,7 +112,10 @@ export function transcriptToMarkdown(raw: string, title: string): TranscriptSumm
       const parts: string[] = [];
       for (const block of asBlocks(row.message?.content)) {
         if (block.type === 'text' && block.text?.trim()) parts.push(block.text.trim());
-        else if (block.type === 'tool_use' && block.name) parts.push(`> 🔧 **${block.name}** — ${toolLine(block)}`);
+        // Fenced, not inline: a Bash command can contain backticks and newlines, either of
+        // which would break out of inline formatting and garble the rest of the document.
+        else if (block.type === 'tool_use' && block.name)
+          parts.push(`**🔧 ${block.name}**\n\n${fence(toolLine(block))}`);
       }
       if (!parts.length) continue;
       totals.messages++;

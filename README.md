@@ -31,8 +31,17 @@ was the part that made them not worth opening.
 | **Remote approval**       | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny    |
 | **Dev-server preview**    | Proxy `localhost:5173` on the device into your phone browser                                          |
 | **Session history**       | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart |
+| **Logs & export**         | Browse the agent's own transcripts on the device and download any session as Markdown or raw JSONL    |
+| **Token usage**           | Tokens per day and per model across **every** session on that machine, including ones you ran locally |
 
 English and Simplified Chinese, light and dark following the system.
+
+Sessions dispatched from your phone are ordinary local sessions: the CLI runs the Claude
+Agent SDK on your machine with your `CLAUDE.md`, your `~/.claude/settings.json`, your MCP
+servers and your slash commands, and writes to the same `~/.claude/projects` transcripts as
+the `claude` CLI and the VS Code extension. The one deliberate difference is that only
+read-only tools run unattended — writes and commands wait for your approval — which you can
+change with `allowedTools` in `~/.tether.json`.
 
 ## Quick start
 
@@ -60,15 +69,20 @@ then `pnpm deploy` again — Cloudflare handles DNS and certificates.
 **2. Connect each machine**
 
 ```bash
-pnpm --filter tether-agent start   # asks for the relay URL and key once, saves ~/.tether.json
+npm i -g @alixex/tether-agent
+tether   # asks for the relay URL and key once, saves ~/.tether.json
 ```
 
 To keep it running across reboots and crashes (your machine has to stay online while you are
 out):
 
 ```bash
-cd apps/cli && npx tsx src/index.ts install   # launchd service (macOS)
+tether install   # launchd service (macOS)
 ```
+
+Install globally rather than through `npx` before doing that — the service points at wherever
+the CLI was launched from, and npm may prune its `npx` cache. From a checkout of this repo
+instead: `pnpm --filter @alixex/tether-agent start`.
 
 **3. Open the relay URL on your phone** and enter the key once. On iOS use Share → Add to Home
 Screen; on Android, Chrome's "Install app".
@@ -90,12 +104,12 @@ a terminal, where the CLI refuses to ask rather than hang.
 
 ## Layout
 
-| Part           | Directory           | Notes                                                                                            |
-| -------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
-| **Relay**      | `apps/relay-cf`     | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel |
-| **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                      |
-| **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel                   |
-| **Protocol**   | `packages/protocol` | Wire types shared by all three — single source of truth                                          |
+| Part           | Directory           | Notes                                                                                                        |
+| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Relay**      | `apps/relay-cf`     | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel             |
+| **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                                  |
+| **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/tether-agent` |
+| **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/tether-protocol`                      |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 

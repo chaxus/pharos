@@ -7,7 +7,7 @@
  */
 import { Div, View, For } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
-import { shortPath } from '../lib/format.ts';
+import { truncate } from '../lib/format.ts';
 import { WORKING_KEY } from '../lib/status.ts';
 import { feedItem } from './feed.ts';
 import { backButton, layerDisplay } from './common.ts';
@@ -67,7 +67,9 @@ export function sessionView(store: Store) {
                 .class('sub')
                 .text(() => {
                   const s = sess();
-                  return s ? `${store.deviceName(s.deviceId)} · ${shortPath(s.cwd)}` : '';
+                  return s
+                    ? `${store.deviceName(s.deviceId)} · ${truncate(s.cwd, { length: 34, position: 'start' })}`
+                    : '';
                 }),
             ),
           Div().class('spacer'),

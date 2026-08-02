@@ -8,7 +8,7 @@
 零依赖、无需构建：`exports` 直接指向 TypeScript 源码，bundler 或 Node ≥ 23 拿来就能用。
 
 ```bash
-npm i @alixex/tether-protocol@beta
+npm i @alixex/tether-protocol
 ```
 
 ```ts

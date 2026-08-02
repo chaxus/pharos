@@ -18,10 +18,10 @@ needed** (verified in practice).
 
 ```bash
 # try it once
-npx @alixex/tether-agent@beta
+npx @alixex/tether-agent
 
 # or install for real — needed if you want the background service
-npm i -g @alixex/tether-agent@beta
+npm i -g @alixex/tether-agent
 tether
 ```
 

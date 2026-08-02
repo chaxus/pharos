@@ -15,10 +15,10 @@
 
 ```bash
 # 先试一下
-npx @alixex/tether-agent@beta
+npx @alixex/tether-agent
 
 # 或者正式装上——想用常驻服务就必须这样装
-npm i -g @alixex/tether-agent@beta
+npm i -g @alixex/tether-agent
 tether
 ```
 

@@ -10,7 +10,7 @@ Zero dependencies, no build step: `exports` points straight at the TypeScript so
 bundler or Node ≥ 23 consumes it as-is.
 
 ```bash
-npm i @alixex/tether-protocol@beta
+npm i @alixex/tether-protocol
 ```
 
 ```ts
