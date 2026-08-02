@@ -35,7 +35,11 @@ export function getProjects(deviceId: string): Project[] {
 
 export function addProject(deviceId: string, name: string, dir: string): Project {
   const s = load();
-  const p: Project = { id: `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`, name: name.trim(), dir: dir.trim() };
+  const p: Project = {
+    id: `${slug(name)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: name.trim(),
+    dir: dir.trim(),
+  };
   (s[deviceId] ??= []).push(p);
   save(s);
   return p;
