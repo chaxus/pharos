@@ -61,6 +61,9 @@ export type RelayToAgent =
   | { t: 'pty.close'; sid: string }
   | { t: 'ping' };
 
+// v2 控制面协议(CF 转向,结构化会话/派活/批准/预览隧道),见 ./control.ts 与 changelog/0008。
+export * from './control.ts';
+
 /** 安全地把收到的字符串解析为某一方向的消息；失败返回 null。 */
 export function parseMessage<T>(raw: string): T | null {
   try {
