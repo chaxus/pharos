@@ -14,9 +14,13 @@ export interface CommandRecord {
   exitCode?: number;
 }
 
+// 下面两个正则**必须**匹配控制字符——终端转义序列本来就是由它们构成的,
+// 这正是 no-control-regex 该被豁免的场景,不是笔误。
 // OSC 133 ; <A|B|C|D> [;payload] 以 BEL 或 ST 结束
+// eslint-disable-next-line no-control-regex
 const OSC133 = /\x1b\]133;([A-D])(?:;([^\x07\x1b]*))?(?:\x07|\x1b\\)/g;
 // 转义序列（含 CSI 的 <>=? 参数、OSC、字符集、keypad）
+// eslint-disable-next-line no-control-regex
 const ESC_SEQ = /\x1b\[[0-9;?<>=]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>]/g;
 // 输出清洗：转义序列 + 其它控制字符
 const ANSI = new RegExp(ESC_SEQ.source + '|[\\x00-\\x08\\x0b-\\x1f\\x7f]', 'g');

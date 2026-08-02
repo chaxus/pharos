@@ -2,7 +2,7 @@
 
 出门在外只有手机时，**看到、指挥、验收**家里那几台机器上的编码 agent。
 
-一个网页(可装成 PWA)看到所有机器上所有会话的状态；点进去能追问、能在它要动手时远程批准/拒绝；
+一个网页 (可装成 PWA) 看到所有机器上所有会话的状态；点进去能追问、能在它要动手时远程批准/拒绝；
 还能派新任务、把机器上 dev server 的页面代理到手机上看。
 
 ```
@@ -21,7 +21,7 @@
 | | |
 |---|---|
 | **状态看板** | 多机 × 多会话一眼看全：运行中 / 等批准 / 完成 / 出错 |
-| **手机派活** | 选机器 + 选项目目录 + 写任务(支持语音输入) |
+| **手机派活** | 选机器 + 选项目目录 + 写任务 (支持语音输入) |
 | **远程批准** | agent 要跑命令/改文件时，手机上弹卡片，点允许或拒绝 |
 | **页面预览** | 把设备上 `localhost:5173` 之类的 dev server 代理到手机浏览器 |
 | **会话历史** | 事件流存在中转，随时回放；CLI 重启后旧会话自动 resume，上下文不丢 |
@@ -30,7 +30,7 @@
 
 ## 快速开始
 
-前置：Node ≥ 23、pnpm、一个 Cloudflare 账号(免费版够用)、设备上装好并登录过 [Claude Code](https://claude.com/claude-code)。
+前置：Node ≥ 23、pnpm、一个 Cloudflare 账号 (免费版够用)、设备上装好并登录过 [Claude Code](https://claude.com/claude-code)。
 
 **1. 部署中转**(一次性，约 2 分钟)
 
@@ -56,7 +56,7 @@ npx wrangler secret put TETHER_KEY   # 访问密钥，建议 openssl rand -hex 1
 pnpm --filter tether-agent start   # 首次会问中转地址和密钥，存 ~/.tether.json
 ```
 
-想让它开机自启、崩溃自动拉起(**人在外面时设备必须一直在线**)：
+想让它开机自启、崩溃自动拉起 (**人在外面时设备必须一直在线**)：
 
 ```bash
 cd apps/cli && npx tsx src/index.ts install   # 装成 launchd 常驻服务(macOS)
@@ -71,13 +71,13 @@ Android Chrome「安装应用」可当原生 app 用。
 
 | 部件 | 目录 | 说明 |
 |---|---|---|
-| **中转** | `apps/relay-cf` | CF Worker + Durable Object：托管网页、WS 双向路由、会话历史(DO SQLite)、预览隧道 |
+| **中转** | `apps/relay-cf` | CF Worker + Durable Object：托管网页、WS 双向路由、会话历史 (DO SQLite)、预览隧道 |
 | **网页** | `apps/relay-cf/web` | ranui 组件 + builder 响应式，vite 构建后由同一个 Worker 托管 |
 | **设备 CLI** | `apps/cli` | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道 |
 | **协议** | `packages/protocol` | 三方共享的线协议类型，**单一事实来源** |
 
 <details>
-<summary>仓库里还有一套上一代实现(Rust 中转 + ttyd 终端)</summary>
+<summary>仓库里还有一套上一代实现 (Rust 中转 + ttyd 终端)</summary>
 
 `apps/relay-rs`(Rust 中转，含 OIDC 多租户)、`apps/agent`(ttyd 桥接)、`apps/web`(xterm 终端)
 是转向 CF 之前的实现，作为沉淀保留、不再演进。转向的原因和取舍见

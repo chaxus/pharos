@@ -306,13 +306,42 @@ textarea {
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* 工具调用:一行摘要 + 可展开的结果 */
 .ev.tool {
-  align-self: flex-start;
+  align-self: stretch;
+  max-width: 100%;
   color: var(--ran-gray-800);
   font-size: 13px;
   font-family: ui-monospace, monospace;
+}
+.ev.tool > summary {
+  cursor: pointer;
   white-space: pre-wrap;
   word-break: break-all;
+  list-style: none;
+}
+.ev.tool > summary::-webkit-details-marker {
+  display: none;
+}
+.ev.tool > summary::before {
+  content: '▸ ';
+  color: var(--ran-gray-700);
+}
+.ev.tool[open] > summary::before {
+  content: '▾ ';
+}
+.ev.tool .tool-out {
+  margin: 6px 0 0 14px;
+  padding: 8px 10px;
+  background: var(--ran-color-bg-elevated, var(--ran-background-200));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 8px;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  color: var(--ran-color-text, var(--ran-gray-1000));
 }
 .ev.meta {
   align-self: center;
@@ -380,6 +409,57 @@ textarea {
 }
 .working.warn .spin {
   background: var(--ran-amber-600);
+}
+
+/* 输入区:补全菜单的定位基准。不能用 .slash-bar 当基准——它有 overflow-x */
+.composer-area {
+  position: relative;
+}
+
+/* `/` 命令补全菜单:浮在输入区上方,不占布局空间 */
+.slash-menu {
+  display: none;
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 100%;
+  margin-bottom: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+  background: var(--ran-color-bg-elevated, var(--ran-background-100));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 12px;
+  box-shadow: 0 8px 24px var(--ran-gray-alpha-300);
+  z-index: 20;
+}
+.slash-menu.show {
+  display: block;
+}
+.slash-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.slash-item + .slash-item {
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.slash-item.active {
+  background: var(--ran-gray-alpha-200);
+}
+.slash-item .cmd {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  flex: none;
+}
+.slash-item .desc {
+  font-size: 12px;
+  color: var(--ran-gray-800);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 斜杠命令快捷条:横向可滚,手机上一屏放不下也不挤压输入区 */

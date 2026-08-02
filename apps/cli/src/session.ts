@@ -10,11 +10,23 @@ import type { SessionEvent } from '@alixex/tether-protocol';
 import type { ResolvedPermission } from './claude-settings.ts';
 
 /** SDK 消息的最小结构视图(只取我们要用的字段,避免绑死具体版本的类型导出)。 */
+interface SdkContentBlock {
+  type: string;
+  text?: string;
+  name?: string;
+  input?: unknown;
+  /** tool_use 块自带的 id;tool_result 块用 tool_use_id 回指它 */
+  id?: string;
+  tool_use_id?: string;
+  content?: unknown;
+  is_error?: boolean;
+}
+
 interface SdkMessage {
   type: string;
   subtype?: string;
   session_id?: string;
-  message?: { content?: Array<{ type: string; text?: string; name?: string; input?: unknown }> };
+  message?: { content?: SdkContentBlock[] };
   result?: string;
   total_cost_usd?: number;
   duration_ms?: number;
@@ -164,9 +176,22 @@ export class SessionHost {
                 kind: 'tool',
                 tool: block.name,
                 summary: summarize(block.name, block.input),
+                id: block.id,
                 ts: Date.now(),
               });
             }
+          }
+        } else if (msg.type === 'user') {
+          // 工具结果以 user 消息回来(标准 Anthropic 格式的 tool_result 块)
+          for (const block of msg.message?.content ?? []) {
+            if (block.type !== 'tool_result') continue;
+            this.emit({
+              kind: 'toolResult',
+              id: block.tool_use_id,
+              ok: !block.is_error,
+              output: flattenToolOutput(block.content),
+              ts: Date.now(),
+            });
           }
         } else if (msg.type === 'result') {
           if (msg.session_id) this.setSdkSession(msg.session_id);
@@ -201,6 +226,30 @@ export class SessionHost {
       this.onSdkSession?.(id);
     }
   }
+}
+
+/**
+ * 工具结果落到网页前先截断:Read 一个大文件、跑一次全量测试,输出可能是几十万字符。
+ * 手机上看不了那么多,中转的历史预算也扛不住(见 hub.ts 的 1 MiB 单帧上限)。
+ */
+const TOOL_RESULT_CAP = 4000;
+
+/** tool_result 的 content 可能是字符串,也可能是内容块数组;统一压成一段文本。 */
+function flattenToolOutput(content: unknown): string {
+  let text: string;
+  if (typeof content === 'string') {
+    text = content;
+  } else if (Array.isArray(content)) {
+    text = content
+      .map((b) => {
+        const blk = b as { type?: string; text?: string };
+        return blk.type === 'text' ? (blk.text ?? '') : `[${blk.type ?? 'block'}]`;
+      })
+      .join('\n');
+  } else {
+    text = content == null ? '' : JSON.stringify(content);
+  }
+  return text.length > TOOL_RESULT_CAP ? text.slice(0, TOOL_RESULT_CAP) + '\n…[输出已截断]' : text;
 }
 
 /** 把工具调用压成一行人能看懂的摘要(网页权限卡片和工具行都用它)。 */

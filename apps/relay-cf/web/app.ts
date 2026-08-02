@@ -11,6 +11,7 @@ import { ago, shortPath } from './lib/format.ts';
 import { wireAutosize } from './lib/autosize.ts';
 import { wireVoice, type VoiceError } from './lib/voice.ts';
 import { t, speechLang, toggleLocale, nextLocaleLabel, type MsgKey } from './lib/i18n.ts';
+import { matchCommands, type SlashCommand } from './lib/commands.ts';
 import type {
   DeviceSummary,
   SessionSummary,
@@ -26,7 +27,7 @@ const REPO_URL = 'https://github.com/chaxus/tether';
 /**
  * 会话里的斜杠命令快捷键。Agent SDK 会把 prompt 里的 slash command 当命令处理
  * (实测 /usage /model 都能拿到真实输出),所以手机上不用打字也能查这些。
- * 想带参数(如 `/model opus`)在输入框里自己打即可。
+ * 想带参数 (如 `/model opus`) 在输入框里自己打即可。
  */
 const SLASH_CHIPS = ['/usage', '/model', '/context', '/compact'] as const;
 
@@ -79,6 +80,11 @@ export function mountApp(): void {
     const [working, setWorking] = signal<WorkingMode>(null);
     const [taskFor, setTaskFor] = signal<DeviceSummary | null>(null);
     const [previewFor, setPreviewFor] = signal<DeviceSummary | null>(null);
+    /** tool_use_id → 工具输出;工具行按 id 取，所以结果晚到也能填进去。 */
+    const [toolOutputs, setToolOutputs] = signal<Record<string, string>>({});
+    /** `/` 命令补全：候选列表 + 当前高亮项。 */
+    const [menu, setMenu] = signal<SlashCommand[]>([]);
+    const [menuIdx, setMenuIdx] = signal<number>(0);
     let feedKey = 0;
 
     // ── WebSocket ─────────────────────────────────────────────────────
@@ -151,7 +157,7 @@ export function mountApp(): void {
           if (sess()?.sessionId === msg.sessionId) {
             setFeed([]);
             setDecided({});
-            // 历史被字节预算截断时明说,免得用户以为前面的消息丢了
+            // 历史被字节预算截断时明说，免得用户以为前面的消息丢了
             if (msg.truncated) {
               setFeed([{ k: feedKey++, ev: { kind: 'status', status: 'error', detail: t('feed.truncated'), ts: 0 } }]);
             }
@@ -177,6 +183,14 @@ export function mountApp(): void {
 
       if (ev.kind === 'decision') {
         setDecided({ ...decided(), [ev.requestId]: ev.allow });
+        return;
+      }
+      // 工具结果不占独立一行，填进对应调用行的折叠区 (见 feedItem 的 'tool' 分支)
+      if (ev.kind === 'toolResult') {
+        if (ev.id) {
+          const text = ev.output.trim() || (ev.ok ? t('feed.toolNoOutput') : t('feed.toolFailed'));
+          setToolOutputs({ ...toolOutputs(), [ev.id]: ev.ok ? text : `⚠ ${text}` });
+        }
         return;
       }
       if (ev.kind === 'status' && ev.status !== 'error' && ev.status !== 'interrupted') return;
@@ -238,15 +252,64 @@ export function mountApp(): void {
       send({ t: 'task.msg', deviceId: cur.deviceId, sessionId: cur.sessionId, prompt: text });
       input.value = '';
       input.style.height = '';
+      setMenu([]);
       setWorking('sent');
     }
 
-    /** 斜杠命令直接发出去(手机上少打一次字);要带参数就在输入框里自己写。 */
+    /** 斜杠命令直接发出去 (手机上少打一次字);要带参数就在输入框里自己写。 */
     function sendSlash(cmd: string): void {
       const cur = sess();
       if (!cur) return;
       send({ t: 'task.msg', deviceId: cur.deviceId, sessionId: cur.sessionId, prompt: cmd });
       setWorking('sent');
+    }
+
+    // ── 输入框的 `/` 命令补全 ──────────────────────────────────────────
+    const msgEl = () => document.getElementById('msg-input') as HTMLTextAreaElement;
+
+    /** 按当前输入刷新候选;输入不是以 / 开头就自动收起。 */
+    function refreshMenu(): void {
+      const list = matchCommands(msgEl().value);
+      setMenu(list);
+      setMenuIdx(0);
+    }
+
+    /** 选中一条：不带参数的直接发，带参数的补进输入框等用户接着打。 */
+    function pickCommand(c: SlashCommand): void {
+      const input = msgEl();
+      setMenu([]);
+      if (c.takesArg) {
+        input.value = `${c.name} `;
+        input.focus();
+      } else {
+        input.value = '';
+        input.style.height = '';
+        sendSlash(c.name);
+      }
+    }
+
+    /** 菜单开着时接管上下键和回车;返回 true 表示这次按键已被消费。 */
+    function menuKeydown(e: KeyboardEvent): boolean {
+      const list = menu();
+      if (!list.length) return false;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const d = e.key === 'ArrowDown' ? 1 : -1;
+        setMenuIdx((menuIdx() + d + list.length) % list.length);
+        return true;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        const picked = list[menuIdx()];
+        if (picked) pickCommand(picked);
+        return true;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenu([]);
+        return true;
+      }
+      return false;
     }
 
     function decide(requestId: string, allow: boolean): void {
@@ -350,7 +413,19 @@ export function mountApp(): void {
         case 'text':
           return Div().class('ev text').text(ev.text);
         case 'tool':
-          return Div().class('ev tool').text(`⚙ ${ev.tool}  ${ev.summary}`);
+          // 结果可能还没到 (工具正在跑),所以先渲染调用行，拿到结果再往里填
+          return View('details')
+            .class('ev tool')
+            .attr('data-tool-id', ev.id ?? '')
+            .children(
+              View('summary').text(`⚙ ${ev.tool}  ${ev.summary}`),
+              View('pre')
+                .class('tool-out')
+                .text(() => toolOutputs()[ev.id ?? ''] ?? t('feed.toolRunning')),
+            );
+        case 'toolResult':
+          // 结果本身不单独占一行，只把内容塞进上面那次调用的折叠区
+          return null;
         case 'permission':
           return permCard(ev.req);
         case 'status':
@@ -502,29 +577,59 @@ export function mountApp(): void {
                   return w ? t(WORKING_KEY[w]) : '';
                 }),
               ),
-            // 斜杠命令快捷条:手机上查用量/模型不用打字
+            // 整个输入区。菜单要浮在它上方,所以由它当定位基准——
+            // 菜单**不能**塞进 .slash-bar:那个有 overflow-x:auto,会把浮出去的部分裁掉
+            // (第一版就是这么写的,菜单渲染出来了却看不见)。
             Div()
-              .class('slash-bar')
+              .class('composer-area')
               .children(
-                ...SLASH_CHIPS.map((c) =>
-                  View('button')
-                    .class('chip')
-                    .text(c)
-                    .on('click', () => sendSlash(c)),
-                ),
-              ),
-            Div()
-              .class('composer')
-              .children(
-                View('textarea')
-                  .id('msg-input')
-                  .attr('placeholder', () => t('composer.placeholder'))
-                  .attr('rows', '1'),
-                View('button').id('msg-mic').class('mic').text('🎤'),
-                View('r-button')
-                  .attr('type', 'primary')
-                  .text(() => t('action.send'))
-                  .on('click', sendMsg),
+                // 输入 `/` 时的命令补全(和 Claude Code / Codex 的输入框一个路子)
+                Div()
+                  .class(() => (menu().length ? 'slash-menu show' : 'slash-menu'))
+                  .children(
+                    For<SlashCommand>({
+                      each: () => menu(),
+                      key: (c) => c.name,
+                      render: (c) =>
+                        Div()
+                          .class(() => (menu()[menuIdx()]?.name === c.name ? 'slash-item active' : 'slash-item'))
+                          // mousedown 而不是 click:click 之前 textarea 会先失焦,菜单就被关掉了
+                          .on('mousedown', (e) => {
+                            e.preventDefault();
+                            pickCommand(c);
+                          })
+                          .children(
+                            View('span').class('cmd').text(c.name),
+                            View('span')
+                              .class('desc')
+                              .text(() => t(c.descKey)),
+                          ),
+                    }),
+                  ),
+                // 斜杠命令快捷条:手机上查用量/模型不用打字
+                Div()
+                  .class('slash-bar')
+                  .children(
+                    ...SLASH_CHIPS.map((c) =>
+                      View('button')
+                        .class('chip')
+                        .text(c)
+                        .on('click', () => sendSlash(c)),
+                    ),
+                  ),
+                Div()
+                  .class('composer')
+                  .children(
+                    View('textarea')
+                      .id('msg-input')
+                      .attr('placeholder', () => t('composer.placeholder'))
+                      .attr('rows', '1'),
+                    View('button').id('msg-mic').class('mic').text('🎤'),
+                    View('r-button')
+                      .attr('type', 'primary')
+                      .text(() => t('action.send'))
+                      .on('click', sendMsg),
+                  ),
               ),
           ),
         // 新任务层
@@ -649,9 +754,13 @@ export function mountApp(): void {
     wireVoice('msg-mic', 'msg-input', voiceOpts);
     wireVoice('task-mic', 'task-prompt', voiceOpts);
     const msgInput = document.getElementById('msg-input') as HTMLTextAreaElement;
+    msgInput.addEventListener('input', refreshMenu);
     msgInput.addEventListener('keydown', (e) => {
+      if (menuKeydown(e)) return; // 菜单开着时上下键/回车归它
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendMsg();
     });
+    // 失焦收起，但要等一拍——否则点菜单项时会先关掉再触发点击
+    msgInput.addEventListener('blur', () => setTimeout(() => setMenu([]), 120));
 
     // 启动：已有 cookie 直接进，没有露出登录门
     void fetch('/api/me').then((r) => {

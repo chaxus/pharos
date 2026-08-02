@@ -28,7 +28,10 @@ export interface PermissionRequest {
 export type SessionEvent =
   | { kind: 'user'; text: string; ts: number }
   | { kind: 'text'; text: string; ts: number }
-  | { kind: 'tool'; tool: string; summary: string; ts: number }
+  // id = SDK 的 tool_use_id,用来把结果配回它对应的那次调用
+  | { kind: 'tool'; tool: string; summary: string; ts: number; id?: string }
+  // 工具执行结果。output 已在设备侧截断(见 CLI 的 TOOL_RESULT_CAP),网页折叠展示
+  | { kind: 'toolResult'; id?: string; ok: boolean; output: string; ts: number }
   | { kind: 'permission'; req: PermissionRequest; ts: number }
   | { kind: 'decision'; requestId: string; allow: boolean; ts: number }
   | { kind: 'status'; status: SessionStatus; detail?: string; ts: number }
