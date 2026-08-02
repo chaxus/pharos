@@ -1,0 +1,188 @@
+/**
+ * Command-line surface: argument parsing, help, version and `status`.
+ *
+ * Kept away from index.ts so the agent loop stays about the agent loop, and so
+ * these can be unit-tested without opening a socket.
+ *
+ * Design rule: everything here has to work for a script or another agent, not
+ * just for a human at a terminal — a stable exit code, `--json` where there is
+ * anything to report, and never a prompt when stdin is not a TTY.
+ */
+import { homedir } from 'node:os';
+import { readFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Exit codes are part of the interface — scripts branch on them. */
+export const EXIT = {
+  /** Clean shutdown, or an informational command that printed what was asked. */
+  OK: 0,
+  /** Something went wrong at runtime (relay unreachable, unexpected failure). */
+  ERROR: 1,
+  /** Bad usage, or missing/unusable configuration. Retrying will not help. */
+  CONFIG: 2,
+} as const;
+
+export type Command = 'run' | 'install' | 'uninstall' | 'status' | 'help' | 'version';
+
+export interface Args {
+  command: Command;
+  /** Print machine-readable JSON instead of prose (`status` only). */
+  json: boolean;
+}
+
+const COMMANDS = new Set<Command>(['run', 'install', 'uninstall', 'status', 'help', 'version']);
+
+/**
+ * Parse `process.argv.slice(2)`. Unknown input is not guessed at: the caller
+ * gets `null` and should exit with EXIT.CONFIG rather than doing something the
+ * user did not ask for.
+ */
+export function parseArgs(argv: string[]): Args | null {
+  let command: Command | null = null;
+  let json = false;
+
+  for (const arg of argv) {
+    if (arg === '--json') json = true;
+    else if (arg === '--help' || arg === '-h') command = command ?? 'help';
+    else if (arg === '--version' || arg === '-v') command = command ?? 'version';
+    else if (!arg.startsWith('-') && COMMANDS.has(arg as Command)) command = command ?? (arg as Command);
+    else return null;
+  }
+  return { command: command ?? 'run', json };
+}
+
+/** The version this CLI was published as, straight from its package.json. */
+export function version(): string {
+  try {
+    const pkgPath = join(dirname(dirname(fileURLToPath(import.meta.url))), 'package.json');
+    return (JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string }).version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+export const CONFIG_PATH = join(homedir(), '.tether.json');
+export const SESSION_STORE_PATH = join(homedir(), '.tether-sessions.json');
+export const LAUNCHD_LABEL = 'com.tether.agent';
+export const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
+export const LOG_PATH = join(homedir(), 'Library/Logs/tether.log');
+
+export function helpText(): string {
+  return `tether ${version()} — connect this machine to your tether relay.
+
+Usage:
+  tether [run]            Connect to the relay and wait for tasks (default).
+  tether install          Install a background service that keeps it running
+                          (launchd, macOS): starts at login, restarts on crash.
+  tether uninstall        Remove that background service.
+  tether status [--json]  Report configuration and service state, then exit.
+  tether help             Show this text.
+  tether version          Print the version.
+
+Configuration (${CONFIG_PATH}):
+  url             Relay URL, e.g. https://tether.example.workers.dev
+  key             The TETHER_KEY the relay was deployed with
+  name            Display name for this machine (default: hostname)
+  projects        Directories offered when dispatching a task from the phone
+  allowedTools    Tools that may run unattended; everything else asks the phone
+  permissionMode  Unset follows this machine's own claude settings
+
+Environment:
+  TETHER_URL      Overrides url — set this to configure without prompting
+  TETHER_KEY      Overrides key — same
+
+  Both must be set when stdin is not a terminal (a service, a CI job, another
+  agent): tether refuses to prompt where nobody can answer.
+
+Exit codes:
+  ${EXIT.OK}  success
+  ${EXIT.ERROR}  runtime failure
+  ${EXIT.CONFIG}  bad usage or missing configuration
+
+Docs: https://github.com/chaxus/tether`;
+}
+
+export interface StatusReport {
+  version: string;
+  configPath: string;
+  /** Whether a relay URL and key could be resolved (file or environment). */
+  configured: boolean;
+  /** Where each value came from, so "why is it using that relay?" is answerable. */
+  source: { url: 'env' | 'file' | 'none'; key: 'env' | 'file' | 'none' };
+  /** Relay URL. Never the key — status output ends up in logs and issue reports. */
+  url: string | null;
+  deviceName: string | null;
+  projects: string[];
+  sessionStore: { path: string; sessions: number };
+  service: { label: string; installed: boolean; plistPath: string; logPath: string };
+}
+
+/** Where the snapshot reads from. Overridable so tests never touch a real home. */
+export interface StatusSources {
+  env: NodeJS.ProcessEnv;
+  configPath: string;
+  sessionStorePath: string;
+  plistPath: string;
+}
+
+/**
+ * A snapshot of what this machine is configured to do — no network, no side
+ * effects, safe to run at any time. The access key is deliberately omitted.
+ */
+export function statusReport(sources: Partial<StatusSources> = {}): StatusReport {
+  const {
+    env = process.env,
+    configPath = CONFIG_PATH,
+    sessionStorePath = SESSION_STORE_PATH,
+    plistPath = PLIST_PATH,
+  } = sources;
+
+  let file: Record<string, unknown> = {};
+  try {
+    file = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+  } catch {
+    /* no config file yet */
+  }
+  const url = env.TETHER_URL || (typeof file.url === 'string' ? file.url : '') || null;
+  const key = env.TETHER_KEY || (typeof file.key === 'string' ? file.key : '') || null;
+
+  let sessions = 0;
+  try {
+    sessions = Object.keys(JSON.parse(readFileSync(sessionStorePath, 'utf8')) as object).length;
+  } catch {
+    /* no session map yet */
+  }
+
+  return {
+    version: version(),
+    configPath,
+    configured: !!url && !!key,
+    source: {
+      url: env.TETHER_URL ? 'env' : typeof file.url === 'string' && file.url ? 'file' : 'none',
+      key: env.TETHER_KEY ? 'env' : typeof file.key === 'string' && file.key ? 'file' : 'none',
+    },
+    url,
+    deviceName: typeof file.name === 'string' ? file.name : null,
+    projects: Array.isArray(file.projects) ? (file.projects as string[]) : [],
+    sessionStore: { path: sessionStorePath, sessions },
+    service: { label: LAUNCHD_LABEL, installed: existsSync(plistPath), plistPath, logPath: LOG_PATH },
+  };
+}
+
+/** Human-readable rendering of the same snapshot `--json` returns. */
+export function formatStatus(r: StatusReport): string {
+  return [
+    `tether ${r.version}`,
+    `config      ${r.configPath}${r.configured ? '' : ' (not configured yet)'}`,
+    `relay       ${r.url ?? '—'}${r.url ? ` (from ${r.source.url})` : ''}`,
+    `key         ${r.source.key === 'none' ? 'missing' : `set (from ${r.source.key})`}`,
+    `device      ${r.deviceName ?? '(hostname)'}`,
+    `projects    ${r.projects.length ? r.projects.join(', ') : '—'}`,
+    `sessions    ${r.sessionStore.sessions} remembered`,
+    `service     ${r.service.installed ? `installed (${r.service.label})` : 'not installed'}`,
+    r.service.installed ? `log         ${r.service.logPath}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

@@ -20,8 +20,19 @@ import WebSocket from 'ws';
 import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/tether-protocol';
 import { SessionHost } from './session.ts';
 import { resolvePermissionMode } from './claude-settings.ts';
-
-const CONFIG_PATH = join(homedir(), '.tether.json');
+import {
+  EXIT,
+  parseArgs,
+  helpText,
+  version,
+  statusReport,
+  formatStatus,
+  CONFIG_PATH,
+  SESSION_STORE_PATH,
+  LAUNCHD_LABEL,
+  PLIST_PATH,
+  LOG_PATH,
+} from './cli.ts';
 /** Read-only tools run unattended; writes and execution (Bash, Edit, Write…) go to the web for approval. */
 const DEFAULT_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task'];
 const TUNNEL_BODY_LIMIT = 8 * 1024 * 1024;
@@ -47,6 +58,16 @@ async function loadConfig(): Promise<Config> {
   if (process.env.TETHER_KEY) cfg.key = process.env.TETHER_KEY;
 
   if (!cfg.url || !cfg.key) {
+    // Never prompt where nobody can answer. Under launchd stdin is /dev/null,
+    // and a script or another agent has no one at the keyboard either: asking
+    // there does not fail, it hangs forever ("connected but gets no tasks").
+    if (!process.stdin.isTTY) {
+      console.error(
+        `Not configured and stdin is not a terminal, so there is nobody to ask.\n` +
+          `Set TETHER_URL and TETHER_KEY in the environment, or run \`tether\` once interactively to write ${CONFIG_PATH}.`,
+      );
+      process.exit(EXIT.CONFIG);
+    }
     console.log('tether first-run setup (writes ~/.tether.json)');
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://tether.xxx.workers.dev): ')).trim();
@@ -54,7 +75,7 @@ async function loadConfig(): Promise<Config> {
     rl.close();
     if (!cfg.url || !cfg.key) {
       console.error('Both the URL and the key are required');
-      process.exit(1);
+      process.exit(EXIT.CONFIG);
     }
     writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
     console.log(`Saved ${CONFIG_PATH} (add a "projects" array there to offer directories in the web UI)`);
@@ -65,12 +86,10 @@ async function loadConfig(): Promise<Config> {
 // ── Background service (launchd): `tether install` / `tether uninstall` ────
 // When your only other device is a phone, this has to stay up on its own:
 // start at login, restart on crash, independent of any terminal session.
-const LAUNCHD_LABEL = 'com.tether.agent';
-const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
+// The paths live in cli.ts so `tether status` reports the same ones.
 
 function installDaemon(): void {
   const cliDir = dirname(dirname(fileURLToPath(import.meta.url))); // src/.. = apps/cli
-  const logPath = join(homedir(), 'Library/Logs/tether.log');
   // Two hard-won details, both specific to launchd:
   // 1. No npx: stdin is /dev/null there, so the moment npx wants to prompt or
   //    resolve something it hangs forever. Bake in the absolute path of the
@@ -84,7 +103,7 @@ function installDaemon(): void {
   <key>Label</key><string>${LAUNCHD_LABEL}</string>
   <key>ProgramArguments</key><array>
     <string>/bin/zsh</string><string>-c</string>
-    <string>cd "${cliDir}" &amp;&amp; "${nodeBin}" src/index.ts 2&gt;&amp;1 | tee -a "${logPath}"</string>
+    <string>cd "${cliDir}" &amp;&amp; "${nodeBin}" src/index.ts 2&gt;&amp;1 | tee -a "${LOG_PATH}"</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -100,7 +119,7 @@ function installDaemon(): void {
   }
   execSync(`launchctl bootstrap gui/${uid} ${PLIST_PATH}`, { stdio: 'inherit' });
   console.log(`Installed ${LAUNCHD_LABEL} (starts at login, restarts on crash)`);
-  console.log(`Log: ${logPath}`);
+  console.log(`Log: ${LOG_PATH}`);
   console.log(`Uninstall: tether uninstall — restart: launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
 }
 
@@ -119,13 +138,36 @@ function uninstallDaemon(): void {
   console.log('Background service removed');
 }
 
-if (process.argv[2] === 'install') {
-  installDaemon();
-  process.exit(0);
+// ── Dispatch ──────────────────────────────────────────────────────────────
+// Everything except `run` answers and exits, so scripts can ask questions
+// (is it configured? is the service installed?) without starting an agent.
+const args = parseArgs(process.argv.slice(2));
+if (!args) {
+  console.error(`Unrecognised arguments: ${process.argv.slice(2).join(' ')}\nTry \`tether help\`.`);
+  process.exit(EXIT.CONFIG);
 }
-if (process.argv[2] === 'uninstall') {
-  uninstallDaemon();
-  process.exit(0);
+switch (args.command) {
+  case 'help':
+    console.log(helpText());
+    process.exit(EXIT.OK);
+  case 'version':
+    console.log(version());
+    process.exit(EXIT.OK);
+  case 'status': {
+    const report = statusReport();
+    console.log(args.json ? JSON.stringify(report, null, 2) : formatStatus(report));
+    // Not configured is a real answer, not a crash — but scripts should be able
+    // to branch on it without parsing anything.
+    process.exit(report.configured ? EXIT.OK : EXIT.CONFIG);
+  }
+  case 'install':
+    installDaemon();
+    process.exit(EXIT.OK);
+  case 'uninstall':
+    uninstallDaemon();
+    process.exit(EXIT.OK);
+  case 'run':
+    break; // fall through to the agent loop below
 }
 
 const config = await loadConfig();
@@ -135,7 +177,6 @@ const sessions = new Map<string, SessionHost>();
 
 // ── Session map on disk: tether session → SDK session, so a restart can resume ──
 // The conversation itself already lives under ~/.claude; all we persist is the key.
-const SESS_STORE_PATH = join(homedir(), '.tether-sessions.json');
 const SESS_STORE_LIMIT = 200;
 
 interface StoredSession {
@@ -146,7 +187,7 @@ interface StoredSession {
 
 const sessStore: Record<string, StoredSession> = (() => {
   try {
-    const raw = JSON.parse(readFileSync(SESS_STORE_PATH, 'utf8')) as Record<string, StoredSession>;
+    const raw = JSON.parse(readFileSync(SESSION_STORE_PATH, 'utf8')) as Record<string, StoredSession>;
     // Keep only the most recent, so the file can't grow without bound
     const entries = Object.entries(raw)
       .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
@@ -159,7 +200,7 @@ const sessStore: Record<string, StoredSession> = (() => {
 
 function saveSessStore(): void {
   try {
-    writeFileSync(SESS_STORE_PATH, JSON.stringify(sessStore, null, 2) + '\n');
+    writeFileSync(SESSION_STORE_PATH, JSON.stringify(sessStore, null, 2) + '\n');
   } catch (e) {
     console.warn('Failed to persist the session map:', e instanceof Error ? e.message : e);
   }

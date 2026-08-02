@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit && tsc -p web --noEmit",
     "dev:web": "vite",
     "build": "vite build",
-    "test": "vitest run"
+    "test": "vite build && vitest run"
   },
   "dependencies": {
     "@alixex/tether-protocol": "workspace:*",

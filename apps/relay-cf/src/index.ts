@@ -45,7 +45,7 @@ export default {
     if (url.pathname === '/sitemap.xml') return sitemap(env);
     // The console. Its assets are hashed and served from the root, so only the
     // document itself needs the rewrite.
-    if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app.html');
+    if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app');
     // The landing page — except for the owner, whose bookmark and installed PWA
     // both point at `/` and should still land in the console.
     if (url.pathname === '/') {
@@ -78,9 +78,16 @@ function siteUrl(env: Env): string | null {
   return raw ? raw.replace(/\/+$/, '') : null;
 }
 
-/** Serve one of the built HTML documents by path. */
-function page(request: Request, env: Env, url: URL, file: string): Promise<Response> {
-  return env.ASSETS.fetch(new Request(new URL(file, url).toString(), request));
+/**
+ * Serve one of the built HTML documents.
+ *
+ * Ask for the extensionless path (`/app`), never the file (`/app.html`): with
+ * `html_handling: auto-trailing-slash` the assets server answers `/app` with
+ * app.html directly, but answers `/app.html` with a *redirect* to `/app` — and
+ * since the Worker runs first, that redirect comes straight back here and loops.
+ */
+function page(request: Request, env: Env, url: URL, path: string): Promise<Response> {
+  return env.ASSETS.fetch(new Request(new URL(path, url).toString(), request));
 }
 
 /**
@@ -89,7 +96,7 @@ function page(request: Request, env: Env, url: URL, file: string): Promise<Respo
  * so every fork points search engines at the one site that should rank.
  */
 async function landing(request: Request, env: Env, url: URL): Promise<Response> {
-  const res = await page(request, env, url, '/index.html');
+  const res = await page(request, env, url, '/');
   const site = siteUrl(env);
   if (!site) return res;
   return new HTMLRewriter()

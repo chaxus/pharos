@@ -1,0 +1,65 @@
+/**
+ * The command-line surface. It is what a script, a launchd job or another agent
+ * talks to, so the contract worth pinning down is: which command did I ask for,
+ * what did it print, and what exit code do I get.
+ */
+import { describe, it, expect } from 'vitest';
+import { parseArgs, helpText, statusReport, formatStatus, EXIT } from '../src/cli.ts';
+
+describe('parseArgs', () => {
+  it('defaults to running the agent', () => {
+    expect(parseArgs([])).toEqual({ command: 'run', json: false });
+  });
+
+  it('accepts every documented command', () => {
+    for (const c of ['run', 'install', 'uninstall', 'status', 'help', 'version'] as const) {
+      expect(parseArgs([c])?.command).toBe(c);
+    }
+  });
+
+  it('accepts the conventional flags', () => {
+    expect(parseArgs(['--help'])?.command).toBe('help');
+    expect(parseArgs(['-h'])?.command).toBe('help');
+    expect(parseArgs(['--version'])?.command).toBe('version');
+    expect(parseArgs(['-v'])?.command).toBe('version');
+    expect(parseArgs(['status', '--json'])).toEqual({ command: 'status', json: true });
+  });
+
+  it('rejects anything it does not understand instead of guessing', () => {
+    // Guessing here would mean starting an agent loop the caller never asked for.
+    expect(parseArgs(['sttatus'])).toBeNull();
+    expect(parseArgs(['--porcelain'])).toBeNull();
+    expect(parseArgs(['status', '--jsonn'])).toBeNull();
+  });
+});
+
+describe('help', () => {
+  it('documents the exit codes a caller can branch on', () => {
+    const help = helpText();
+    for (const code of [EXIT.OK, EXIT.ERROR, EXIT.CONFIG]) expect(help).toContain(`  ${code}  `);
+    expect(help).toContain('TETHER_URL');
+    expect(help).toContain('TETHER_KEY');
+  });
+});
+
+describe('statusReport', () => {
+  it('reports the relay URL and where it came from, but never the key', () => {
+    const r = statusReport({ TETHER_URL: 'https://relay.example.com', TETHER_KEY: 'super-secret' });
+    expect(r.url).toBe('https://relay.example.com');
+    expect(r.source.url).toBe('env');
+    expect(r.source.key).toBe('env');
+    expect(r.configured).toBe(true);
+    // Status output gets pasted into issues and logs; the key must never ride along.
+    expect(JSON.stringify(r)).not.toContain('super-secret');
+    expect(formatStatus(r)).not.toContain('super-secret');
+  });
+
+  it('says so plainly when nothing is configured', () => {
+    // HOME is redirected by the test setup, so no ~/.tether.json is in reach.
+    const r = statusReport({});
+    if (!r.configured) {
+      expect(r.source.key).toBe('none');
+      expect(formatStatus(r)).toContain('missing');
+    }
+  });
+});
