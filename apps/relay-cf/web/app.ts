@@ -7,7 +7,9 @@
  */
 import { createRoot, signal, Div, View, For, Show } from 'ranui/builder';
 import message from 'ranui/message';
-import { debounce } from 'ranuts';
+import { ago, shortPath } from './lib/format.ts';
+import { wireAutosize } from './lib/autosize.ts';
+import { wireVoice } from './lib/voice.ts';
 import type {
   DeviceSummary,
   SessionSummary,
@@ -46,16 +48,6 @@ const STATUS_TEXT: Record<string, string> = {
   error: '出错',
   interrupted: '已停止',
 };
-
-const shortPath = (p: string): string => (p.length > 34 ? '…' + p.slice(-32) : p);
-
-function ago(ts: number): string {
-  const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${Math.round(s / 3600)}h`;
-  return `${Math.round(s / 86400)}d`;
-}
 
 const toast = (text: string): void => message?.info(text);
 
@@ -546,8 +538,9 @@ export function mountApp(): void {
     // ── 挂载后的命令式接线 (层用 display 切换，元素常驻 DOM) ──────────────
     wireAutosize('msg-input');
     wireAutosize('task-prompt');
-    wireVoice('msg-mic', 'msg-input');
-    wireVoice('task-mic', 'task-prompt');
+    const voiceError = (m: string): void => message?.error(m);
+    wireVoice('msg-mic', 'msg-input', voiceError);
+    wireVoice('task-mic', 'task-prompt', voiceError);
     const msgInput = document.getElementById('msg-input') as HTMLTextAreaElement;
     msgInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendMsg();
@@ -562,77 +555,5 @@ export function mountApp(): void {
     });
 
     return dispose;
-  });
-}
-
-/** 输入框自适应高度 (超过一行自动长高，上限见 CSS max-height)。 */
-function wireAutosize(id: string): void {
-  const el = document.getElementById(id) as HTMLTextAreaElement | null;
-  if (!el) return;
-  const grow = debounce(() => {
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, 16);
-  el.addEventListener('input', () => grow());
-}
-
-/** Web Speech API 的最小类型视图 (lib.dom 未收录)。 */
-interface SpeechRec {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-}
-
-/** 语音输入 (Web Speech API;不支持的浏览器隐藏按钮)。 */
-function wireVoice(btnId: string, inputId: string): void {
-  const btn = document.getElementById(btnId);
-  const input = document.getElementById(inputId) as HTMLTextAreaElement | null;
-  if (!btn || !input) return;
-  type SRCtor = new () => SpeechRec;
-  const SR =
-    (window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor }).SpeechRecognition ??
-    (window as unknown as { webkitSpeechRecognition?: SRCtor }).webkitSpeechRecognition;
-  if (!SR) {
-    btn.style.display = 'none';
-    return;
-  }
-  let rec: SpeechRec | null = null;
-  btn.addEventListener('click', () => {
-    if (rec) {
-      rec.stop(); // 再点一次 = 结束，onend 里收尾
-      return;
-    }
-    rec = new SR();
-    rec.lang = navigator.language || 'zh-CN';
-    rec.continuous = true;
-    rec.interimResults = true;
-    // 追加而不是覆盖：识别期间已有内容保留在前面
-    const base = input.value ? input.value.replace(/\s*$/, '') + ' ' : '';
-    rec.onresult = (e) => {
-      let text = '';
-      for (let i = 0; i < e.results.length; i++) text += e.results[i]?.[0]?.transcript ?? '';
-      input.value = base + text;
-    };
-    rec.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') message?.error('麦克风权限被拒绝');
-      else if (e.error !== 'no-speech' && e.error !== 'aborted') message?.error(`语音识别出错:${e.error}`);
-    };
-    rec.onend = () => {
-      btn.classList.remove('rec');
-      rec = null;
-      input.focus();
-    };
-    btn.classList.add('rec');
-    try {
-      rec.start();
-    } catch {
-      btn.classList.remove('rec');
-      rec = null;
-    }
   });
 }
