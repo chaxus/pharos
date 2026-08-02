@@ -1,11 +1,11 @@
-# tether
+# agents
 
 > Open-source (MIT), self-hosted console for driving coding agents that run on your own
 > machines. From a phone you can watch every session across every machine, answer the
 > agent, approve or deny the tool calls it wants to make, dispatch new tasks, and proxy a
 > machine's local dev server into your browser.
 
-Source: https://github.com/chaxus/tether
+Source: https://github.com/chaxus/agents
 
 ## What it is
 
@@ -19,7 +19,7 @@ Source: https://github.com/chaxus/tether
 ## What it is not
 
 - Not a hosted service — there is nothing to sign up for; you hold the key and the deployment.
-- Not multi-user — authentication is a single shared key, `TETHER_KEY`, which is also the
+- Not multi-user — authentication is a single shared key, `AGENTS_KEY`, which is also the
   identity. Anyone with the key sees every machine and session.
 - Not a replacement for Claude Code — it drives an existing, already signed-in installation.
 
@@ -36,10 +36,10 @@ Source: https://github.com/chaxus/tether
 pnpm install && cd apps/relay-cf
 npx wrangler login
 pnpm deploy
-npx wrangler secret put TETHER_KEY
+npx wrangler secret put AGENTS_KEY
 
 # every machine you want to reach
-pnpm --filter tether-agent start
+pnpm --filter agents-cli start
 ```
 
 ## Safety
@@ -47,11 +47,11 @@ pnpm --filter tether-agent start
 It lets a remote agent run commands and change files on your computer. Deploy it with the
 care you would give an exposed SSH port. The CLI allows read-only tools by default;
 anything that writes or executes waits for approval in the browser.
-See https://github.com/chaxus/tether/blob/main/SECURITY.md
+See https://github.com/chaxus/agents/blob/main/SECURITY.md
 
 ## Docs
 
-- README: https://github.com/chaxus/tether/blob/main/README.md
-- Contributor/agent conventions: https://github.com/chaxus/tether/blob/main/AGENTS.md
-- Relay: https://github.com/chaxus/tether/blob/main/apps/relay-cf/README.md
-- Device CLI: https://github.com/chaxus/tether/blob/main/apps/cli/README.md
+- README: https://github.com/chaxus/agents/blob/main/README.md
+- Contributor/agent conventions: https://github.com/chaxus/agents/blob/main/AGENTS.md
+- Relay: https://github.com/chaxus/agents/blob/main/apps/relay-cf/README.md
+- Device CLI: https://github.com/chaxus/agents/blob/main/apps/cli/README.md

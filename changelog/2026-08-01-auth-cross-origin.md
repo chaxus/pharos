@@ -15,7 +15,7 @@
 - `src/jwt.rs`：HS256 签发/验签（`jsonwebtoken`），Claims=`{sub 邮箱, role, exp}`。
 - `src/db.rs`：`users` 加 `role`/`pw_hash` 列（+ 兼容旧库的 ALTER）；`seed_admin`（bcrypt）、`role_of`、`pw_hash_of`；`add_user`/`user_count` 上限口径改为非 admin；`list_users` 带角色。
 - `src/mt.rs`：`identity()` 从 JWT 解 (邮箱,角色)（`dev_user` 覆盖时角色查库）；`bearer()` 取 Authorization；`/auth/admin-login`；`check_admin` 认 admin-JWT 或 X-Admin-Token；`/me` 带 role；`CorsLayer`（`WEB_ORIGIN` 指定源，否则任意）。新环境变量 `JWT_SECRET`(必填)/`WEB_ORIGIN`/`ADMIN_EMAIL`/`ADMIN_PASSWORD`；`ADMIN_TOKEN` 降级为可选。
-- `dev.sh`：补 `JWT_SECRET`（随机）+ 本地管理员账户 `admin@tether.local`/`devpass`。
+- `dev.sh`：补 `JWT_SECRET`（随机）+ 本地管理员账户 `admin@agents.local`/`devpass`。
 
 ## 验证（13/13）
 

@@ -1,8 +1,8 @@
 [package]
-name = "tether-relay"
+name = "agents-relay"
 version = "0.1.0"
 edition = "2021"
-description = "tether 中转（Rust）：极致低延迟/小体积的 WebSocket 路由，静态二进制部署"
+description = "agents 中转（Rust）：极致低延迟/小体积的 WebSocket 路由，静态二进制部署"
 
 [dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }

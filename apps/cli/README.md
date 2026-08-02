@@ -1,9 +1,9 @@
-# @alixex/tether-agent — the device CLI
+# @alixex/agents-cli — the device CLI
 
 [简体中文](./README.zh-CN.md)
 
 The only thing you install on a machine. It dials **out** to your
-[tether](https://github.com/chaxus/tether) relay, and when a task arrives it hosts the session
+[agents](https://github.com/chaxus/agents) relay, and when a task arrives it hosts the session
 locally through the Claude Agent SDK: messages stream back to the web console, tool calls that
 need permission are parked until you approve them from your phone, and the same connection
 carries the dev-server preview tunnel.
@@ -18,26 +18,26 @@ needed** (verified in practice).
 
 ```bash
 # try it once
-npx @alixex/tether-agent
+npx @alixex/agents-cli
 
 # or install for real — needed if you want the background service
-npm i -g @alixex/tether-agent
-tether
+npm i -g @alixex/agents-cli
+agents
 ```
 
-The first run asks for the relay URL and access key, saves them to `~/.tether.json`, then
+The first run asks for the relay URL and access key, saves them to `~/.agents.json`, then
 connects and waits for tasks.
 
 To keep it running — the machine has to stay online while you are out:
 
 ```bash
-tether install     # launchd service (macOS): starts at login, restarts on crash,
-                   # independent of any terminal. Remove it with `tether uninstall`.
+agents install     # launchd service (macOS): starts at login, restarts on crash,
+                   # independent of any terminal. Remove it with `agents uninstall`.
 ```
 
-Log: `~/Library/Logs/tether.log`.
+Log: `~/Library/Logs/agents.log`.
 
-Install globally before `tether install`. The generated plist points at the directory the CLI
+Install globally before `agents install`. The generated plist points at the directory the CLI
 was launched from, and an `npx` run lives in a cache directory that npm may prune — the service
 would then silently stop coming back. Two more implementation details of that plist, both
 learned the hard way: it runs the **absolute path** of the node that installed it (never `npx` —
@@ -48,27 +48,27 @@ would stay empty.
 ## Commands
 
 ```bash
-tether            # run: connect and wait for tasks (default)
-tether status     # what this machine is configured to do; --json for scripts
-tether install    # install the background service
-tether uninstall  # remove it
-tether help       # full reference
-tether version
+agents            # run: connect and wait for tasks (default)
+agents status     # what this machine is configured to do; --json for scripts
+agents install    # install the background service
+agents uninstall  # remove it
+agents help       # full reference
+agents version
 ```
 
 Exit codes: `0` success · `1` runtime failure · `2` bad usage or missing configuration.
-`tether status --json` prints a machine-readable snapshot (relay URL, where each value came
+`agents status --json` prints a machine-readable snapshot (relay URL, where each value came
 from, remembered sessions, service state) and never prints the access key.
 
-Set `TETHER_URL` and `TETHER_KEY` in the environment to configure without prompting. When
+Set `AGENTS_URL` and `AGENTS_KEY` in the environment to configure without prompting. When
 stdin is not a terminal — a service, a CI job, another agent — those two are required: the CLI
 exits with code 2 and an explanation rather than waiting for an answer nobody can give.
 
-## Configuration — `~/.tether.json`
+## Configuration — `~/.agents.json`
 
 ```json
 {
-  "url": "https://tether.xxx.workers.dev",
+  "url": "https://agents.xxx.workers.dev",
   "key": "…",
   "name": "mac-mini",
   "projects": ["/Users/me/dev/proj-a", "/Users/me/dev/proj-b"]
@@ -81,7 +81,7 @@ exits with code 2 and an explanation rather than waiting for an answer nobody ca
   to expose them is your call, so nothing is filled in for you.
 - **`allowedTools`** (optional, unset by default): tools to auto-approve. Beware the name —
   these entries do not _restrict_ anything. Each one approves that tool outright **before**
-  tether's approval prompt is consulted, and it overrides deny rules in your own settings
+  agents's approval prompt is consulted, and it overrides deny rules in your own settings
   files. Left unset, a remote session obeys exactly the permission rules a local one does.
 - **`permissionMode`** (optional): unset means **follow this machine's own claude settings**,
   read in order from `<project>/.claude/settings.local.json` → `<project>/.claude/settings.json`
@@ -105,7 +105,7 @@ At session start the CLI prints the mode actually in effect and where it came fr
 ## Session persistence
 
 - Event history lives in the relay's SQLite, independent of the device, replayable at any time.
-- The tether-session → SDK-session map is stored in `~/.tether-sessions.json` (most recent 200).
+- The agents-session → SDK-session map is stored in `~/.agents-sessions.json` (most recent 200).
   After a CLI restart, a message for an old session **revives and resumes it** with its context.
 - Permission requests do not survive a restart: anything pending is dropped, and sending the
   message again re-triggers it.
@@ -114,8 +114,8 @@ At session start the CLI prints the mode actually in effect and where it came fr
 
 This CLI lets a remote agent run commands and edit files on your machine. Deploy it with the
 same care you would an exposed SSH port — see
-[SECURITY.md](https://github.com/chaxus/tether/blob/main/SECURITY.md).
+[SECURITY.md](https://github.com/chaxus/agents/blob/main/SECURITY.md).
 
 ## License
 
-MIT. Part of [tether](https://github.com/chaxus/tether).
+MIT. Part of [agents](https://github.com/chaxus/agents).

@@ -9,7 +9,7 @@ export interface Project {
   dir: string;
 }
 
-const KEY = 'tether.projects';
+const KEY = 'agents.projects';
 type Store = Record<string, Project[]>; // deviceId -> projects
 
 function load(): Store {

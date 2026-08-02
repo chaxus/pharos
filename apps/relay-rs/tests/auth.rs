@@ -103,7 +103,7 @@ async fn expired_token_is_rejected() {
     assert_eq!(connect_web(&relay, Some(&stale)).await.unwrap_err(), 401);
 }
 
-/// 同一个 IdP 签给**别的应用**的 token 不能拿来进 tether。
+/// 同一个 IdP 签给**别的应用**的 token 不能拿来进 agents。
 #[tokio::test]
 async fn wrong_audience_is_rejected() {
     let (idp, relay) = spawn_pair(Opts::default()).await;

@@ -41,12 +41,12 @@ export interface ResolvedPermission {
   /** Required alongside bypassPermissions, else the SDK quietly falls back to default. */
   allowDangerouslySkipPermissions: boolean;
   /** Where the mode came from; printed at session start so it is auditable. */
-  source: 'tether-config' | 'local' | 'project' | 'user' | 'default';
+  source: 'agents-config' | 'local' | 'project' | 'user' | 'default';
 }
 
 /**
  * Decide the permission mode for one session.
- * @param override explicit `permissionMode` from ~/.tether.json — wins over everything
+ * @param override explicit `permissionMode` from ~/.agents.json — wins over everything
  * @param cwd the session's project directory, used to locate .claude/settings*.json
  */
 export function resolvePermissionMode(override: string | undefined, cwd: string): ResolvedPermission {
@@ -56,7 +56,7 @@ export function resolvePermissionMode(override: string | undefined, cwd: string)
     source,
   });
 
-  if (override && VALID.has(override)) return pick(override, 'tether-config');
+  if (override && VALID.has(override)) return pick(override, 'agents-config');
 
   // local: a personal, un-committed override — escalation is trustworthy here
   const local = readMode(join(cwd, '.claude', 'settings.local.json'));

@@ -1,5 +1,5 @@
 /**
- * tether 设备 agent —— 常驻每台设备，主动出站连中转，注册 deviceId。
+ * agents 设备 agent —— 常驻每台设备，主动出站连中转，注册 deviceId。
  *
  * 收到网页发来的终端会话请求 (pty.open) 时，在本地连接 ttyd（loopback），
  * 把中转协议 ↔ ttyd 协议互译，双向桥接终端 I/O。复用 ttyd + tmux（会话持久）。
@@ -10,7 +10,7 @@
 
 import { hostname } from 'node:os';
 import WebSocket from 'ws';
-import { PROTOCOL_VERSION, parseMessage, type AgentToRelay, type RelayToAgent } from '@alixex/tether-protocol';
+import { PROTOCOL_VERSION, parseMessage, type AgentToRelay, type RelayToAgent } from '@alixex/agents-protocol';
 
 const RELAY_URL = requireEnv('RELAY_URL');
 // 多租户：每台设备一枚独立可吊销令牌（DEVICE_TOKEN）。deviceId/name 由中转按令牌查库确定，
@@ -168,4 +168,4 @@ function safeClose(ws?: WebSocket): void {
 }
 
 connect();
-console.log('tether agent started as', DEVICE_ID, '→ local', TTYD_URL);
+console.log('agents agent started as', DEVICE_ID, '→ local', TTYD_URL);

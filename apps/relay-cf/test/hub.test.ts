@@ -7,10 +7,10 @@
 import { SELF, env, runInDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Hub } from '../src/hub.ts';
-import type { SessionEvent, RelayToWebCtl, CliToRelay } from '@alixex/tether-protocol';
+import type { SessionEvent, RelayToWebCtl, CliToRelay } from '@alixex/agents-protocol';
 
-const KEY = env.TETHER_KEY;
-const ORIGIN = 'https://tether.test';
+const KEY = env.AGENTS_KEY;
+const ORIGIN = 'https://agents.test';
 const hub = () => env.HUB.getByName('hub');
 
 /** 清空所有表,让每条用例从干净状态开始。 */
@@ -150,7 +150,7 @@ describe('会话历史', () => {
 describe('设备在线状态', () => {
   it('CLI 连上后设备出现在快照里且在线', async () => {
     const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-a&name=Mac`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
     });
     cli.webSocket!.accept();
     cli.webSocket!.send(JSON.stringify({ t: 'cli.hello', name: 'Mac', projects: ['/p'], v: 1 } satisfies CliToRelay));
@@ -169,7 +169,7 @@ describe('设备在线状态', () => {
 
   it('**掉线先进宽限期,不立刻把会话判死** —— 网络抖动时会话还在设备上跑着', async () => {
     const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-b`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
     });
     cli.webSocket!.accept();
     await settle();
@@ -193,7 +193,7 @@ describe('设备在线状态', () => {
 
   it('宽限期过后 alarm 才把仍在跑的会话标 error', async () => {
     const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-c`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
     });
     cli.webSocket!.accept();
     await settle();
@@ -227,7 +227,7 @@ describe('派活路由', () => {
 
   it('派活会转发给对应设备并落一条 user 事件', async () => {
     const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-d`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
     });
     const got: unknown[] = [];
     cli.webSocket!.addEventListener('message', (e) => {
@@ -256,7 +256,7 @@ describe('设备查询路由(日志 / token 统计)', () => {
   /** 开一条设备 WS 并收集它收到的帧。 */
   async function openCli(deviceId: string): Promise<{ ws: WebSocket; got: CliToRelay[] }> {
     const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=${deviceId}`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
     });
     const ws = r.webSocket!;
     const got: CliToRelay[] = [];
@@ -298,7 +298,7 @@ describe('设备查询路由(日志 / token 统计)', () => {
         bytes: 10,
         modifiedAt: 1,
         title: 't',
-        viaTether: false,
+        viaAgents: false,
       },
     ];
     cli.ws.send(JSON.stringify({ t: 'dev.res', reqId: 'r2', res: { k: 'log.index', entries } }));

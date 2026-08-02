@@ -1,4 +1,4 @@
-# tether
+# agents
 
 [简体中文](./README.zh-CN.md)
 
@@ -54,14 +54,14 @@ You need: Node ≥ 23, pnpm, a Cloudflare account (free plan is fine), and
 pnpm install
 cd apps/relay-cf
 npx wrangler login
-pnpm deploy                          # → https://tether.<your-subdomain>.workers.dev
-npx wrangler secret put TETHER_KEY   # access key; openssl rand -hex 16 is a good one
+pnpm deploy                          # → https://agents.<your-subdomain>.workers.dev
+npx wrangler secret put AGENTS_KEY   # access key; openssl rand -hex 16 is a good one
 ```
 
 To use your own domain, copy `wrangler.jsonc` to `wrangler.local.jsonc` (gitignored) and add:
 
 ```jsonc
-"routes": [{ "pattern": "tether.example.com", "custom_domain": true }],
+"routes": [{ "pattern": "agents.example.com", "custom_domain": true }],
 ```
 
 then `pnpm deploy` again — Cloudflare handles DNS and certificates.
@@ -69,20 +69,20 @@ then `pnpm deploy` again — Cloudflare handles DNS and certificates.
 **2. Connect each machine**
 
 ```bash
-npm i -g @alixex/tether-agent
-tether   # asks for the relay URL and key once, saves ~/.tether.json
+npm i -g @alixex/agents-cli
+agents   # asks for the relay URL and key once, saves ~/.agents.json
 ```
 
 To keep it running across reboots and crashes (your machine has to stay online while you are
 out):
 
 ```bash
-tether install   # launchd service (macOS)
+agents install   # launchd service (macOS)
 ```
 
 Install globally rather than through `npx` before doing that — the service points at wherever
 the CLI was launched from, and npm may prune its `npx` cache. From a checkout of this repo
-instead: `pnpm --filter @alixex/tether-agent start`.
+instead: `pnpm --filter @alixex/agents-cli start`.
 
 **3. Open the relay URL on your phone** and enter the key once. On iOS use Share → Add to Home
 Screen; on Android, Chrome's "Install app".
@@ -93,13 +93,13 @@ More detail in [`apps/cli/README.md`](./apps/cli/README.md) and
 ## The CLI is scriptable
 
 ```bash
-tether help              # commands, configuration, environment variables, exit codes
-tether status --json     # machine-readable: relay URL, config source, service state
-tether install           # background service (starts at login, restarts on crash)
+agents help              # commands, configuration, environment variables, exit codes
+agents status --json     # machine-readable: relay URL, config source, service state
+agents install           # background service (starts at login, restarts on crash)
 ```
 
 Exit codes: `0` success · `1` runtime failure · `2` bad usage or missing configuration.
-Set `TETHER_URL` and `TETHER_KEY` to configure without any prompt — required when stdin is not
+Set `AGENTS_URL` and `AGENTS_KEY` to configure without any prompt — required when stdin is not
 a terminal, where the CLI refuses to ask rather than hang.
 
 ## Layout
@@ -108,8 +108,8 @@ a terminal, where the CLI refuses to ask rather than hang.
 | -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | **Relay**      | `apps/relay-cf`     | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel             |
 | **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                                  |
-| **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/tether-agent` |
-| **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/tether-protocol`                      |
+| **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/agents-cli` |
+| **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/agents-protocol`                      |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 
@@ -125,15 +125,15 @@ not evolved. The reasoning behind the move is in
 
 ## Security
 
-- Access is a single shared key, `TETHER_KEY` (a single-user product — no OIDC, on purpose):
-  the browser exchanges it for an HttpOnly cookie, the CLI sends it in an `x-tether-key`
+- Access is a single shared key, `AGENTS_KEY` (a single-user product — no OIDC, on purpose):
+  the browser exchanges it for an HttpOnly cookie, the CLI sends it in an `x-agents-key`
   header, and comparisons are constant-time.
 - Devices only ever connect **outbound**: no inbound port, no public IP, no tunnel.
-- Key hygiene: `.dev.vars`, `*.local.*`, `.tether-key.local` and `wrangler.local.jsonc` are
+- Key hygiene: `.dev.vars`, `*.local.*`, `.agents-key.local` and `wrangler.local.jsonc` are
   gitignored and must never be committed.
 - It lets a remote agent run commands and change files on your machine. Read-only tools are
   allowed by default and everything else waits for your approval in the browser; tune it with
-  `permissionMode` in `~/.tether.json`. Threat model: [SECURITY.md](./SECURITY.md).
+  `permissionMode` in `~/.agents.json`. Threat model: [SECURITY.md](./SECURITY.md).
 
 ## Indexing this deployment
 
@@ -141,7 +141,7 @@ The landing page at `/` ships as `noindex`, so a fork you deploy stays private a
 compete with anyone else's copy of the same text. To publish yours, set a Worker var:
 
 ```jsonc
-"vars": { "PUBLIC_SITE_URL": "https://tether.example.com" }
+"vars": { "PUBLIC_SITE_URL": "https://agents.example.com" }
 ```
 
 That opens up `robots.txt`, publishes `/sitemap.xml`, and adds a canonical link. The console

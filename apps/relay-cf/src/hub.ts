@@ -1,5 +1,5 @@
 /**
- * Hub — the single Durable Object that is tether's entire routing layer.
+ * Hub — the single Durable Object that is agents's entire routing layer.
  *
  * Two kinds of socket, separated by tag:
  *   - 'web'            browsers, any number of them
@@ -21,16 +21,16 @@ import {
   type SessionEvent,
   type PermissionRequest,
   type SessionStatus,
-} from '@alixex/tether-protocol';
+} from '@alixex/agents-protocol';
 import { deferred, withTimeout } from 'ranuts/utils';
 import { HubStorage } from './storage.ts';
 
 export interface Env {
   ASSETS: Fetcher;
   HUB: DurableObjectNamespace<Hub>;
-  TETHER_KEY: string;
+  AGENTS_KEY: string;
   /**
-   * Public URL of this deployment, e.g. https://tether.example.com. Optional and
+   * Public URL of this deployment, e.g. https://agents.example.com. Optional and
    * unset by default: it only controls whether the landing page may be indexed
    * (see the "Indexing" note in index.ts). Nothing else reads it.
    */
@@ -76,13 +76,13 @@ export class Hub extends DurableObject<Env> {
   // ── Socket setup (the Worker has already checked the key) ─────────────
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
-    const role = request.headers.get('x-tether-role');
+    const role = request.headers.get('x-agents-role');
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
 
     if (role === 'cli') {
-      const deviceId = request.headers.get('x-tether-device') || 'unknown';
-      const name = decodeURIComponent(request.headers.get('x-tether-name') || deviceId);
+      const deviceId = request.headers.get('x-agents-device') || 'unknown';
+      const name = decodeURIComponent(request.headers.get('x-agents-name') || deviceId);
       // Same device reconnecting: drop the stale socket so we never have two live.
       for (const old of this.ctx.getWebSockets(`cli:${deviceId}`)) old.close(1012, 'replaced');
       this.ctx.acceptWebSocket(server, ['cli', `cli:${deviceId}`]);

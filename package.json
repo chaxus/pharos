@@ -1,5 +1,5 @@
 {
-  "name": "tether",
+  "name": "agents",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,13 +11,13 @@
   "scripts": {
     "dev": "bash scripts/dev.sh",
     "dev:stop": "bash scripts/dev-stop.sh",
-    "dev:web": "pnpm --filter @tether/web dev",
-    "dev:agent": "pnpm --filter @tether/agent dev",
-    "build:web": "pnpm --filter @tether/web build",
+    "dev:web": "pnpm --filter @agents/web dev",
+    "dev:agent": "pnpm --filter @agents/agent dev",
+    "build:web": "pnpm --filter @agents/web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint .",
     "format": "prettier --write .",
-    "test": "pnpm -r --filter @tether/relay-cf --filter @alixex/tether-agent test"
+    "test": "pnpm -r --filter @agents/relay-cf --filter @alixex/agents-cli test"
   },
   "devDependencies": {
     "oxlint": "catalog:",

@@ -2,7 +2,7 @@
  * Logs and token usage for one device.
  *
  * Both tabs read the agent's own transcripts on that machine, which is why the numbers
- * cover sessions tether never started — anything run from the terminal or the editor
+ * cover sessions agents never started — anything run from the terminal or the editor
  * counts too. That is the question worth answering on a phone: what is this machine
  * spending, not what did I dispatch.
  */
@@ -12,7 +12,7 @@ import { t } from '../lib/i18n.ts';
 import { backButton, layerDisplay } from './common.ts';
 import { USAGE_WINDOWS } from '../logs-store.ts';
 import type { Store } from '../store.ts';
-import type { TranscriptEntry, UsageRow } from '@alixex/tether-protocol';
+import type { TranscriptEntry, UsageRow } from '@alixex/agents-protocol';
 
 /** Thousands separators make a seven-digit token count readable at a glance. */
 const num = (n: number): string => n.toLocaleString();
@@ -164,11 +164,11 @@ function logRow(store: Store, e: TranscriptEntry) {
                 `${formatRelative(e.modifiedAt)} · ${bytes(e.bytes)} · ${truncate(e.cwd, { length: 34, position: 'start' })}`,
             ),
         ),
-      ...(e.viaTether
+      ...(e.viaAgents
         ? [
             Div()
               .class('badge')
-              .text(() => t('logs.viaTether')),
+              .text(() => t('logs.viaAgents')),
           ]
         : []),
       Div()

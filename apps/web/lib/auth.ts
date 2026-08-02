@@ -17,9 +17,9 @@
 
 import { config } from '@/lib/config';
 
-const TOKEN_KEY = 'tether.idToken';
-const PENDING_KEY = 'tether.oidc.pending';
-const DISCOVERY_KEY = 'tether.oidc.discovery';
+const TOKEN_KEY = 'agents.idToken';
+const PENDING_KEY = 'agents.oidc.pending';
+const DISCOVERY_KEY = 'agents.oidc.discovery';
 
 interface Discovery {
   authorization_endpoint: string;

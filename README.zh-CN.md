@@ -1,4 +1,4 @@
-# tether
+# agents
 
 [English](./README.md)
 
@@ -40,14 +40,14 @@
 pnpm install
 cd apps/relay-cf
 npx wrangler login
-pnpm deploy                          # 得到 https://tether.<你的子域>.workers.dev
-npx wrangler secret put TETHER_KEY   # 访问密钥，建议 openssl rand -hex 16
+pnpm deploy                          # 得到 https://agents.<你的子域>.workers.dev
+npx wrangler secret put AGENTS_KEY   # 访问密钥，建议 openssl rand -hex 16
 ```
 
 想绑自己的域名：把 `wrangler.jsonc` 复制成 `wrangler.local.jsonc`(已 gitignore)，加上
 
 ```jsonc
-"routes": [{ "pattern": "tether.你的域名", "custom_domain": true }],
+"routes": [{ "pattern": "agents.你的域名", "custom_domain": true }],
 ```
 
 再 `pnpm deploy` 即可——DNS 和证书 Cloudflare 自动配。
@@ -55,18 +55,18 @@ npx wrangler secret put TETHER_KEY   # 访问密钥，建议 openssl rand -hex 1
 **2. 接入每台设备**
 
 ```bash
-npm i -g @alixex/tether-agent
-tether   # 首次会问中转地址和密钥，存 ~/.tether.json
+npm i -g @alixex/agents-cli
+agents   # 首次会问中转地址和密钥，存 ~/.agents.json
 ```
 
 想让它开机自启、崩溃自动拉起 (**人在外面时设备必须一直在线**)：
 
 ```bash
-tether install   # 装成 launchd 常驻服务(macOS)
+agents install   # 装成 launchd 常驻服务(macOS)
 ```
 
 装服务前要全局安装、别用 `npx`——服务指向的是 CLI 启动时所在的目录，而 npm 可能清掉 `npx` 缓存。
-想从本仓库的 checkout 跑：`pnpm --filter @alixex/tether-agent start`。
+想从本仓库的 checkout 跑：`pnpm --filter @alixex/agents-cli start`。
 
 **3. 手机打开中转地址**，输一次密钥即可。iOS Safari「分享 → 添加到主屏幕」、
 Android Chrome「安装应用」可当原生 app 用。
@@ -79,8 +79,8 @@ Android Chrome「安装应用」可当原生 app 用。
 | ------------ | ------------------- | ---------------------------------------------------------------------------------------------- |
 | **中转**     | `apps/relay-cf`     | CF Worker + Durable Object：托管网页、WS 双向路由、会话历史 (DO SQLite)、预览隧道              |
 | **网页**     | `apps/relay-cf/web` | ranui 组件 + builder 响应式，vite 构建后由同一个 Worker 托管                                   |
-| **设备 CLI** | `apps/cli`          | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道，npm 包 `@alixex/tether-agent` |
-| **协议**     | `packages/protocol` | 三方共享的线协议类型，**单一事实来源**，npm 包 `@alixex/tether-protocol`                       |
+| **设备 CLI** | `apps/cli`          | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道，npm 包 `@alixex/agents-cli` |
+| **协议**     | `packages/protocol` | 三方共享的线协议类型，**单一事实来源**，npm 包 `@alixex/agents-protocol`                       |
 
 <details>
 <summary>仓库里还有一套上一代实现 (Rust 中转 + ttyd 终端)</summary>
@@ -93,12 +93,12 @@ Android Chrome「安装应用」可当原生 app 用。
 
 ## 安全
 
-- 访问靠单一共享密钥 `TETHER_KEY`(自用场景刻意不上 OIDC)：网页登录换 HttpOnly cookie，设备 CLI 走 `x-tether-key` 头，比较用常数时间。
+- 访问靠单一共享密钥 `AGENTS_KEY`(自用场景刻意不上 OIDC)：网页登录换 HttpOnly cookie，设备 CLI 走 `x-agents-key` 头，比较用常数时间。
 - 设备只做**出站**连接：没有入站端口、不用公网 IP、不用隧道。
-- 密钥卫生：`.dev.vars`、`*.local.*`、`.tether-key.local`、`wrangler.local.jsonc` 均已 gitignore，**永不提交**。
+- 密钥卫生：`.dev.vars`、`*.local.*`、`.agents-key.local`、`wrangler.local.jsonc` 均已 gitignore，**永不提交**。
 - 它能让远端 agent 在你机器上跑命令、改文件。**权限完全按这台机器自己的 claude 配置来**——
   远程不额外收紧也不额外放宽：本地会在终端问你的，远程就把同一个问题送到手机上。
-  可在 `~/.tether.json` 里用 `permissionMode` 覆盖。威胁模型见 [SECURITY.md](./SECURITY.md)。
+  可在 `~/.agents.json` 里用 `permissionMode` 覆盖。威胁模型见 [SECURITY.md](./SECURITY.md)。
 
 ## 复盘记录
 

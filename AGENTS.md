@@ -28,10 +28,10 @@ pnpm lint                        # oxlint
 pnpm format                      # prettier --write
 pnpm test                        # 85 tests: relay (real workerd) + CLI
 
-pnpm --filter @tether/relay-cf dev      # relay on localhost (key in .dev.vars)
-pnpm --filter @tether/relay-cf dev:web  # console with hot reload
-pnpm --filter @tether/relay-cf deploy   # vite build + wrangler deploy
-pnpm --filter @alixex/tether-agent start   # device CLI, this machine
+pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
+pnpm --filter @agents/relay-cf dev:web  # console with hot reload
+pnpm --filter @agents/relay-cf deploy   # vite build + wrangler deploy
+pnpm --filter @alixex/agents-cli start   # device CLI, this machine
 ```
 
 `pnpm test` for the relay runs `vite build` first: some tests read the built HTML through the
@@ -83,13 +83,13 @@ assets binding, so a stale `public/` would test the wrong thing.
 
 ## The CLI is a machine interface
 
-`tether help` documents it; keep that text current when you add a command.
+`agents help` documents it; keep that text current when you add a command.
 
 | Command                        | Exit codes                           |
 | ------------------------------ | ------------------------------------ |
-| `tether [run]`                 | 0 clean shutdown · 1 runtime failure |
-| `tether status [--json]`       | 0 configured · 2 not configured      |
-| `tether install` / `uninstall` | 0 done                               |
+| `agents [run]`                 | 0 clean shutdown · 1 runtime failure |
+| `agents status [--json]`       | 0 configured · 2 not configured      |
+| `agents install` / `uninstall` | 0 done                               |
 | anything unrecognised          | 2 (never guessed at)                 |
 
 `status --json` is the machine-readable snapshot: relay URL, where each value came from,
@@ -99,10 +99,10 @@ of prompting; under launchd a prompt hangs forever and looks like "connected but
 
 ## Safety
 
-- **No secrets in the repo.** `.env`, `*.local.*`, `.dev.vars`, `.tether-key.local` and
+- **No secrets in the repo.** `.env`, `*.local.*`, `.dev.vars`, `.agents-key.local` and
   `wrangler.local.jsonc` are gitignored. Personal domains and account details belong in
   `*.local.*` — this is an MIT project other people fork.
-- Auth is a single shared key (`TETHER_KEY`), constant-time compared. It is the identity;
+- Auth is a single shared key (`AGENTS_KEY`), constant-time compared. It is the identity;
   there is no multi-user model, deliberately.
 - The CLI allows read-only tools unattended; writes and execution wait for approval in the
   browser. When `permissionMode` is unset it follows the machine's own claude settings.

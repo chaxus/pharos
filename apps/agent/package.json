@@ -1,5 +1,5 @@
 {
-  "name": "@tether/agent",
+  "name": "@agents/agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@alixex/tether-protocol": "workspace:*",
+    "@alixex/agents-protocol": "workspace:*",
     "ws": "catalog:"
   },
   "devDependencies": {

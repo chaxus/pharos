@@ -60,7 +60,7 @@ function writeTranscript(project: string, sessionId: string, lines: string[]): s
 
 beforeEach(() => {
   realHome = process.env.HOME;
-  fakeHome = mkdtempSync(join(tmpdir(), 'tether-transcripts-'));
+  fakeHome = mkdtempSync(join(tmpdir(), 'agents-transcripts-'));
   process.env.HOME = fakeHome;
   projectsDir = join(fakeHome, '.claude', 'projects');
   mkdirSync(projectsDir, { recursive: true });
@@ -88,15 +88,15 @@ describe('logIndex', () => {
     expect(res.entries[0].agent).toBe('claude');
   });
 
-  it('marks which sessions tether started', async () => {
+  it('marks which sessions agents started', async () => {
     const { logIndex } = await load();
     writeTranscript('-p', 'mine', [userLine('a', '/p', '2026-08-01T10:00:00Z')]);
     writeTranscript('-p', 'theirs', [userLine('b', '/p', '2026-08-01T10:00:00Z')]);
 
     const res = await logIndex(undefined, new Set(['mine']));
     if (res.k !== 'log.index') throw new Error('wrong kind');
-    expect(res.entries.find((e) => e.id === 'mine')?.viaTether).toBe(true);
-    expect(res.entries.find((e) => e.id === 'theirs')?.viaTether).toBe(false);
+    expect(res.entries.find((e) => e.id === 'mine')?.viaAgents).toBe(true);
+    expect(res.entries.find((e) => e.id === 'theirs')?.viaAgents).toBe(false);
   });
 
   it('survives a transcript with no parseable prompt', async () => {

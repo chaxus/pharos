@@ -7,8 +7,8 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 
-const KEY = env.TETHER_KEY;
-const ORIGIN = 'https://tether.test';
+const KEY = env.AGENTS_KEY;
+const ORIGIN = 'https://agents.test';
 
 /** 登录一次,返回可直接用于后续请求的 Cookie 头。 */
 async function loginCookie(key = KEY): Promise<string> {
@@ -67,7 +67,7 @@ describe('HTTP 鉴权', () => {
   });
 
   it('伪造的 cookie 值应 401', async () => {
-    const r = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: 'tether_key=wrong' } });
+    const r = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: 'agents_key=wrong' } });
     expect(r.status).toBe(401);
   });
 });
@@ -86,21 +86,21 @@ describe('WebSocket 鉴权', () => {
     r.webSocket?.close();
   });
 
-  it('设备 CLI 不带 x-tether-key 应 401', async () => {
+  it('设备 CLI 不带 x-agents-key 应 401', async () => {
     const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=d1`, { headers: { Upgrade: 'websocket' } });
     expect(r.status).toBe(401);
   });
 
   it('设备 CLI 用错误密钥应 401', async () => {
     const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=d1`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': 'wrong' },
+      headers: { Upgrade: 'websocket', 'x-agents-key': 'wrong' },
     });
     expect(r.status).toBe(401);
   });
 
   it('设备 CLI 带正确密钥应升级成功', async () => {
     const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=d1`, {
-      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
     });
     expect(r.status).toBe(101);
     r.webSocket?.accept();

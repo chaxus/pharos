@@ -114,7 +114,7 @@ describe('usageToCsv', () => {
 
 describe('exportFilename', () => {
   it('slugifies the title and keeps the extension', () => {
-    expect(exportFilename('Fix the Login Bug!', 'md')).toMatch(/^tether-\d{4}-\d{2}-\d{2}-fix-the-login-bug\.md$/);
+    expect(exportFilename('Fix the Login Bug!', 'md')).toMatch(/^agents-\d{4}-\d{2}-\d{2}-fix-the-login-bug\.md$/);
   });
 
   it('falls back to a name when the title has nothing usable in it', () => {

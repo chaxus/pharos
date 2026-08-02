@@ -10,7 +10,7 @@
  * otherwise leave the page spinning with no way back.
  */
 import { deferred, withTimeout } from 'ranuts/utils';
-import type { DeviceRequest, DeviceResponse, WebToRelayCtl } from '@alixex/tether-protocol';
+import type { DeviceRequest, DeviceResponse, WebToRelayCtl } from '@alixex/agents-protocol';
 
 const QUERY_TIMEOUT_MS = 45_000;
 

@@ -18,7 +18,7 @@
 ```
 手机/任意浏览器 ──► https://<subdomain>.workers.dev   (CF Worker 托管网页 + 中转)
                           │ WebSocket (Durable Object 路由)
-家里每台 Mac    ──► npx tether                        (唯一要装的东西)
+家里每台 Mac    ──► npx agents                        (唯一要装的东西)
                           │ 内嵌 Claude Agent SDK 托管会话
 ```
 
@@ -26,7 +26,7 @@
 
 1. **中转从 Rust/自托管 → CF Worker + Durable Object(TS)。**
    动机不是语言偏好，是**运维归零**:无服务器、无域名、无证书、免费额度覆盖个人用量。
-   附带收益:Worker 直接 import `@tether/protocol`,2026-08-01-architecture-decisions 以来维护的 Rust serde 镜像层消失。
+   附带收益:Worker 直接 import `@agents/protocol`,2026-08-01-architecture-decisions 以来维护的 Rust serde 镜像层消失。
    `apps/relay-rs` 保留不动 (它的 OIDC/隔离/测试是沉淀资产,见 2026-08-01-positioning-and-competitive-review §8),新中转在 `apps/relay-cf`。
 
 2. **会话托管从 ttyd+tmux 终端 → Agent SDK 结构化会话。**
@@ -45,6 +45,6 @@
 
 ## 4. 与 2026-08-01-positioning-and-competitive-review 结论的关系
 
-2026-08-01-positioning-and-competitive-review 说"tether 唯一该做的是汇聚 + 远程",本次不变，只是把**接入成本**提到了同等优先级。
+2026-08-01-positioning-and-competitive-review 说"agents 唯一该做的是汇聚 + 远程",本次不变，只是把**接入成本**提到了同等优先级。
 2026-08-01-positioning-and-competitive-review 说"不绑定具体 agent 工具"——v1 违背了这条 (Agent SDK 即绑定 Claude Code),
 理由同 2026-08-01-positioning-and-competitive-review §7.4②:只有 Claude Code 有官方托管路径，先用最稳的轨道验证价值，代价明确记录在此。

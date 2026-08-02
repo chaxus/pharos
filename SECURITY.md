@@ -1,6 +1,6 @@
 # 安全说明与威胁模型
 
-tether 本质是一个**远程 shell** 工具：连上就是你机器上的一个终端，权限等同于运行 agent 的那个用户。请按对待 SSH 暴露的谨慎程度部署。
+agents 本质是一个**远程 shell** 工具：连上就是你机器上的一个终端，权限等同于运行 agent 的那个用户。请按对待 SSH 暴露的谨慎程度部署。
 
 ## 部署模型
 
@@ -26,7 +26,7 @@ tether 本质是一个**远程 shell** 工具：连上就是你机器上的一�
   - ✅ Tailscale/WireGuard 之类的私有内网，且 **`BIND` 绑在内网地址上**（见 [上手指南](./docs/getting-started.md) 路线 A）
   - ❌ **`BIND=0.0.0.0` 且机器有公网 IP** —— 这等于把一个免密的 shell 挂到互联网上
     中转启动时若同时看到它和 `OIDC_ISSUER` 会打警告，但**它不检查你绑在哪** —— 这条得你自己保证。
-- **必须设 `OIDC_AUDIENCE`**：少了它，同一个 IdP 签给**别家应用**的 token 也能进 tether。
+- **必须设 `OIDC_AUDIENCE`**：少了它，同一个 IdP 签给**别家应用**的 token 也能进 agents。
   中转在设了 issuer 却没设 audience 时会拒绝启动。
 - **会话时长不拉满**，并保留一键吊销手段。
 

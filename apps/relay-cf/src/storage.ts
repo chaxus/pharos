@@ -12,7 +12,7 @@ import type {
   DeviceSummary,
   PermissionRequest,
   SessionStatus,
-} from '@alixex/tether-protocol';
+} from '@alixex/agents-protocol';
 
 /** Newest sessions returned in a board snapshot. */
 const SNAPSHOT_SESSION_LIMIT = 50;

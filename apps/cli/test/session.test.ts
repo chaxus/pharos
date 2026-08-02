@@ -5,11 +5,13 @@
  * (排队、停止、权限挂起/超时),不是 SDK 行不行。
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { SessionEvent } from '@alixex/tether-protocol';
+import type { SessionEvent } from '@alixex/agents-protocol';
 
 /** 一次假的 SDK query:可控地产出消息、可被 interrupt。 */
 interface FakeTurn {
   prompt: string;
+  /** 传给 SDK 的选项,用来断言远程与本机的一致性。 */
+  options: Record<string, unknown>;
   emit(msg: Record<string, unknown>): void;
   finish(): void;
   interrupted: boolean;
@@ -26,6 +28,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     let done = false;
     const turn: FakeTurn = {
       prompt,
+      options,
       interrupted: false,
       emit(msg) {
         queue.push(msg);

@@ -1,5 +1,5 @@
 {
-  "name": "@tether/web",
+  "name": "@agents/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@alixex/tether-protocol": "workspace:*",
+    "@alixex/agents-protocol": "workspace:*",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",
     "ranui": "0.4.2-alpha.2",

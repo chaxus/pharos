@@ -1,11 +1,11 @@
 /**
- * tether service worker — makes the console installable and lets the shell open
+ * agents service worker — makes the console installable and lets the shell open
  * offline. Strategy: network first for static assets, falling back to the cache
  * (so a new deploy is never held back by a stale copy); /ws /api /p are left
  * alone (there is nothing to cache about a live channel or a tunnel).
  */
 // Bump the version to invalidate every old cache (activate clears other names).
-const CACHE = 'tether-v3';
+const CACHE = 'agents-v3';
 // Only pre-cache things whose path is stable: JS/CSS are hashed build output,
 // their names change every deploy, so the network-first handler below covers
 // them instead. (v1 listed a /app.js that no longer existed — one 404 in

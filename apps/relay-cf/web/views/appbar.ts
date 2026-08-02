@@ -3,7 +3,7 @@ import { Div, View } from 'ranui/builder';
 import { t, setLocale, LOCALES } from '../lib/i18n.ts';
 import type { Store } from '../store.ts';
 
-const REPO_URL = 'https://github.com/chaxus/tether';
+const REPO_URL = 'https://github.com/chaxus/agents';
 
 export function appbarView(store: Store) {
   return View('header')
@@ -13,7 +13,7 @@ export function appbarView(store: Store) {
         .class('brand')
         .children(
           Div().class(() => (store.conn() ? 'dot online' : 'dot')),
-          View('span').class('name').text('tether'),
+          View('span').class('name').text('agents'),
         ),
       Div().class('spacer'),
       // A select rather than a toggle button: a button only flips between two

@@ -13,8 +13,8 @@ use axum::{routing::get, Json, Router};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use serde::Serialize;
 use serde_json::json;
-use tether_relay::mt::{self, Config};
-use tether_relay::oidc::Oidc;
+use agents_relay::mt::{self, Config};
+use agents_relay::oidc::Oidc;
 
 /// 测试专用 RSA 密钥（**仅用于本测试**，故意提交进仓库；不是任何环境的真实密钥）。
 pub const TEST_KID: &str = "test-key-1";
@@ -23,7 +23,7 @@ pub const TEST_PUB_N: &str = include_str!("../fixtures/test-key.n");
 /// 攻击者持有的另一把 RSA 私钥：用来验证"签名对不上就进不来"。
 pub const EVIL_PRIV_PEM: &str = include_str!("../fixtures/evil-key.pem");
 
-pub const ISSUER_AUD: &str = "tether-web";
+pub const ISSUER_AUD: &str = "agents-web";
 
 pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
@@ -135,7 +135,7 @@ impl Default for Opts {
 pub async fn spawn_relay(opts: Opts) -> Relay {
     let seq = DB_SEQ.fetch_add(1, Ordering::Relaxed);
     let db_path = std::env::temp_dir()
-        .join(format!("tether-test-{}-{seq}.db", std::process::id()))
+        .join(format!("agents-test-{}-{seq}.db", std::process::id()))
         .to_string_lossy()
         .into_owned();
     let _ = std::fs::remove_file(&db_path);

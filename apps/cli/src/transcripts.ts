@@ -3,11 +3,11 @@
  *
  * The Claude Agent SDK writes the same `~/.claude/projects/<slug>/<sessionId>.jsonl`
  * files that the `claude` CLI and the VS Code extension write — complete, untruncated,
- * with per-message token usage. A tether session is an ordinary session as far as those
+ * with per-message token usage. A agents session is an ordinary session as far as those
  * files are concerned, which is what makes the remote experience identical to the local
  * one: there is one log, not a remote copy of one.
  *
- * So tether does not keep its own log. It indexes these, streams them out for export,
+ * So agents does not keep its own log. It indexes these, streams them out for export,
  * and adds up the `usage` blocks for the token report.
  *
  * Everything here is budgeted. A machine can accumulate thousands of transcripts, and a
@@ -19,7 +19,7 @@ import { readdir, stat, open } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import { join, basename, resolve, sep } from 'node:path';
-import type { TranscriptEntry, UsageRow, DeviceResponse } from '@alixex/tether-protocol';
+import type { TranscriptEntry, UsageRow, DeviceResponse } from '@alixex/agents-protocol';
 
 /**
  * Where the agent keeps its transcripts. Resolved per call rather than at import: the
@@ -138,7 +138,7 @@ async function listFiles(): Promise<{ path: string; bytes: number; modifiedAt: n
 }
 
 /**
- * @param knownSessions sdk session ids tether started, so the list can mark which sessions
+ * @param knownSessions sdk session ids agents started, so the list can mark which sessions
  * came from the phone and which were run locally.
  */
 export async function logIndex(limit: number | undefined, knownSessions: Set<string>): Promise<DeviceResponse> {
@@ -155,7 +155,7 @@ export async function logIndex(limit: number | undefined, knownSessions: Set<str
       bytes: file.bytes,
       modifiedAt: Math.round(file.modifiedAt),
       title: title || '(no prompt)',
-      viaTether: knownSessions.has(id),
+      viaAgents: knownSessions.has(id),
     });
   }
   return { k: 'log.index', entries };
@@ -201,13 +201,13 @@ const dayOf = (timestamp: string | undefined): string => {
 /**
  * Add up token usage across every transcript on the machine.
  *
- * This deliberately covers sessions tether never touched — the ones run from the terminal
+ * This deliberately covers sessions agents never touched — the ones run from the terminal
  * or the editor — because the question being answered is "what is this machine spending",
  * not "what did the phone spend".
  *
  * Tokens only: a transcript records `usage` per message but not a price, and inventing one
  * from a hard-coded rate card would go stale silently. Cost is reported separately, for
- * tether-hosted turns, where the SDK hands it to us directly.
+ * agents-hosted turns, where the SDK hands it to us directly.
  */
 export async function usageStats(sinceDays = 30): Promise<DeviceResponse> {
   const cutoff = Date.now() - sinceDays * 86_400_000;

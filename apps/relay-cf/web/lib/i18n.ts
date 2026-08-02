@@ -16,7 +16,7 @@ import { createI18n } from 'ranui/i18n';
  */
 const en = {
   // Top bar / shared
-  'app.name': 'tether',
+  'app.name': 'agents',
   'nav.github': 'GitHub repository',
   'nav.language': 'Switch language',
   'action.back': '‹ Back',
@@ -30,7 +30,7 @@ const en = {
   'action.voice': '🎤 Voice input',
 
   // Login
-  'login.label': 'Access key (the TETHER_KEY you set when deploying)',
+  'login.label': 'Access key (the AGENTS_KEY you set when deploying)',
   'login.placeholder': 'Key',
   'login.submit': 'Enter',
   'login.wrongKey': 'Wrong key',
@@ -119,7 +119,7 @@ const en = {
   'logs.md': 'Markdown',
   'logs.jsonl': 'Raw',
   'logs.exportCsv': 'Export CSV',
-  'logs.viaTether': 'via tether',
+  'logs.viaAgents': 'via agents',
   'logs.partial': 'The device capped its scan, so these totals are a floor, not a full count.',
   'logs.tokensOnly':
     "Counts come from the agent's own transcripts on the device, covering every session on that machine — including ones you ran locally. Tokens only: a transcript records usage but not price.",
@@ -129,7 +129,7 @@ export type MsgKey = keyof typeof en;
 
 const zhCN: Record<MsgKey, string> = {
   // Top bar / shared
-  'app.name': 'tether',
+  'app.name': 'agents',
   'nav.github': 'GitHub 仓库',
   'nav.language': '切换语言',
   'action.back': '‹ 返回',
@@ -143,7 +143,7 @@ const zhCN: Record<MsgKey, string> = {
   'action.voice': '🎤 语音输入',
 
   // Login
-  'login.label': '访问密钥（部署时设置的 TETHER_KEY）',
+  'login.label': '访问密钥（部署时设置的 AGENTS_KEY）',
   'login.placeholder': '密钥',
   'login.submit': '进入',
   'login.wrongKey': '密钥不对',
@@ -232,7 +232,7 @@ const zhCN: Record<MsgKey, string> = {
   'logs.md': 'Markdown',
   'logs.jsonl': '原始',
   'logs.exportCsv': '导出 CSV',
-  'logs.viaTether': '经 tether',
+  'logs.viaAgents': '经 agents',
   'logs.partial': '设备对扫描做了截断，这里的合计是下限而非全量。',
   'logs.tokensOnly':
     '数据来自设备上 agent 自己的 transcript，覆盖这台机器上的全部会话——包括你在本地直接跑的。只统计 token：transcript 记录用量但不记录价格。',
@@ -247,7 +247,7 @@ const i18n = createI18n<Record<MsgKey, string>>({
   fallbackLocale: 'en',
   messages: { en, 'zh-CN': zhCN },
   persist: true,
-  storageKey: 'tether-locale',
+  storageKey: 'agents-locale',
   detectNavigator: true,
 });
 

@@ -1,7 +1,7 @@
 /**
  * 中转客户端 —— 浏览器侧连中转，拿设备列表、开终端会话 (pty)。
  *
- * 与 ttyd 无关：网页只说 tether 中转协议，ttyd 的翻译由设备 agent 负责。
+ * 与 ttyd 无关：网页只说 agents 中转协议，ttyd 的翻译由设备 agent 负责。
  */
 
 import {
@@ -10,7 +10,7 @@ import {
   type DeviceInfo,
   type RelayToWeb,
   type WebToRelay,
-} from '@alixex/tether-protocol';
+} from '@alixex/agents-protocol';
 
 export type ConnStatus = 'connecting' | 'open' | 'closed';
 

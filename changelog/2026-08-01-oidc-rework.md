@@ -23,7 +23,7 @@
   - `OIDC_JWKS_URL` 不设则走 `.well-known/openid-configuration` 发现；发现失败退回约定路径，
     进程照常起（拉不到 key 时验签一律失败，**不会误放行**）。
   - 设了 `OIDC_ISSUER` 却不设 `OIDC_AUDIENCE` → 直接退出。少了 `aud`，同一个 IdP 签给**别家应用**
-    的 token 就能进 tether。
+    的 token 就能进 agents。
 - **删掉**：`src/jwt.rs`（HS256 自签）、`/auth/admin-login`、bcrypt 依赖、`users.role`/`pw_hash` 列。
 - **归属键 `email` → `sub`**（IdP 的稳定用户 id）。`email` 降级为展示用 `label`，不参与任何判断
   ——OIDC 的 access token 里本来就不保证有 email。
