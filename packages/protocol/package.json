@@ -13,6 +13,15 @@
   },
   "license": "MIT",
   "description": "tether wire protocol types — single source of truth shared by relay, CLI and web.",
+  "keywords": [
+    "tether",
+    "claude-code",
+    "coding-agent",
+    "protocol",
+    "types",
+    "websocket"
+  ],
+  "homepage": "https://github.com/chaxus/tether#readme",
   "publishConfig": {
     "access": "public"
   },

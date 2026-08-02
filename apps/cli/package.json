@@ -1,7 +1,7 @@
 {
   "name": "@alixex/tether-agent",
   "version": "0.1.0",
-  "description": "tether 设备端 CLI:一条命令把这台机器接入你的 tether 中转，远程派活给 Claude Code",
+  "description": "Connect a machine to your tether relay so you can watch, steer and approve its Claude Code sessions from a phone. Outbound only — no public IP, port or VPN.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -39,11 +39,23 @@
   "keywords": [
     "claude",
     "claude-code",
+    "claude-agent-sdk",
+    "coding-agent",
     "agent",
     "remote",
+    "remote-control",
     "mobile",
+    "phone",
+    "self-hosted",
+    "cloudflare-workers",
+    "websocket",
+    "devtools",
     "cli"
   ],
+  "homepage": "https://github.com/chaxus/tether#readme",
+  "bugs": {
+    "url": "https://github.com/chaxus/tether/issues"
+  },
   "files": [
     "bin",
     "src",

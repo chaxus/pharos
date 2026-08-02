@@ -43,8 +43,15 @@ describe('help', () => {
 });
 
 describe('statusReport', () => {
+  /** Point every read at a directory that does not exist, so the real home is never involved. */
+  const nowhere = {
+    configPath: '/nonexistent/tether/.tether.json',
+    sessionStorePath: '/nonexistent/tether/.tether-sessions.json',
+    plistPath: '/nonexistent/tether/com.tether.agent.plist',
+  };
+
   it('reports the relay URL and where it came from, but never the key', () => {
-    const r = statusReport({ TETHER_URL: 'https://relay.example.com', TETHER_KEY: 'super-secret' });
+    const r = statusReport({ ...nowhere, env: { TETHER_URL: 'https://relay.example.com', TETHER_KEY: 'super-secret' } });
     expect(r.url).toBe('https://relay.example.com');
     expect(r.source.url).toBe('env');
     expect(r.source.key).toBe('env');
@@ -55,11 +62,17 @@ describe('statusReport', () => {
   });
 
   it('says so plainly when nothing is configured', () => {
-    // HOME is redirected by the test setup, so no ~/.tether.json is in reach.
-    const r = statusReport({});
-    if (!r.configured) {
-      expect(r.source.key).toBe('none');
-      expect(formatStatus(r)).toContain('missing');
-    }
+    const r = statusReport({ ...nowhere, env: {} });
+    expect(r.configured).toBe(false);
+    expect(r.source.url).toBe('none');
+    expect(r.source.key).toBe('none');
+    expect(r.service.installed).toBe(false);
+    expect(formatStatus(r)).toContain('missing');
+  });
+
+  it('prefers the environment over the config file', () => {
+    const r = statusReport({ ...nowhere, env: { TETHER_URL: 'https://from-env.example.com' } });
+    expect(r.url).toBe('https://from-env.example.com');
+    expect(r.source.url).toBe('env');
   });
 });

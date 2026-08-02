@@ -1,0 +1,144 @@
+# tether
+
+[简体中文](./README.zh-CN.md)
+
+**See, steer and approve the coding agents running on your own machines — from your phone.**
+
+One web page (installable as a PWA) shows every session on every machine you own. Tap into a
+session to answer the agent, approve or reject the commands it wants to run, dispatch a new
+task, or proxy a machine's dev server into your browser.
+
+```
+   phone / any browser  ──►  https://<your domain or workers.dev>
+                              │  relay = Cloudflare Worker + Durable Object
+                              │  (hosts the console, routes WebSockets, keeps history)
+                              ▼
+   each Mac / Linux box  ──►  one command starts the CLI (outbound only —
+                              no public IP, no open port, no tunnel)
+                              └─ embeds the Claude Agent SDK to host sessions
+```
+
+**One CLI per machine is the whole install.** No ttyd, no tmux, no Tailscale, no VPN. That
+constraint is not an accident — two earlier designs were rejected in real use because setup
+was the part that made them not worth opening.
+
+## What it does
+
+| | |
+| --- | --- |
+| **Status board** | Every machine × every session at a glance: running, waiting for approval, done, failed |
+| **Dispatch from a phone** | Pick a machine, pick a project directory, describe the task (typing or dictation) |
+| **Remote approval** | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny |
+| **Dev-server preview** | Proxy `localhost:5173` on the device into your phone browser |
+| **Session history** | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart |
+
+English and Simplified Chinese, light and dark following the system.
+
+## Quick start
+
+You need: Node ≥ 23, pnpm, a Cloudflare account (free plan is fine), and
+[Claude Code](https://claude.com/claude-code) installed and signed in on each machine.
+
+**1. Deploy the relay** (once, about two minutes)
+
+```bash
+pnpm install
+cd apps/relay-cf
+npx wrangler login
+pnpm deploy                          # → https://tether.<your-subdomain>.workers.dev
+npx wrangler secret put TETHER_KEY   # access key; openssl rand -hex 16 is a good one
+```
+
+To use your own domain, copy `wrangler.jsonc` to `wrangler.local.jsonc` (gitignored) and add:
+
+```jsonc
+"routes": [{ "pattern": "tether.example.com", "custom_domain": true }],
+```
+
+then `pnpm deploy` again — Cloudflare handles DNS and certificates.
+
+**2. Connect each machine**
+
+```bash
+pnpm --filter tether-agent start   # asks for the relay URL and key once, saves ~/.tether.json
+```
+
+To keep it running across reboots and crashes (your machine has to stay online while you are
+out):
+
+```bash
+cd apps/cli && npx tsx src/index.ts install   # launchd service (macOS)
+```
+
+**3. Open the relay URL on your phone** and enter the key once. On iOS use Share → Add to Home
+Screen; on Android, Chrome's "Install app".
+
+More detail in [`apps/cli/README.md`](./apps/cli/README.md) and
+[`apps/relay-cf/README.md`](./apps/relay-cf/README.md).
+
+## The CLI is scriptable
+
+```bash
+tether help              # commands, configuration, environment variables, exit codes
+tether status --json     # machine-readable: relay URL, config source, service state
+tether install           # background service (starts at login, restarts on crash)
+```
+
+Exit codes: `0` success · `1` runtime failure · `2` bad usage or missing configuration.
+Set `TETHER_URL` and `TETHER_KEY` to configure without any prompt — required when stdin is not
+a terminal, where the CLI refuses to ask rather than hang.
+
+## Layout
+
+| Part | Directory | Notes |
+| --- | --- | --- |
+| **Relay** | `apps/relay-cf` | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel |
+| **Web** | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite) |
+| **Device CLI** | `apps/cli` | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel |
+| **Protocol** | `packages/protocol` | Wire types shared by all three — single source of truth |
+
+Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
+
+<details>
+<summary>The repository also holds a previous generation (Rust relay + ttyd terminal)</summary>
+
+`apps/relay-rs` (Rust relay with OIDC multi-tenancy), `apps/agent` (ttyd bridge) and
+`apps/web` (xterm terminal) predate the move to Cloudflare. They are kept as a record and are
+not evolved. The reasoning behind the move is in
+[changelog/2026-08-02-pivot-to-cloudflare](./changelog/2026-08-02-pivot-to-cloudflare.md).
+
+</details>
+
+## Security
+
+- Access is a single shared key, `TETHER_KEY` (a single-user product — no OIDC, on purpose):
+  the browser exchanges it for an HttpOnly cookie, the CLI sends it in an `x-tether-key`
+  header, and comparisons are constant-time.
+- Devices only ever connect **outbound**: no inbound port, no public IP, no tunnel.
+- Key hygiene: `.dev.vars`, `*.local.*`, `.tether-key.local` and `wrangler.local.jsonc` are
+  gitignored and must never be committed.
+- It lets a remote agent run commands and change files on your machine. Read-only tools are
+  allowed by default and everything else waits for your approval in the browser; tune it with
+  `permissionMode` in `~/.tether.json`. Threat model: [SECURITY.md](./SECURITY.md).
+
+## Indexing this deployment
+
+The landing page at `/` ships as `noindex`, so a fork you deploy stays private and does not
+compete with anyone else's copy of the same text. To publish yours, set a Worker var:
+
+```jsonc
+"vars": { "PUBLIC_SITE_URL": "https://tether.example.com" }
+```
+
+That opens up `robots.txt`, publishes `/sitemap.xml`, and adds a canonical link. The console
+at `/app` is never indexable.
+
+## Decision log
+
+Key decisions and dead ends live in [`changelog/`](./changelog) — including the two designs
+that real use rejected, and the constraint that runs through all of it: **the install steps
+are part of the product.**
+
+## License
+
+[MIT](./LICENSE)
