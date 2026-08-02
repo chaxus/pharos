@@ -139,9 +139,7 @@ export function mountApp(): void {
       await refreshOwnDevices();
     }
 
-    relay.onStatus((s: ConnStatus) =>
-      setStatus(s === 'open' ? '已连接' : s === 'connecting' ? '连接中…' : '已断开'),
-    );
+    relay.onStatus((s: ConnStatus) => setStatus(s === 'open' ? '已连接' : s === 'connecting' ? '连接中…' : '已断开'));
     relay.onDevices((d) => {
       setDevices(d);
       void refreshOwnDevices(); // 上下线时同步"我的设备"的在线态
@@ -234,7 +232,9 @@ export function mountApp(): void {
           Div()
             .class('proj-info')
             .children(View('span').class('proj-name').text(d.name), View('span').class('proj-dir').text(d.id)),
-          View('span').class(d.online ? 'pill online' : 'pill').text(d.online ? '在线' : '离线'),
+          View('span')
+            .class(d.online ? 'pill online' : 'pill')
+            .text(d.online ? '在线' : '离线'),
           Div().class('spacer'),
           View('button')
             .class('btn btn-sm')
@@ -255,7 +255,10 @@ export function mountApp(): void {
           Div()
             .class('card-actions')
             .children(
-              View('button').class('btn primary').text('打开终端').on('click', () => openTerminal(d)),
+              View('button')
+                .class('btn primary')
+                .text('打开终端')
+                .on('click', () => openTerminal(d)),
               View('button')
                 .class('btn')
                 .text('＋ 项目')
@@ -284,7 +287,10 @@ export function mountApp(): void {
                             bump();
                           }
                         }),
-                      View('button').class('btn btn-sm').text('取消').on('click', () => setAddingFor(null)),
+                      View('button')
+                        .class('btn btn-sm')
+                        .text('取消')
+                        .on('click', () => setAddingFor(null)),
                     ),
                 ),
           }),
@@ -311,7 +317,9 @@ export function mountApp(): void {
             View('span').class('log-cmd').text(`$ ${l.input}`),
             l.exitCode === undefined
               ? View('span')
-              : View('span').class(l.exitCode === 0 ? 'pill' : 'pill err').text(`exit ${l.exitCode}`),
+              : View('span')
+                  .class(l.exitCode === 0 ? 'pill' : 'pill err')
+                  .text(`exit ${l.exitCode}`),
             View('span').class('pill').text(l.deviceName),
           ),
           Div()
@@ -330,9 +338,7 @@ export function mountApp(): void {
         View('header')
           .class('appbar')
           .children(
-            Div()
-              .class('brand')
-              .children(View('span').class('dot'), View('span').class('name').text('tether')),
+            Div().class('brand').children(View('span').class('dot'), View('span').class('name').text('tether')),
             Div()
               .class('tabs')
               .children(
@@ -441,9 +447,14 @@ export function mountApp(): void {
             Div()
               .class('term-bar')
               .children(
-                View('span').class('term-title').text(() => (activeName() ? `终端 · ${activeName()}` : '终端')),
+                View('span')
+                  .class('term-title')
+                  .text(() => (activeName() ? `终端 · ${activeName()}` : '终端')),
                 Div().class('spacer'),
-                View('button').class('btn').text('返回设备').on('click', () => setView('portal')),
+                View('button')
+                  .class('btn')
+                  .text('返回设备')
+                  .on('click', () => setView('portal')),
               ),
             Div().id('term-host').class('term-host'),
             Show({
@@ -459,7 +470,10 @@ export function mountApp(): void {
             Div()
               .class('logs-bar')
               .children(
-                View('button').class('btn').text('刷新').on('click', () => void showLogs()),
+                View('button')
+                  .class('btn')
+                  .text('刷新')
+                  .on('click', () => void showLogs()),
                 Div().class('spacer'),
                 View('button')
                   .class('btn')

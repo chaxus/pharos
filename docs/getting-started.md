@@ -7,13 +7,13 @@
 
 从零到「手机上打开自己电脑的终端」。**先选路线**，两条路线的工作量差一个数量级。
 
-| | 路线 A · 自用 | 路线 B · 公开给别人用 |
-|---|---|---|
-| 适合 | 自己的几台机器 | 要给不认识的人用 |
-| 网络 | **Tailscale 内网**，不需要公网 | 公网 VPS + 域名 + TLS |
-| 身份 | Tailscale 就是门 | 外部 OIDC（Dex/Logto） |
-| 要准备 | 一个 Tailscale 账号 | 域名 + VPS + IdP + 反代 |
-| 上手时间 | **~20 分钟** | 半天起步 |
+|          | 路线 A · 自用                  | 路线 B · 公开给别人用   |
+| -------- | ------------------------------ | ----------------------- |
+| 适合     | 自己的几台机器                 | 要给不认识的人用        |
+| 网络     | **Tailscale 内网**，不需要公网 | 公网 VPS + 域名 + TLS   |
+| 身份     | Tailscale 就是门               | 外部 OIDC（Dex/Logto）  |
+| 要准备   | 一个 Tailscale 账号            | 域名 + VPS + IdP + 反代 |
+| 上手时间 | **~20 分钟**                   | 半天起步                |
 
 > 绝大多数人要的是 **A**（下面第一节）。B 在[后半篇](#路线-b公开给别人用)。
 > 为什么这么分，见 [changelog/2026-08-01-positioning-and-competitive-review](../changelog/2026-08-01-positioning-and-competitive-review.md)。
@@ -176,6 +176,7 @@ pnpm dev:stop   # 停
 且中转的 `BIND` 得是 agent 连得上的地址——绑了 `127.0.0.1` 的话，别的机器连不上。
 
 **残留进程**
+
 ```bash
 pkill -f "tether/node_modules/.pnpm/tsx"   # agent（argv 里没有 agent/ 前缀，按 tsx 路径杀）
 pkill -f tether-relay                      # 中转
@@ -272,8 +273,8 @@ storage:
   type: sqlite3
   config: { file: /var/lib/dex/dex.db }
 web:
-  http: 0.0.0.0:5556          # 容器内监听；对外只经 Caddy
-  allowedOrigins:             # ← 必填！见下面的坑
+  http: 0.0.0.0:5556 # 容器内监听；对外只经 Caddy
+  allowedOrigins: # ← 必填！见下面的坑
     - 'https://term.example.com'
 connectors:
   - type: github
@@ -286,9 +287,9 @@ connectors:
 staticClients:
   - id: tether-web
     name: tether
-    public: true              # ← 必须。public client 才允许 PKCE、且不要 secret
+    public: true # ← 必须。public client 才允许 PKCE、且不要 secret
     redirectURIs:
-      - 'https://term.example.com/'   # ← 网页根路径，结尾斜杠要有
+      - 'https://term.example.com/' # ← 网页根路径，结尾斜杠要有
 ```
 
 ⚠️ **四个最容易卡住的点**：
@@ -397,14 +398,14 @@ sudo systemctl restart tether-relay
 
 ## 9. 联调排查（大概率会用到）
 
-| 症状 | 查什么 |
-|---|---|
-| **点登录毫无反应**，console 里是 CORS 报错 | Dex 的 `web.allowedOrigins` 有没有填网页的源（**最常见**） |
-| 点登录跳到 Dex 后报错 | `redirectURIs` 是否**精确**匹配（尾斜杠！） |
-| 换 token 失败 400/401 | `public: true` 是否设了、`secret` 是否**没写** |
-| `/me` 返回 401 | 中转 `OIDC_ISSUER` 与 Dex `issuer` 是否**逐字符相同**；`OIDC_AUDIENCE` 是否 = client id |
-| 中转日志 "拉 JWKS 失败" | 中转能否访问 `auth.example.com`（橙云后有时要走公网绕一圈） |
-| WS 连不上但 API 正常 | Caddy 是否在 WS 路径上剥了 header；`?token=` 是否带上了 |
+| 症状                                       | 查什么                                                                                  |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| **点登录毫无反应**，console 里是 CORS 报错 | Dex 的 `web.allowedOrigins` 有没有填网页的源（**最常见**）                              |
+| 点登录跳到 Dex 后报错                      | `redirectURIs` 是否**精确**匹配（尾斜杠！）                                             |
+| 换 token 失败 400/401                      | `public: true` 是否设了、`secret` 是否**没写**                                          |
+| `/me` 返回 401                             | 中转 `OIDC_ISSUER` 与 Dex `issuer` 是否**逐字符相同**；`OIDC_AUDIENCE` 是否 = client id |
+| 中转日志 "拉 JWKS 失败"                    | 中转能否访问 `auth.example.com`（橙云后有时要走公网绕一圈）                             |
+| WS 连不上但 API 正常                       | Caddy 是否在 WS 路径上剥了 header；`?token=` 是否带上了                                 |
 
 中转启动时会打印 `JWKS 已缓存：N 把公钥`——**没有这行就是 IdP 没通**，先解决它。
 

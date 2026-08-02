@@ -182,8 +182,8 @@
           <div>
             <dt>See everything at once</dt>
             <dd>
-              One board for all machines and all sessions: running, waiting for you, finished, failed — without opening a
-              laptop.
+              One board for all machines and all sessions: running, waiting for you, finished, failed — without opening
+              a laptop.
             </dd>
           </div>
           <div>
@@ -206,8 +206,8 @@
           <div>
             <dt>Pick up where it stopped</dt>
             <dd>
-              History lives in the relay, so a session can be replayed at any time and resumes with its context after the
-              CLI restarts.
+              History lives in the relay, so a session can be replayed at any time and resumes with its context after
+              the CLI restarts.
             </dd>
           </div>
           <div>
@@ -226,21 +226,20 @@
         <pre class="diagram">
 phone / any browser ──WSS──► Cloudflare Worker + Durable Object ──WSS(outbound)──► one CLI per machine
                              hosts the console, routes                            embeds the Claude Agent SDK
-                             messages, keeps history</pre
-        >
+                             messages, keeps history</pre>
         <ol class="steps">
           <li>
             <strong>Deploy the relay.</strong> A Cloudflare Worker with a single Durable Object. It serves this page,
-            serves the console, routes messages and stores session history. Set one secret,
-            <code>TETHER_KEY</code>, and that is the whole authentication model.
+            serves the console, routes messages and stores session history. Set one secret, <code>TETHER_KEY</code>, and
+            that is the whole authentication model.
           </li>
           <li>
             <strong>Connect each machine.</strong> Run the CLI once per computer. It dials out to the relay and stays
             connected; install it as a background service if you want it to survive reboots.
           </li>
           <li>
-            <strong>Open the relay URL on your phone</strong> and enter the key once. Add it to the home screen to use it
-            like a native app.
+            <strong>Open the relay URL on your phone</strong> and enter the key once. Add it to the home screen to use
+            it like a native app.
           </li>
         </ol>
         <pre class="code"><code># 1. relay (once)
@@ -307,8 +306,8 @@ pnpm --filter tether-agent start</code></pre>
         <h3>How dangerous is this?</h3>
         <p>
           It lets a remote agent run commands and change files on your computer. Deploy it with the care you would give
-          an exposed SSH port. The CLI allows only read-only tools by default; anything that writes or executes waits for
-          your approval in the browser.
+          an exposed SSH port. The CLI allows only read-only tools by default; anything that writes or executes waits
+          for your approval in the browser.
         </p>
 
         <h3>Which agent does it drive?</h3>

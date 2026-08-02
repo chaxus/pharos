@@ -132,9 +132,12 @@ function robots(env: Env): Response {
         '',
       ].join('\n')
     : // Not configured as a public site: this is someone's private console.
-      ['# Private deployment. Set PUBLIC_SITE_URL to publish the landing page.', 'User-agent: *', 'Disallow: /', ''].join(
-        '\n',
-      );
+      [
+        '# Private deployment. Set PUBLIC_SITE_URL to publish the landing page.',
+        'User-agent: *',
+        'Disallow: /',
+        '',
+      ].join('\n');
   return new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 

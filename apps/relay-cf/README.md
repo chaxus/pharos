@@ -4,6 +4,17 @@
 dev server 预览隧道 (`/p/:device/:port/*`,绝对路径资源靠 Referer 兜底)。
 协议见 `packages/protocol/src/control.ts`;决策背景见 `changelog/2026-08-02-pivot-to-cloudflare`。
 
+## 路由
+
+| 路径                          | 是什么                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `/`                           | 公开介绍页(静态、零 JS)。**已登录会 302 到 `/app`** —— 旧书签/已装 PWA 照常 |
+| `/app`                        | 控制台本体,任何部署都 `noindex`                                             |
+| `/robots.txt`、`/sitemap.xml` | Worker 生成,见下方「收录」                                                  |
+| `/api/login`、`/api/me`       | 登录换 cookie / 探测登录态                                                  |
+| `/ws?role=web\|cli`           | 网页与设备的 WS                                                             |
+| `/p/:device/:port/*`          | 预览隧道                                                                    |
+
 ## 部署 (一次性)
 
 ```bash
@@ -18,6 +29,7 @@ npx wrangler secret put TETHER_KEY  # 设访问密钥(网页登录 + 设备 CLI 
 ```bash
 # 密钥在 .dev.vars(gitignore),默认 dev-key-local
 pnpm --filter @tether/relay-cf dev   # http://127.0.0.1:8787
+pnpm --filter @tether/relay-cf test  # 先 vite build 再跑(有用例读构建出来的 HTML)
 ```
 
 ## 鉴权模型
@@ -25,5 +37,25 @@ pnpm --filter @tether/relay-cf dev   # http://127.0.0.1:8787
 单一共享密钥 `TETHER_KEY`(自用产品，故意不上 OIDC，见 2026-08-02-pivot-to-cloudflare §2.3):
 
 - 网页：`POST /api/login` 换 HttpOnly cookie，之后 WS / 预览隧道全靠 cookie
-- 设备 CLI:WS 查询串 `?key=`(设备侧没有浏览器 cookie 环境)
+- 设备 CLI：WS 走 **`x-tether-key` 请求头**(不是查询串——URL 会进请求日志)
 - 比较用常数时间，防时序侧信道
+
+## 收录 (逐部署 opt-in，默认关)
+
+MIT 项目会被 fork,每个 fork 部署出来都是同一份文案,默认可索引只会互相打架。所以:
+
+- **不设 `PUBLIC_SITE_URL`**(默认):`robots.txt` 全禁、`/sitemap.xml` 404、介绍页保留 `noindex`。
+- **设了**:`robots.txt` 放开(含 AI 训练爬虫,只禁 `/app` `/api/` `/p/` `/ws`)、出 sitemap、
+  Worker 用 HTMLRewriter 把介绍页的 `noindex` 换成指向该地址的 `canonical` + `og:url`。
+
+```jsonc
+// wrangler.local.jsonc
+"vars": { "PUBLIC_SITE_URL": "https://tether.你的域名" },
+```
+
+`/app` 在任何部署下都是 `noindex`。改这块务必同步 `test/site.test.ts` —— 这里所有的故障
+(私有站被放开、该收录的站带着 noindex)在浏览器里都完全看不出来。
+
+**实现坑**:`run_worker_first: true` 下 Worker 先看到所有请求,而资源层对 `/app.html`
+会 302 到 `/app`。所以 `env.ASSETS.fetch` 一律请求**无扩展名**路径,否则重定向再进 Worker
+就是死循环(已踩,见 `src/index.ts` 的 `page()`)。

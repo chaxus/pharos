@@ -24,13 +24,13 @@ was the part that made them not worth opening.
 
 ## What it does
 
-| | |
-| --- | --- |
-| **Status board** | Every machine × every session at a glance: running, waiting for approval, done, failed |
-| **Dispatch from a phone** | Pick a machine, pick a project directory, describe the task (typing or dictation) |
-| **Remote approval** | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny |
-| **Dev-server preview** | Proxy `localhost:5173` on the device into your phone browser |
-| **Session history** | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart |
+|                           |                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Status board**          | Every machine × every session at a glance: running, waiting for approval, done, failed                |
+| **Dispatch from a phone** | Pick a machine, pick a project directory, describe the task (typing or dictation)                     |
+| **Remote approval**       | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny    |
+| **Dev-server preview**    | Proxy `localhost:5173` on the device into your phone browser                                          |
+| **Session history**       | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart |
 
 English and Simplified Chinese, light and dark following the system.
 
@@ -90,12 +90,12 @@ a terminal, where the CLI refuses to ask rather than hang.
 
 ## Layout
 
-| Part | Directory | Notes |
-| --- | --- | --- |
-| **Relay** | `apps/relay-cf` | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel |
-| **Web** | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite) |
-| **Device CLI** | `apps/cli` | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel |
-| **Protocol** | `packages/protocol` | Wire types shared by all three — single source of truth |
+| Part           | Directory           | Notes                                                                                            |
+| -------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
+| **Relay**      | `apps/relay-cf`     | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel |
+| **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                      |
+| **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel                   |
+| **Protocol**   | `packages/protocol` | Wire types shared by all three — single source of truth                                          |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 

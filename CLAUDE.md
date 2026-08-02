@@ -28,13 +28,23 @@
   鉴权 = 单一共享密钥 `TETHER_KEY`：网页换 HttpOnly cookie，CLI 走 `x-tether-key` 头，常数时间比较。
   `wrangler.jsonc` 只放通用配置 (开源 fork 可直接用)，个人域名放 `wrangler.local.jsonc`(gitignore)，
   `bin/deploy.sh` 先 vite build 再优先用 local 配置。
-- `apps/relay-cf/web` — 网页源码 (vite 构建 → `public/`，**产物已 gitignore**)。分层:
+- `apps/relay-cf/web` — 网页源码 (vite 构建 → `public/`，**产物已 gitignore**)。**两个入口**:
+  `index.html` = `/` 的公开介绍页(**零 JS**,给爬虫/AI/慢网络看,全站唯一可被索引的页),
+  `app.html` = `/app` 的控制台本体(永远 noindex)。已登录访问 `/` 会 302 到 `/app`,
+  旧书签和已装的 PWA 不受影响。分层:
   `store.ts` = 状态 + 动作 + relay 连接;`views/*` 每屏一个纯视图函数、只依赖 store;
-  `lib/*` 是无 DOM 依赖的工具。样式按屏拆在 `web/styles/*.css`,`style.css` 只做汇总 import。
-  组件用 ranui(builder 的 signal/For/Show,r-button/r-select/r-icon/r-theme-switch/message),
-  颜色全走 `--ran-*` token(Geist,明暗自动)。i18n 见 `web/lib/i18n.ts`:**英文是基准字典**。
+  `lib/*` 是无 DOM 依赖的工具。样式按屏拆在 `web/styles/*.css`,`style.css` 只做汇总 import;
+  介绍页单独走 `styles/landing.css`(自己 import token 层,因为它不加载 JS)。
+  组件用 ranui(builder 的 signal/For/Show,r-button/r-select/r-icon/r-theme-switch/message)。
+  **设计口径**:颜色/间距/圆角/阴影/动效**一律用 `--ran-*` token**(Geist,明暗自动),
+  唯一的本地尺度(字号 `--text-*`、层级 `--z-*`)定义在 `styles/base.css`,别处不许再造值;
+  蓝色只留给链接和焦点环,`--ran-color-primary` 是唯一强调色;状态灯统一用 `.dot` 一个原语。
+  i18n 见 `web/lib/i18n.ts`:**英文是基准字典**。
 - `apps/cli` — 设备端 CLI：出站连中转、用 Agent SDK 托管会话 (`src/session.ts`)、权限请求转发到网页、
-  预览隧道、`install`/`uninstall` 子命令装 launchd 常驻服务。配置 `~/.tether.json`。
+  预览隧道、launchd 常驻服务。配置 `~/.tether.json`。
+  命令行门面在 `src/cli.ts`(参数解析 / `help` / `version` / `status`),**它是给脚本和别的 agent 用的接口**:
+  退出码 0 成功 / 1 运行失败 / 2 用法或配置错误;`status --json` 输出机器可读快照且**绝不打印密钥**;
+  stdin 不是 TTY 且没配置时直接退 2,不再交互提问(launchd 下提问 = 永久卡死)。
 
 ### 上一代 (保留不演进)
 

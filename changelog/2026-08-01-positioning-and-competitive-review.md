@@ -15,12 +15,12 @@
 
 ## 1. 定位的四次收窄
 
-| # | 定位 | 触发它的问题 | 结果 |
-|---|---|---|---|
-| 1 | 开源远程终端（README 现状） | "这个项目的定位是什么" | ❌ 泛化，市场拥挤，被 Tailscale/VS Code Tunnel/ttyd 全覆盖 |
-| 2 | AI agent 手机遥控台 | 发现 `package.json` 的 description 还留着最初意图："从手机远程语音驱动电脑上的 AI agent 执行任务" | ⚠️ 方向对，但…… |
-| 3 | ——（竞品调研）—— | "是不是有现成的工具了" | ❌ 发现整个品类已成型 |
-| 4 | **多机 × 多项目 × 多 agent 的轻量状态看板** | "确实想要一个网页能一眼看到三台机器的状态" | ⏳ 待两周实际使用验证 |
+| #   | 定位                                        | 触发它的问题                                                                                      | 结果                                                       |
+| --- | ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 1   | 开源远程终端（README 现状）                 | "这个项目的定位是什么"                                                                            | ❌ 泛化，市场拥挤，被 Tailscale/VS Code Tunnel/ttyd 全覆盖 |
+| 2   | AI agent 手机遥控台                         | 发现 `package.json` 的 description 还留着最初意图："从手机远程语音驱动电脑上的 AI agent 执行任务" | ⚠️ 方向对，但……                                            |
+| 3   | ——（竞品调研）——                            | "是不是有现成的工具了"                                                                            | ❌ 发现整个品类已成型                                      |
+| 4   | **多机 × 多项目 × 多 agent 的轻量状态看板** | "确实想要一个网页能一眼看到三台机器的状态"                                                        | ⏳ 待两周实际使用验证                                      |
 
 **第 2 步那个发现值得记一笔**：`package.json` 里那句最初的 description，比后来写进 README 的定位**锐利得多**。
 项目在演化中把自己的定位磨钝了，而磨钝的过程没人察觉——因为每一步单看都合理。
@@ -33,20 +33,20 @@
 
 **闭源商业阵营**
 
-| 产品 | 形态 | 关键点 |
-|---|---|---|
+| 产品       | 形态                                     | 关键点                                                                                                                        |
+| ---------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | AgentsRoom | Electron 桌面 + iOS/Android + E2EE relay | 免费，支持 Claude Code/Codex/Kimi Code/Aider/OpenCode；**主应用闭源**（GitHub 组织只有 3 个配套仓库）；有 Live Preview Tunnel |
-| Omnara | 手机/网页/Apple Watch | YC S25 |
-| Nimbalyst | 原生 iPhone app | Crystal（2026-02 停止维护）的闭源付费继任者 |
+| Omnara     | 手机/网页/Apple Watch                    | YC S25                                                                                                                        |
+| Nimbalyst  | 原生 iPhone app                          | Crystal（2026-02 停止维护）的闭源付费继任者                                                                                   |
 
 **开源自托管阵营**
 
-| 项目 | Stars | 许可 | 栈 | 支持 Kimi |
-|---|---|---|---|---|
-| [Multica](https://github.com/multica-ai/multica) | 43.1k | Apache 2.0（附商业条款） | TS + Go + **Postgres 17 + pgvector** + Docker | ✅ |
-| [amux](https://github.com/mixpeek/amux) | 323 | MIT **+ Commons Clause** | 单 Python 文件 + tmux | ❌ |
-| Claude Squad | — | 开源 | Go TUI，tmux + git worktree | — |
-| Claude Code Agentrooms | — | 开源 | @mentions 路由 | — |
+| 项目                                             | Stars | 许可                     | 栈                                            | 支持 Kimi |
+| ------------------------------------------------ | ----- | ------------------------ | --------------------------------------------- | --------- |
+| [Multica](https://github.com/multica-ai/multica) | 43.1k | Apache 2.0（附商业条款） | TS + Go + **Postgres 17 + pgvector** + Docker | ✅        |
+| [amux](https://github.com/mixpeek/amux)          | 323   | MIT **+ Commons Clause** | 单 Python 文件 + tmux                         | ❌        |
+| Claude Squad                                     | —     | 开源                     | Go TUI，tmux + git worktree                   | —         |
+| Claude Code Agentrooms                           | —     | 开源                     | @mentions 路由                                | —         |
 
 ⚠️ **Commons Clause 不是 OSI 认可的开源许可证**（限制商业使用）。挑"开源友好"的方案时这条要看。
 
@@ -79,11 +79,11 @@
 
 聊的过程中我们提出过三个差异化方向，**全都在搜索后碎了**。记下来是因为犯错的模式比错误本身有价值：
 
-| 提出的差异化 | 怎么碎的 |
-|---|---|
-| 多 agent 总览 / 等待检测 / 推送通知 | AgentsRoom 已有（状态色标 active/done/**waiting**/error + push） |
-| 开源可审计 + 自托管（AgentsRoom 闭源） | Multica 43k stars 开源自托管，Apache 2.0 |
-| 无头（不用 Electron）+ 纯 web 不装 app | amux 是无头 Python 服务器 + PWA，两条全堵 |
+| 提出的差异化                           | 怎么碎的                                                         |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| 多 agent 总览 / 等待检测 / 推送通知    | AgentsRoom 已有（状态色标 active/done/**waiting**/error + push） |
+| 开源可审计 + 自托管（AgentsRoom 闭源） | Multica 43k stars 开源自托管，Apache 2.0                         |
+| 无头（不用 Electron）+ 纯 web 不装 app | amux 是无头 Python 服务器 + PWA，两条全堵                        |
 
 **共同模式：每一条都是从代码和场景"推演"出来的，没有一条经过外部验证。**
 推演能产出假设，但假设的保质期是零——尤其在一个半年换一茬的领域里。
@@ -205,20 +205,20 @@ OIDC 只在**公开发布给别人用**时才必要。
 
 所以真实情况是**双轨，且两轨稳定性不同**：
 
-| 轨道 | 适用 | 稳定性 |
-|---|---|---|
-| HTTP hook 主动上报 | 仅 Claude Code | ✅ 官方文档化 |
-| 外部观测（进程 + session 文件 + tmux pane 文本） | 所有工具 | ⚠️ 逆向未公开格式，会随工具更新而坏 |
+| 轨道                                             | 适用           | 稳定性                              |
+| ------------------------------------------------ | -------------- | ----------------------------------- |
+| HTTP hook 主动上报                               | 仅 Claude Code | ✅ 官方文档化                       |
+| 外部观测（进程 + session 文件 + tmux pane 文本） | 所有工具       | ⚠️ 逆向未公开格式，会随工具更新而坏 |
 
 ### 7.3 现成的检测实现（别重写）
 
-| 工具 | 语言/许可/★ | 怎么检测 | 覆盖 |
-|---|---|---|---|
-| [recon](https://github.com/gavraz/recon) | **Rust** / MIT / 261 | `tmux capture-pane` 读 TUI 状态栏文本：<br>`esc to interrupt`=工作中、`Esc to cancel`=等批准、`(0 tokens)`=新建、其余=空闲<br>+ `~/.claude/sessions/{PID}.json` 映射 PID→session | Claude Code |
-| [marmonitor](https://github.com/mjjo16/marmonitor) | TS / MIT / 27 | 零侵入：进程检查 + session 文件解析 + 陈旧绑定校正 | **Claude / Codex / Gemini** |
-| claude-dashboard | — | k9s 风格 TUI，跨 tmux/终端标签/进程树统一检测 | Claude Code |
-| c9watch | — | 扫 OS 进程，跨 Zed/VS Code/iTerm2/Ghostty/tmux | Claude Code |
-| tmux-claude / claude-tmux-status | — | tmux 状态栏，显示工作/空闲、上下文用量、token | Claude Code |
+| 工具                                               | 语言/许可/★          | 怎么检测                                                                                                                                                                         | 覆盖                        |
+| -------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| [recon](https://github.com/gavraz/recon)           | **Rust** / MIT / 261 | `tmux capture-pane` 读 TUI 状态栏文本：<br>`esc to interrupt`=工作中、`Esc to cancel`=等批准、`(0 tokens)`=新建、其余=空闲<br>+ `~/.claude/sessions/{PID}.json` 映射 PID→session | Claude Code                 |
+| [marmonitor](https://github.com/mjjo16/marmonitor) | TS / MIT / 27        | 零侵入：进程检查 + session 文件解析 + 陈旧绑定校正                                                                                                                               | **Claude / Codex / Gemini** |
+| claude-dashboard                                   | —                    | k9s 风格 TUI，跨 tmux/终端标签/进程树统一检测                                                                                                                                    | Claude Code                 |
+| c9watch                                            | —                    | 扫 OS 进程，跨 Zed/VS Code/iTerm2/Ghostty/tmux                                                                                                                                   | Claude Code                 |
+| tmux-claude / claude-tmux-status                   | —                    | tmux 状态栏，显示工作/空闲、上下文用量、token                                                                                                                                    | Claude Code                 |
 
 **关键情报**：`~/.claude/sessions/{PID}.json` 把 Claude Code 进程 PID 映射到 session id
 ——这是把"某个 tmux pane"和"某个 Claude 会话"关联起来的钥匙，recon 和 marmonitor 都用它。
