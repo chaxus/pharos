@@ -10,7 +10,7 @@ import message from 'ranui/message';
 import { ago, shortPath } from './lib/format.ts';
 import { wireAutosize } from './lib/autosize.ts';
 import { wireVoice, type VoiceError } from './lib/voice.ts';
-import { t, currentLocale, toggleLocale, nextLocaleLabel, type MsgKey } from './lib/i18n.ts';
+import { t, speechLang, toggleLocale, nextLocaleLabel, type MsgKey } from './lib/i18n.ts';
 import type {
   DeviceSummary,
   SessionSummary,
@@ -614,7 +614,7 @@ export function mountApp(): void {
     const voiceOpts = {
       onError: (e: VoiceError) =>
         message?.error(e.kind === 'denied' ? t('voice.denied') : t('voice.error', { error: e.detail })),
-      lang: currentLocale,
+      lang: speechLang,
     };
     wireVoice('msg-mic', 'msg-input', voiceOpts);
     wireVoice('task-mic', 'task-prompt', voiceOpts);
