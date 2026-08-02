@@ -12,6 +12,7 @@ import { signal, createRef } from 'ranui/builder';
 import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
 import { matchCommands, type SlashCommand } from './lib/commands.ts';
+import { createLogsStore } from './logs-store.ts';
 import type { DeviceSummary, SessionEvent, RelayToWebCtl, WebToRelayCtl } from '@alixex/tether-protocol';
 
 /** The session currently open in the session layer. */
@@ -71,6 +72,9 @@ export function createStore() {
   };
 
   const toast = (key: MsgKey): void => message?.info(t(key));
+
+  // Logs and token stats own their own slice; `send` is threaded in so they share this socket.
+  const logs = createLogsStore((msg) => send(msg));
 
   // ── Relay connection ────────────────────────────────────────────────
   let ws: WebSocket | null = null;
@@ -150,6 +154,9 @@ export function createStore() {
           }
           msg.events.forEach(appendEvent);
         }
+        break;
+      case 'dev.res':
+        logs.settle(msg.reqId, msg.res);
         break;
       case 'error':
         message?.error(msg.message);
@@ -373,5 +380,7 @@ export function createStore() {
     pickCommand,
     menuKeydown,
     deviceName,
+    // logs + token usage
+    logs,
   };
 }

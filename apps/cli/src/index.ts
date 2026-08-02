@@ -20,6 +20,7 @@ import WebSocket from 'ws';
 import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/tether-protocol';
 import { SessionHost } from './session.ts';
 import { resolvePermissionMode } from './claude-settings.ts';
+import { logIndex, logRead, usageStats } from './transcripts.ts';
 import {
   EXIT,
   parseArgs,
@@ -311,9 +312,50 @@ async function handle(msg: RelayToCli): Promise<void> {
     case 'http.req':
       void tunnel(msg);
       break;
+    case 'dev.req':
+      void deviceQuery(msg);
+      break;
     case 'ping':
       up({ t: 'pong' });
       break;
+  }
+}
+
+/**
+ * Answer a log or token-stats query against the agent's own transcripts.
+ *
+ * Failures come back as a `dev.res` carrying an error rather than as a thrown
+ * exception, because the browser is sitting on a pending request either way and a
+ * silent drop would leave it spinning forever.
+ */
+async function deviceQuery(msg: Extract<RelayToCli, { t: 'dev.req' }>): Promise<void> {
+  try {
+    let res;
+    switch (msg.req.k) {
+      case 'log.index': {
+        // Session ids tether started, so the list can mark them apart from local runs.
+        const known = new Set(
+          Object.values(sessStore)
+            .map((s) => s.sdkSessionId)
+            .filter((id): id is string => Boolean(id)),
+        );
+        res = await logIndex(msg.req.limit, known);
+        break;
+      }
+      case 'log.read':
+        res = await logRead(msg.req.path, msg.req.cursor);
+        break;
+      case 'usage.stats':
+        res = await usageStats(msg.req.sinceDays);
+        break;
+    }
+    up({ t: 'dev.res', reqId: msg.reqId, res });
+  } catch (e) {
+    up({
+      t: 'dev.res',
+      reqId: msg.reqId,
+      res: { k: 'error', message: e instanceof Error ? e.message : String(e) },
+    });
   }
 }
 

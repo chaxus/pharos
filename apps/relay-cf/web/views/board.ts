@@ -1,7 +1,7 @@
 /** Device board: one card per machine, one row per session. */
 import { Div, View, For, Show } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
-import { ago, shortPath } from '../lib/format.ts';
+import { formatRelative, truncate } from '../lib/format.ts';
 import { statusText } from '../lib/status.ts';
 import type { Store } from '../store.ts';
 import type { DeviceSummary, SessionSummary } from '@alixex/tether-protocol';
@@ -22,7 +22,13 @@ function sessionRow(store: Store, s: SessionSummary) {
             .text(() => s.title || t('session.untitled')),
           Div()
             .class('sub')
-            .text(() => `${statusText(s.status)} · ${shortPath(s.cwd)} · ${ago(s.updatedAt)}`),
+            .text(
+              () =>
+                `${statusText(s.status)} · ${truncate(s.cwd, { length: 34, position: 'start' })} · ${formatRelative(
+                  s.updatedAt,
+                  { style: 'compact' },
+                )}`,
+            ),
         ),
       ...(s.status === 'waiting'
         ? [
@@ -44,6 +50,9 @@ function deviceCard(store: Store, d: DeviceSummary) {
           Div().class(d.online ? 'dot online' : 'dot'),
           Div().class('name').text(d.name),
           Div().class('spacer'),
+          View('r-button')
+            .text(() => t('action.logs'))
+            .on('click', () => store.logs.open(d)),
           View('r-button')
             .text(() => t('action.preview'))
             .on('click', () => store.openPreview(d)),

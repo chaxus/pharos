@@ -10,7 +10,7 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, withTimeoutFallback } from 'ranuts/utils';
-import type { SessionEvent } from '@alixex/tether-protocol';
+import type { SessionEvent, UsageRecord } from '@alixex/tether-protocol';
 import type { ResolvedPermission } from './claude-settings.ts';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
@@ -26,6 +26,15 @@ interface SdkContentBlock {
   is_error?: boolean;
 }
 
+/** Per-model token accounting the SDK attaches to every result message. */
+interface SdkModelUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+  costUSD?: number;
+}
+
 interface SdkMessage {
   type: string;
   subtype?: string;
@@ -34,6 +43,8 @@ interface SdkMessage {
   result?: string;
   total_cost_usd?: number;
   duration_ms?: number;
+  /** Keyed by the raw model string; a single turn can touch more than one model. */
+  modelUsage?: Record<string, SdkModelUsage>;
 }
 
 interface ActiveQuery {
@@ -198,6 +209,10 @@ export class SessionHost {
           }
         } else if (msg.type === 'result') {
           if (msg.session_id) this.setSdkSession(msg.session_id);
+          // Emitted before the result so the feed shows spend alongside the turn that
+          // caused it. A turn that touched several models produces one entry each.
+          const usage = toUsageRecords(msg.modelUsage);
+          if (usage.length) this.emit({ kind: 'usage', usage, ts: Date.now() });
           this.emit({
             kind: 'result',
             ok: msg.subtype === 'success',
@@ -229,6 +244,20 @@ export class SessionHost {
       this.onSdkSession?.(id);
     }
   }
+}
+
+/** Flatten the SDK's per-model usage into the protocol's agent-neutral shape. */
+function toUsageRecords(modelUsage: Record<string, SdkModelUsage> | undefined): UsageRecord[] {
+  if (!modelUsage) return [];
+  return Object.entries(modelUsage).map(([model, u]) => ({
+    agent: 'claude' as const,
+    model,
+    inputTokens: u.inputTokens ?? 0,
+    outputTokens: u.outputTokens ?? 0,
+    cacheReadTokens: u.cacheReadInputTokens ?? 0,
+    cacheCreationTokens: u.cacheCreationInputTokens ?? 0,
+    costUsd: u.costUSD,
+  }));
 }
 
 /**

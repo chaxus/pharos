@@ -24,6 +24,7 @@ const en = {
   'action.send': 'Send',
   'action.preview': 'Preview',
   'action.newTask': 'New task',
+  'action.logs': 'Logs',
   'action.allow': 'Allow',
   'action.deny': 'Deny',
   'action.voice': '🎤 Voice input',
@@ -100,6 +101,28 @@ const en = {
   'conn.reconnecting': 'Disconnected, reconnecting…',
   'voice.denied': 'Microphone permission denied',
   'voice.error': 'Speech recognition error: {error}',
+
+  // Logs and token usage
+  'logs.title': 'Logs & tokens',
+  'logs.tabUsage': 'Tokens',
+  'logs.tabLogs': 'Sessions',
+  'logs.days': '{days}d',
+  'logs.totalIn': 'Input',
+  'logs.totalOut': 'Output',
+  'logs.totalCache': 'Cache read',
+  'logs.sessionCount': '{n} sessions',
+  'logs.noUsage': 'No token usage in this window.',
+  'logs.noLogs': 'No sessions recorded on this device.',
+  'logs.loading': 'Reading from the device…',
+  'logs.exporting': 'Exporting… {pct}%',
+  'logs.exported': 'Exported',
+  'logs.md': 'Markdown',
+  'logs.jsonl': 'Raw',
+  'logs.exportCsv': 'Export CSV',
+  'logs.viaTether': 'via tether',
+  'logs.partial': 'The device capped its scan, so these totals are a floor, not a full count.',
+  'logs.tokensOnly':
+    "Counts come from the agent's own transcripts on the device, covering every session on that machine — including ones you ran locally. Tokens only: a transcript records usage but not price.",
 };
 
 export type MsgKey = keyof typeof en;
@@ -114,6 +137,7 @@ const zhCN: Record<MsgKey, string> = {
   'action.send': '发送',
   'action.preview': '预览',
   'action.newTask': '新任务',
+  'action.logs': '日志',
   'action.allow': '允许',
   'action.deny': '拒绝',
   'action.voice': '🎤 语音输入',
@@ -190,6 +214,28 @@ const zhCN: Record<MsgKey, string> = {
   'conn.reconnecting': '连接断开，正在重连…',
   'voice.denied': '麦克风权限被拒绝',
   'voice.error': '语音识别出错:{error}',
+
+  // Logs and token usage
+  'logs.title': '日志与 token',
+  'logs.tabUsage': 'token 用量',
+  'logs.tabLogs': '会话',
+  'logs.days': '{days} 天',
+  'logs.totalIn': '输入',
+  'logs.totalOut': '输出',
+  'logs.totalCache': '缓存读取',
+  'logs.sessionCount': '{n} 个会话',
+  'logs.noUsage': '这个时间段内没有 token 消耗。',
+  'logs.noLogs': '这台设备上没有会话记录。',
+  'logs.loading': '正在从设备读取…',
+  'logs.exporting': '导出中… {pct}%',
+  'logs.exported': '已导出',
+  'logs.md': 'Markdown',
+  'logs.jsonl': '原始',
+  'logs.exportCsv': '导出 CSV',
+  'logs.viaTether': '经 tether',
+  'logs.partial': '设备对扫描做了截断，这里的合计是下限而非全量。',
+  'logs.tokensOnly':
+    '数据来自设备上 agent 自己的 transcript，覆盖这台机器上的全部会话——包括你在本地直接跑的。只统计 token：transcript 记录用量但不记录价格。',
 };
 
 /**

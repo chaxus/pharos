@@ -1,47 +1,107 @@
-# @tether/protocol — 线协议
+# @alixex/tether-protocol — the wire protocol
 
-网页 / 中转 / 设备 agent 三方之间所有 WebSocket 消息的 **TypeScript 类型定义**，是全项目的**单一事实来源**。
+[简体中文](./README.zh-CN.md)
 
-- 每一帧是一个带 `t` 判别字段的 JSON 对象。
-- 中转的 Rust 实现（`apps/relay-rs`）用 serde 结构体**镜像**本包；**改协议先改这里**，Rust 侧同步。
+TypeScript definitions for every WebSocket message exchanged between the web console, the relay
+and the device CLI of [tether](https://github.com/chaxus/tether) — the **single source of truth**
+for all three.
 
-## 拓扑
+Zero dependencies, no build step: `exports` points straight at the TypeScript source, so a
+bundler or Node ≥ 23 consumes it as-is.
 
-```
-浏览器(web) <--WSS--> 中转(relay) <--WSS(出站)--> 设备 agent <--> 本地 ttyd
-```
-
-## 消息方向
-
-四个类型枚举，按方向划分：
-
-| 类型           | 方向         | 主要消息                                                                     |
-| -------------- | ------------ | ---------------------------------------------------------------------------- |
-| `WebToRelay`   | 网页 → 中转  | `web.hello` / `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping` |
-| `RelayToWeb`   | 中转 → 网页  | `web.ready` / `devices` / `pty.data` / `pty.exit` / `error` / `pong`         |
-| `AgentToRelay` | agent → 中转 | `agent.hello` / `pty.data` / `pty.exit` / `pong`                             |
-| `RelayToAgent` | 中转 → agent | `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping`               |
-
-还导出 `DeviceInfo`（设备列表项）、`PROTOCOL_VERSION`、`parseMessage`（安全 JSON 解析）。
-
-## 终端会话生命周期
-
-```
-web  ── pty.open{deviceId,sid,cols,rows} ─▶ relay ── pty.open{sid,cols,rows} ─▶ agent
-web  ◀─ pty.data{sid,data} ── relay ◀─ pty.data{sid,data} ── agent   （输出流）
-web  ── pty.input{sid,data} ─▶ relay ─▶ agent                         （输入流）
-web  ── pty.resize{sid,cols,rows} ─▶ … 同上
-关闭：任一侧 pty.close / pty.exit{sid,code}，中转清理该 sid 会话
+```bash
+npm i @alixex/tether-protocol@beta
 ```
 
-- `deviceId`：设备标识，中转据此把 `pty.open` 路由到目标 agent。
-- `sid`：一次终端会话标识，中转据此双向转发后续帧。
+```ts
+import { CONTROL_VERSION, parseMessage, type CliToRelay, type SessionEvent } from '@alixex/tether-protocol';
 
-## 消费方
+const msg = parseMessage<CliToRelay>(raw); // null instead of throwing on bad JSON
+if (msg?.t === 'sess.event') render(msg.event);
+```
 
-- 使用：`import { type WebToRelay, parseMessage } from '@tether/protocol'`。
-- 无需构建，bundler 直接吃 TS 源码（`exports` 指向 `src/index.ts`）。
+Every frame is a JSON object with a `t` discriminant, so a `switch` on `t` narrows the union
+exhaustively. The package ships two protocols: the **control plane** below, which the current
+stack runs on, and a legacy pty protocol kept for the older Rust relay.
 
-## 给中转 Rust 实现的注意
+## Control plane (current)
 
-serde 镜像时：**enum 上的 `#[serde(rename_all = "camelCase")]` 只改变体名、不改字段名**；字段要 camelCase（如 `deviceId`）必须用 `#[serde(rename_all_fields = "camelCase")]`，否则 `agent.hello` 等反序列化失败。
+```
+browser  <--WSS-->  relay (CF Worker + Durable Object)  <--WSS, outbound-->  device CLI
+```
+
+Where the pty protocol carries a terminal byte stream, this one carries **structured sessions**:
+a message stream, permission prompts, task dispatch, device queries and an HTTP tunnel for
+dev-server previews. Consumed only from TypeScript — there is no Rust mirror.
+
+Four unions, one per direction:
+
+| Type            | Direction        | Messages                                                                    |
+| --------------- | ---------------- | --------------------------------------------------------------------------- |
+| `WebToRelayCtl` | browser → relay  | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `sess.load` / `dev.req` / `ping` |
+| `RelayToWebCtl` | relay → browser  | `snapshot` / `sess.event` / `sess.history` / `dev.res` / `error` / `pong`   |
+| `CliToRelay`    | device → relay   | `cli.hello` / `sess.event` / `http.res` / `dev.res` / `pong`                |
+| `RelayToCli`    | relay → device   | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `http.req` / `dev.req` / `ping` |
+
+**`SessionEvent`** is both the unit of live fan-out and the unit of storage — the relay appends
+events by sequence number so a page that joins late can replay the whole session:
+
+| `kind`       | Carries                                                          |
+| ------------ | ---------------------------------------------------------------- |
+| `user`       | a prompt you sent                                                |
+| `text`       | assistant output                                                 |
+| `tool`       | a tool call — `id` is the SDK's `tool_use_id`                    |
+| `toolResult` | its output, already truncated on the device, paired back by `id` |
+| `permission` | a `PermissionRequest` the session is now parked on               |
+| `decision`   | the approve/reject that unparked it                              |
+| `status`     | `running` / `waiting` / `done` / `error` / `interrupted`         |
+| `usage`      | `UsageRecord[]` — token spend for the turn, one entry per model  |
+| `result`     | end of turn: ok, summary, cost, duration                         |
+
+Supporting shapes: `DeviceSummary` (a device plus its `SessionSummary[]`), `PermissionRequest`
+(`requestId` + tool + a human-readable one-liner), `AgentKind` (only `claude` is hosted today —
+the field exists so a second backend changes nothing that is stored or rendered).
+
+**Device queries** (`DeviceRequest` / `DeviceResponse`) read what is on the device rather than
+what the relay kept. The relay's copy is deliberately lossy — it trims to a per-session event
+cap and truncates long tool output, because a Durable Object has to stay inside a 1 MiB frame.
+The agent's own transcripts under `~/.claude/projects` are complete and free to keep, so exports
+(`log.index` / `log.read`, byte-ranged because transcripts run to megabytes) and token stats
+(`usage.stats`, bucketed by day × model) are sourced from the device and merely forwarded.
+
+Ids are minted by the caller: the browser generates `sessionId` so it can open the session view
+without waiting for a round trip, and `reqId` so several device queries can be in flight at once.
+
+## pty protocol (legacy)
+
+The v1 terminal-streaming protocol, kept for the older Rust relay (`apps/relay-rs`) and the
+xterm web app. Not extended.
+
+```
+browser (web) <--WSS--> relay <--WSS, outbound--> device agent <--> local ttyd
+```
+
+| Type           | Direction      | Messages                                                                   |
+| -------------- | -------------- | -------------------------------------------------------------------------- |
+| `WebToRelay`   | web → relay    | `web.hello` / `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping` |
+| `RelayToWeb`   | relay → web    | `web.ready` / `devices` / `pty.data` / `pty.exit` / `error` / `pong`        |
+| `AgentToRelay` | agent → relay  | `agent.hello` / `pty.data` / `pty.exit` / `pong`                            |
+| `RelayToAgent` | relay → agent  | `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping`              |
+
+`deviceId` routes `pty.open` to the target agent; `sid` identifies one terminal session, and the
+relay forwards every later frame in both directions by it. Either side ends it with `pty.close`
+or `pty.exit{sid,code}`, and the relay drops the session.
+
+The Rust relay mirrors these types with serde. One trap when doing that:
+`#[serde(rename_all = "camelCase")]` on an enum renames **variants, not fields** — camelCase
+fields such as `deviceId` need `#[serde(rename_all_fields = "camelCase")]`, or `agent.hello` and
+friends fail to deserialize.
+
+## Versioning
+
+`CONTROL_VERSION` and `PROTOCOL_VERSION` are sent in the hello frames of their respective
+protocols so a mismatched peer is detected on connect rather than mid-session.
+
+## License
+
+MIT. Part of [tether](https://github.com/chaxus/tether).
