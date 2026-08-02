@@ -1,4 +1,4 @@
-# tether-agent — 设备端 CLI
+# @alixex/tether-agent — 设备端 CLI
 
 每台 Mac 上唯一要装的东西。出站连中转,收派活后用 Claude Agent SDK 在本机跑会话:
 消息流回传网页、工具权限挂起等网页批准、顺带承接 dev server 预览隧道。
@@ -40,5 +40,21 @@ cd apps/cli && npx tsx src/index.ts install
 ```
 
 - `projects`:网页派活时的目录下拉项
-- `allowedTools`:免批准放行的工具(默认只读类);**不在列表里的(Bash/Edit/Write…)都会推到网页等你批准**
-- 常驻:`launchctl` 或 `tmux` 里跑着即可;断线自动重连,同设备重复启动会顶掉旧连接
+- `allowedTools`:免批准放行的工具(默认只读类);**不在列表里的(Bash/Edit/Write…)会推到网页等你批准**
+- `permissionMode`(可选):不设 = **跟随本机 claude 配置**,依次读
+  `<项目>/.claude/settings.local.json` → `<项目>/.claude/settings.json` → `~/.claude/settings.json`
+  的 `permissions.defaultMode`。**项目层只认收紧、不认提权**——那个文件会进仓库,
+  克隆一个仓库不该就此获得在你机器上免批准执行的权限。
+  显式设置则强制覆盖:`"default"` = 每一步都推到网页批准,`"bypassPermissions"` = 全部放行。
+- 常驻:见上面的 `install`;断线自动重连,同设备重复启动会顶掉旧连接
+
+## 权限模式怎么选
+
+| 你想要 | 配置 |
+|---|---|
+| 和本机敲 `claude` 完全一致(推荐) | 不设 `permissionMode` |
+| 远程每一步都要我点批准 | `"permissionMode": "default"` |
+| 远程全部放行(**拿到密钥的人可任意执行**) | `"permissionMode": "bypassPermissions"` |
+
+会话启动时 CLI 会打印实际生效的模式和它的来源,例如
+`权限模式 bypassPermissions(来自 user)`——不确定时看日志。
