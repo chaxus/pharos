@@ -1,26 +1,30 @@
 /* Full-screen layers (session / new task / preview) — shared chrome. */
 
-/* ── Full-screen layers (session / new task / preview) ── */
 .layer {
   position: fixed;
   inset: 0;
-  background: var(--ran-color-bg, var(--ran-background-100));
-  z-index: 10;
+  background: var(--ran-color-bg);
+  z-index: var(--z-layer);
   display: none;
   flex-direction: column;
 }
 .layer .bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  gap: var(--ran-space-2);
+  padding: var(--ran-space-3) var(--ran-space-4);
+  border-bottom: 1px solid var(--ran-color-border);
 }
+/* Back is navigation chrome, not a content link — hence text colour, not link
+   blue (blue is reserved for real links and focus rings). */
 .layer .back {
-  color: var(--ran-blue-700);
-  padding: 6px 8px 6px 0;
-  font-size: 15px;
+  color: var(--ran-color-text);
+  padding: var(--ran-space-1) var(--ran-space-2) var(--ran-space-1) 0;
+  font-size: var(--text-md);
   flex: none;
+}
+.layer .back:hover {
+  color: var(--ran-color-text-secondary);
 }
 .layer .info {
   min-width: 0;
@@ -32,19 +36,15 @@
   text-overflow: ellipsis;
 }
 .layer .info .sub {
-  font-size: 12px;
-  color: var(--ran-gray-800);
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
 }
 .layer .form {
-  padding: 16px;
+  padding: var(--ran-space-4);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--ran-space-3);
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
-}
-.hint {
-  color: var(--ran-gray-800);
-  font-size: 12px;
 }

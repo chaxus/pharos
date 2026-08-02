@@ -7,11 +7,13 @@ import type { Store } from '../store.ts';
 import type { DeviceSummary, SessionSummary } from '@alixex/tether-protocol';
 
 function sessionRow(store: Store, s: SessionSummary) {
-  return Div()
+  // A button, not a clickable div: the row is the primary way into a session,
+  // so it has to be reachable by keyboard and announced as an action.
+  return View('button')
     .class('sess')
     .on('click', () => store.openSession(s))
     .children(
-      Div().class(`st ${s.status}`),
+      Div().class(`dot ${s.status}`),
       Div()
         .class('t')
         .children(
@@ -39,7 +41,7 @@ function deviceCard(store: Store, d: DeviceSummary) {
       Div()
         .class('card-hd')
         .children(
-          Div().class(d.online ? 'dot on' : 'dot'),
+          Div().class(d.online ? 'dot online' : 'dot'),
           Div().class('name').text(d.name),
           Div().class('spacer'),
           View('r-button')

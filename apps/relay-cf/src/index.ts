@@ -2,6 +2,10 @@
  * tether Worker entry — auth and routing; the real work lives in the Hub (DO).
  *
  * Routes:
+ *   GET  /                     public landing page (or a redirect to /app when signed in)
+ *   GET  /app                  the console itself (app.html)
+ *   GET  /robots.txt           generated; see "Indexing" below
+ *   GET  /sitemap.xml          generated, public deployments only
  *   POST /api/login            {key} → HttpOnly cookie (used afterwards by WS and preview)
  *   GET  /api/me               204 when signed in, else 401
  *   GET  /ws?role=web          browser socket (cookie auth)
@@ -13,6 +17,13 @@
  *                              assets inside a previewed page get through.
  *
  * Auth is one shared secret, TETHER_KEY (single-user product, deliberately no OIDC).
+ *
+ * Indexing is opt-in and off by default. Every fork of this repo can deploy the
+ * same landing page, and identical copy on many hosts helps nobody, so a
+ * deployment is only crawlable once it sets the PUBLIC_SITE_URL var (see
+ * wrangler.jsonc): that switches robots.txt from "Disallow: /" to an allow-all,
+ * publishes a sitemap, and swaps the landing page's `noindex` meta tag for a
+ * canonical link. The console at /app is noindex on every deployment, always.
  */
 import { Hub, type Env } from './hub.ts';
 export { Hub };
@@ -29,6 +40,18 @@ export default {
     if (url.pathname === '/api/me') return authed(request, env) ? new Response(null, { status: 204 }) : deny();
 
     if (url.pathname === '/ws') return ws(request, env, url);
+
+    if (url.pathname === '/robots.txt') return robots(env);
+    if (url.pathname === '/sitemap.xml') return sitemap(env);
+    // The console. Its assets are hashed and served from the root, so only the
+    // document itself needs the rewrite.
+    if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app.html');
+    // The landing page — except for the owner, whose bookmark and installed PWA
+    // both point at `/` and should still land in the console.
+    if (url.pathname === '/') {
+      if (authed(request, env)) return Response.redirect(new URL('/app', url).toString(), 302);
+      return landing(request, env, url);
+    }
 
     const preview = url.pathname.match(PREVIEW_RE);
     if (preview) {
@@ -48,6 +71,77 @@ export default {
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
+
+/** The public URL of this deployment, without a trailing slash — unset = private. */
+function siteUrl(env: Env): string | null {
+  const raw = env.PUBLIC_SITE_URL?.trim();
+  return raw ? raw.replace(/\/+$/, '') : null;
+}
+
+/** Serve one of the built HTML documents by path. */
+function page(request: Request, env: Env, url: URL, file: string): Promise<Response> {
+  return env.ASSETS.fetch(new Request(new URL(file, url).toString(), request));
+}
+
+/**
+ * The landing page. Private deployments get it exactly as built (it carries a
+ * `noindex` meta tag); public ones get that tag swapped for a canonical link,
+ * so every fork points search engines at the one site that should rank.
+ */
+async function landing(request: Request, env: Env, url: URL): Promise<Response> {
+  const res = await page(request, env, url, '/index.html');
+  const site = siteUrl(env);
+  if (!site) return res;
+  return new HTMLRewriter()
+    .on('meta[name="robots"]', {
+      element: (el) => {
+        el.remove();
+      },
+    })
+    .on('head', {
+      element: (el) => {
+        el.append(`<link rel="canonical" href="${site}/">`, { html: true });
+        el.append(`<meta property="og:url" content="${site}/">`, { html: true });
+      },
+    })
+    .transform(res);
+}
+
+function robots(env: Env): Response {
+  const site = siteUrl(env);
+  const body = site
+    ? // Search and AI crawlers alike: being quotable by an assistant is worth
+      // more to a developer tool than staying out of training data. Only the
+      // authenticated surfaces are closed off.
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /app',
+        'Disallow: /api/',
+        'Disallow: /p/',
+        'Disallow: /ws',
+        '',
+        `Sitemap: ${site}/sitemap.xml`,
+        '',
+      ].join('\n')
+    : // Not configured as a public site: this is someone's private console.
+      ['# Private deployment. Set PUBLIC_SITE_URL to publish the landing page.', 'User-agent: *', 'Disallow: /', ''].join(
+        '\n',
+      );
+  return new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+}
+
+/** One indexable URL: the landing page. The console is noindex everywhere. */
+function sitemap(env: Env): Response {
+  const site = siteUrl(env);
+  if (!site) return new Response('not found', { status: 404 });
+  const body =
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    `  <url><loc>${site}/</loc></url>\n` +
+    '</urlset>\n';
+  return new Response(body, { headers: { 'content-type': 'application/xml; charset=utf-8' } });
+}
 
 function authed(request: Request, env: Env): boolean {
   const cookie = request.headers.get('Cookie') ?? '';

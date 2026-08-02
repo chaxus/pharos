@@ -5,88 +5,61 @@
   max-width: 420px;
   width: 100%;
   margin: 0 auto;
-  padding: 48px 20px;
+  padding: var(--ran-space-16) var(--ran-space-4);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-.field-label {
-  font-size: 13px;
-  color: var(--ran-gray-900);
+  gap: var(--ran-space-3);
 }
 
 /* ── Device board ── */
 .board {
-  padding: 14px;
+  padding: var(--ran-space-4);
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
 }
 .card {
-  background: var(--ran-color-bg-elevated, var(--ran-background-200));
-  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 14px;
+  background: var(--ran-color-bg-subtle);
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-md);
+  padding: var(--ran-space-4);
+  margin-bottom: var(--ran-space-4);
 }
 .card-hd {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: var(--ran-space-2);
+  margin-bottom: var(--ran-space-1);
 }
 .card-hd .name {
   font-weight: 650;
 }
 .empty {
-  color: var(--ran-gray-800);
-  font-size: 13px;
-  padding: 10px 4px 4px;
-  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  color: var(--ran-color-text-secondary);
+  font-size: var(--text-sm);
+  padding: var(--ran-space-2) var(--ran-space-1) var(--ran-space-1);
+  border-top: 1px solid var(--ran-color-border);
 }
 .empty.big {
   border: 0;
   text-align: center;
-  padding: 48px 20px;
-  font-size: 14px;
+  padding: var(--ran-space-16) var(--ran-space-4);
 }
 
-/* Session rows */
+/* Session rows. A real <button> so the keyboard and screen readers can reach
+   the same target the thumb does. */
 .sess {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 11px 4px;
-  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  gap: var(--ran-space-2);
+  width: 100%;
+  text-align: left;
+  padding: var(--ran-space-3) var(--ran-space-1);
+  border-top: 1px solid var(--ran-color-border);
   cursor: pointer;
 }
-.st {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex: none;
-}
-.st.running {
-  background: var(--ran-blue-700);
-  animation: pulse 1.4s infinite;
-}
-.st.waiting {
-  background: var(--ran-amber-600);
-  animation: pulse 0.9s infinite;
-}
-.st.done {
-  background: var(--ran-green-700);
-}
-.st.error {
-  background: var(--ran-red-700);
-}
-.st.interrupted {
-  background: var(--ran-gray-600);
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
+.sess:hover {
+  background: var(--ran-color-bg-hover);
 }
 .sess .t {
   flex: 1;
@@ -98,17 +71,17 @@
   text-overflow: ellipsis;
 }
 .sess .sub {
-  font-size: 12px;
-  color: var(--ran-gray-800);
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .badge {
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--ran-amber-1000);
   background: var(--ran-amber-400);
-  border-radius: 8px;
-  padding: 2px 8px;
+  border-radius: var(--ran-radius-sm);
+  padding: 2px var(--ran-space-2);
   flex: none;
 }

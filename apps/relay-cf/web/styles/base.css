@@ -1,9 +1,37 @@
-/* Reset, design tokens and shared primitives. All colours come from ranui
-   (Geist) custom properties, so light/dark flips for free. */
+/*
+ * Reset, the app's own scale, and the primitives shared by more than one screen.
+ *
+ * Design contract (the rest of the sheet follows it, please keep it that way):
+ *   1. Colour, spacing, radius, shadow, motion and focus all come from ranui
+ *      (Geist) custom properties — `@import 'ranui/style'` runs first, so the
+ *      tokens are always defined and `var(--ran-x, fallback)` chains are noise.
+ *      Never write a raw hex or a bare px gap.
+ *   2. Semantic tokens over palette steps: `--ran-color-text-secondary`, not
+ *      `--ran-gray-800`; `--ran-color-danger`, not `--ran-red-700`. Palette
+ *      steps are only for tints (the amber wash behind a permission card).
+ *   3. Monochrome chrome. `--ran-color-primary` is the one accent (ink in light
+ *      mode, paper in dark). Blue is reserved for links and focus rings; green /
+ *      amber / red only ever encode a session state.
+ *   4. This file owns the only two scales ranui does not ship — type sizes and
+ *      the app's z-index layers. Nothing else may invent local values.
+ */
 
 :root {
   color-scheme: light dark;
+
+  /* Type scale. ranui ships a single --ran-font-size (14px); this app is
+     phone-first and reads a notch larger. */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 17px;
+
+  /* Stacking order, all below ranui's --ran-z-modal (1000). */
+  --z-appbar: 5;
+  --z-layer: 10;
+  --z-menu: 20;
 }
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -13,11 +41,11 @@ body {
   height: 100%;
 }
 body {
-  font-family: var(--ran-font-family, -apple-system, system-ui, sans-serif);
-  font-size: 15px;
-  line-height: 1.5715;
-  background: var(--ran-color-bg, var(--ran-background-100));
-  color: var(--ran-color-text, var(--ran-gray-1000));
+  font-family: var(--ran-font-family);
+  font-size: var(--text-md);
+  line-height: var(--ran-line-height);
+  background: var(--ran-color-bg);
+  color: var(--ran-color-text);
   -webkit-font-smoothing: antialiased;
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -33,33 +61,71 @@ textarea,
 select {
   font: inherit;
   color: inherit;
-  background: var(--ran-color-bg, var(--ran-background-100));
-  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
-  border-radius: 8px;
-  padding: 10px 12px;
+  background: var(--ran-color-bg);
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-sm);
+  padding: var(--ran-space-2) var(--ran-space-3);
   width: 100%;
-}
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--ran-blue-700);
-  outline-offset: 1px;
 }
 textarea {
   resize: none;
   min-height: 88px;
 }
 
+/* One focus treatment for everything focusable — a link, a button, a session
+   row and a field all light up the same way. */
+:where(a, button, summary, [tabindex], input, textarea, select):focus-visible {
+  outline: none;
+  box-shadow: var(--ran-focus-ring);
+  border-radius: var(--ran-radius-sm);
+}
+
+/* ── Shared primitives ── */
+
 .spacer {
   flex: 1;
 }
+
+/* Status dot. One primitive for every "is it alive / how is it going" light:
+   device online in the top bar and on cards, session state in rows, and the
+   working indicator in the session bar. Bare `.dot` = idle/offline. */
 .dot {
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: var(--ran-radius-full);
   background: var(--ran-gray-600);
   flex: none;
 }
-.dot.on {
-  background: var(--ran-green-700);
+.dot.online,
+.dot.done {
+  background: var(--ran-color-success);
+}
+.dot.running {
+  background: var(--ran-color-primary);
+  animation: pulse 1.4s infinite;
+}
+.dot.waiting {
+  background: var(--ran-color-warning);
+  animation: pulse 0.9s infinite;
+}
+.dot.error {
+  background: var(--ran-color-danger);
+}
+.dot.interrupted {
+  background: var(--ran-gray-600);
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Secondary copy: field labels, hints, empty states, timestamps. */
+.field-label {
+  font-size: var(--text-sm);
+  color: var(--ran-color-text-secondary);
+}
+.hint {
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
 }

@@ -29,6 +29,12 @@ export interface Env {
   ASSETS: Fetcher;
   HUB: DurableObjectNamespace<Hub>;
   TETHER_KEY: string;
+  /**
+   * Public URL of this deployment, e.g. https://tether.example.com. Optional and
+   * unset by default: it only controls whether the landing page may be indexed
+   * (see the "Indexing" note in index.ts). Nothing else reads it.
+   */
+  PUBLIC_SITE_URL?: string;
 }
 
 interface WsAttachment {

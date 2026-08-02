@@ -12,7 +12,7 @@ export function appbarView(store: Store) {
       Div()
         .class('brand')
         .children(
-          Div().class(() => (store.conn() ? 'dot on' : 'dot')),
+          Div().class(() => (store.conn() ? 'dot online' : 'dot')),
           View('span').class('name').text('tether'),
         ),
       Div().class('spacer'),
