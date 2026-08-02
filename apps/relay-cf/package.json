@@ -8,7 +8,8 @@
     "deploy": "bin/deploy.sh",
     "typecheck": "tsc --noEmit && tsc -p web --noEmit",
     "dev:web": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@alixex/tether-protocol": "workspace:*",
@@ -19,6 +20,8 @@
     "@cloudflare/workers-types": "^5.20260801.1",
     "typescript": "catalog:",
     "wrangler": "^4.118.0",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "@cloudflare/vitest-pool-workers": "^0.20.1"
   }
 }

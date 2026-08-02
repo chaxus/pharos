@@ -53,8 +53,8 @@ export class SessionHost {
   private active: ActiveQuery | null = null;
   private chain: Promise<void> = Promise.resolve();
   private readonly pendingPerms = new Map<string, (allow: boolean) => void>();
-  /** 轮次代号:每次 enqueue/stop 都 +1,用来作废"停止那一刻还排在队里"的轮次。 */
-  private generation = 0;
+  /** 只有 stop() 推进;用来作废"停止那一刻还排在队里"的轮次。 */
+  private epoch = 0;
 
   constructor(opts: SessionHostOptions) {
     this.sessionId = opts.sessionId;
@@ -69,13 +69,15 @@ export class SessionHost {
   /**
    * 追加一轮(首轮或后续消息)。串行排队,立即返回。
    *
-   * 新消息**总是**开启新一代:点过停止之后再发消息要能正常跑
-   * (之前 stop 把 stopped 永久置真,后续消息全被 runTurn 开头吞掉,
-   *  而网页那边因为 user 事件已记录,状态卡在"运行中"——真实踩过)。
+   * 记下当前 epoch:只有 stop() 会推进 epoch,所以连发几条消息互不影响,
+   * 而"停止那一刻还排在队里"的轮次会因 epoch 对不上被丢弃。
+   *
+   * (最早写成 `++this.generation`,结果连发两条时第一条被第二条作废——
+   *  单测直接抓到。stop 才是作废的理由,发消息不是。)
    */
   enqueue(prompt: string): void {
-    const gen = ++this.generation;
-    this.chain = this.chain.then(() => this.runTurn(prompt, gen)).catch(() => {});
+    const epoch = this.epoch;
+    this.chain = this.chain.then(() => this.runTurn(prompt, epoch)).catch(() => {});
   }
 
   decide(requestId: string, allow: boolean): void {
@@ -88,7 +90,7 @@ export class SessionHost {
 
   /** 中断当前轮次,并作废此刻还排在队里的旧轮次;之后新发的消息不受影响。 */
   async stop(): Promise<void> {
-    this.generation++;
+    this.epoch++;
     // 挂着的权限请求按"拒绝"落地,否则 SDK 轮次永远悬着
     for (const [id, resolve] of this.pendingPerms) {
       this.pendingPerms.delete(id);
@@ -102,9 +104,9 @@ export class SessionHost {
     this.emit({ kind: 'status', status: 'interrupted', ts: Date.now() });
   }
 
-  private async runTurn(prompt: string, gen: number): Promise<void> {
+  private async runTurn(prompt: string, epoch: number): Promise<void> {
     // 排队期间被 stop 掉了:丢弃,并把状态收敛掉,免得网页一直转圈
-    if (gen !== this.generation) {
+    if (epoch !== this.epoch) {
       this.emit({ kind: 'status', status: 'interrupted', ts: Date.now() });
       return;
     }
@@ -180,7 +182,7 @@ export class SessionHost {
       }
     } catch (e) {
       // 被 stop 打断时 SDK 也会抛,那是预期内的,别报成错误
-      if (gen === this.generation) {
+      if (epoch === this.epoch) {
         this.emit({
           kind: 'status',
           status: 'error',

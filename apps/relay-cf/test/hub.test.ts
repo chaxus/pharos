@@ -1,0 +1,253 @@
+/**
+ * Hub(Durable Object)的存储与路由行为。
+ *
+ * 重点覆盖那些**失效时是静默的**逻辑:历史超上限会丢帧、事件表无限增长、
+ * 设备抖动被误判掉线——这些线上出问题时都没有报错,只有"页面空白"或"状态不对"。
+ */
+import { SELF, env, runInDurableObject, runDurableObjectAlarm } from 'cloudflare:test';
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { Hub } from '../src/hub.ts';
+import type { SessionEvent, RelayToWebCtl, CliToRelay } from '@alixex/tether-protocol';
+
+const KEY = env.TETHER_KEY;
+const ORIGIN = 'https://tether.test';
+const hub = () => env.HUB.getByName('hub');
+
+/** 清空所有表,让每条用例从干净状态开始。 */
+beforeEach(async () => {
+  await runInDurableObject(hub(), async (_i: Hub, state) => {
+    for (const t of ['events', 'sessions', 'devices', 'login_fails']) {
+      state.storage.sql.exec(`DELETE FROM ${t}`);
+    }
+  });
+});
+
+/** 直接往 DO 里灌事件,绕过 WS(测存储行为时不关心传输)。 */
+async function seedEvents(sessionId: string, events: SessionEvent[], deviceId = 'dev-1'): Promise<void> {
+  await runInDurableObject(hub(), async (instance: Hub, state) => {
+    state.storage.sql.exec(
+      `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending)
+       VALUES (?, ?, '/tmp', 't', 'running', ?, NULL) ON CONFLICT(session_id) DO NOTHING`,
+      sessionId,
+      deviceId,
+      Date.now(),
+    );
+    // 走真实的 recordEvent 才能覆盖裁剪/截断逻辑
+    const rec = (instance as unknown as { recordEvent: (d: string, s: string, c: string, e: SessionEvent) => void })
+      .recordEvent;
+    for (const e of events) rec.call(instance, deviceId, sessionId, '/tmp', e);
+  });
+}
+
+const textEvent = (text: string): SessionEvent => ({ kind: 'text', text, ts: Date.now() });
+
+/** 开一条已鉴权的网页 WS,收集收到的帧。 */
+async function openWebSocket(): Promise<{ ws: WebSocket; frames: RelayToWebCtl[] }> {
+  const login = await SELF.fetch(`${ORIGIN}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key: KEY }),
+  });
+  const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+  const r = await SELF.fetch(`${ORIGIN}/ws?role=web`, { headers: { Upgrade: 'websocket', Cookie: cookie } });
+  const ws = r.webSocket!;
+  const frames: RelayToWebCtl[] = [];
+  ws.addEventListener('message', (e) => {
+    frames.push(JSON.parse(e.data as string) as RelayToWebCtl);
+  });
+  ws.accept();
+  return { ws, frames };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 50));
+
+describe('会话历史', () => {
+  it('事件按 seq 落库并能原样回放', async () => {
+    await seedEvents('s1', [textEvent('第一条'), textEvent('第二条'), textEvent('第三条')]);
+    const { ws, frames } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'sess.load', sessionId: 's1' }));
+    await settle();
+
+    const hist = frames.find((f) => f.t === 'sess.history');
+    expect(hist).toBeTruthy();
+    if (hist?.t !== 'sess.history') throw new Error('unreachable');
+    expect(hist.events.map((e) => (e.kind === 'text' ? e.text : ''))).toEqual(['第一条', '第二条', '第三条']);
+    expect(hist.truncated).toBeFalsy();
+    ws.close();
+  });
+
+  it('**历史超字节预算时截断并标 truncated** —— 否则超 1 MiB 单帧会被静默丢弃,页面一片空白', async () => {
+    // 每条 ~10KB,120 条 ≈ 1.2MB,必然超过 700KB 预算
+    const big = 'x'.repeat(10_000);
+    await seedEvents(
+      's2',
+      Array.from({ length: 120 }, (_, i) => textEvent(`${i}:${big}`)),
+    );
+
+    const { ws, frames } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'sess.load', sessionId: 's2' }));
+    await settle();
+
+    const hist = frames.find((f) => f.t === 'sess.history');
+    if (hist?.t !== 'sess.history') throw new Error('没收到 sess.history');
+    expect(hist.truncated).toBe(true);
+    expect(hist.events.length).toBeLessThan(120);
+    expect(hist.events.length).toBeGreaterThan(0);
+    // 整帧必须留在 1 MiB 以内,否则等于没修
+    expect(JSON.stringify(hist).length).toBeLessThan(1024 * 1024);
+    ws.close();
+  });
+
+  it('截断时保留的是**最新**的一段(人要看的是刚发生的事)', async () => {
+    const big = 'y'.repeat(10_000);
+    await seedEvents(
+      's3',
+      Array.from({ length: 120 }, (_, i) => textEvent(`idx${i}:${big}`)),
+    );
+    const { ws, frames } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'sess.load', sessionId: 's3' }));
+    await settle();
+
+    const hist = frames.find((f) => f.t === 'sess.history');
+    if (hist?.t !== 'sess.history') throw new Error('没收到 sess.history');
+    const last = hist.events.at(-1);
+    expect(last?.kind === 'text' && last.text.startsWith('idx119:')).toBe(true);
+    ws.close();
+  });
+
+  it('单条超长事件落库前被截断', async () => {
+    await seedEvents('s4', [textEvent('z'.repeat(50_000))]);
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const row = state.storage.sql.exec<{ json: string }>(`SELECT json FROM events WHERE session_id = 's4'`).one();
+      const e = JSON.parse(row.json) as SessionEvent;
+      expect(e.kind).toBe('text');
+      if (e.kind === 'text') {
+        expect(e.text.length).toBeLessThan(50_000);
+        expect(e.text).toContain('已截断');
+      }
+    });
+  });
+
+  it('事件表按会话滚动裁剪,不会无限增长', async () => {
+    await seedEvents(
+      's5',
+      Array.from({ length: 1600 }, (_, i) => textEvent(`e${i}`)),
+    );
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const n = state.storage.sql
+        .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE session_id = 's5'`)
+        .one().n;
+      expect(n).toBeLessThanOrEqual(1500);
+      // 留下的应该是最新那批
+      const maxSeq = state.storage.sql
+        .exec<{ m: number }>(`SELECT MAX(seq) AS m FROM events WHERE session_id = 's5'`)
+        .one().m;
+      expect(maxSeq).toBe(1599);
+    });
+  });
+});
+
+describe('设备在线状态', () => {
+  it('CLI 连上后设备出现在快照里且在线', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-a&name=Mac`, {
+      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+    });
+    cli.webSocket!.accept();
+    cli.webSocket!.send(JSON.stringify({ t: 'cli.hello', name: 'Mac', projects: ['/p'], v: 1 } satisfies CliToRelay));
+    await settle();
+
+    const { ws, frames } = await openWebSocket();
+    await settle();
+    const snap = frames.find((f) => f.t === 'snapshot');
+    if (snap?.t !== 'snapshot') throw new Error('没收到 snapshot');
+    const dev = snap.devices.find((d) => d.id === 'dev-a');
+    expect(dev?.online).toBe(true);
+    expect(dev?.projects).toEqual(['/p']);
+    ws.close();
+    cli.webSocket!.close();
+  });
+
+  it('**掉线先进宽限期,不立刻把会话判死** —— 网络抖动时会话还在设备上跑着', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-b`, {
+      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+    });
+    cli.webSocket!.accept();
+    await settle();
+    await seedEvents('s-live', [textEvent('running')], 'dev-b');
+
+    cli.webSocket!.close();
+    await settle();
+
+    // 宽限期内:会话仍是 running,只是记了 disconnected_at
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const s = state.storage.sql
+        .exec<{ status: string }>(`SELECT status FROM sessions WHERE session_id = 's-live'`)
+        .one();
+      expect(s.status).toBe('running');
+      const d = state.storage.sql
+        .exec<{ disconnected_at: number | null }>(`SELECT disconnected_at FROM devices WHERE id = 'dev-b'`)
+        .one();
+      expect(d.disconnected_at).not.toBeNull();
+    });
+  });
+
+  it('宽限期过后 alarm 才把仍在跑的会话标 error', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-c`, {
+      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+    });
+    cli.webSocket!.accept();
+    await settle();
+    await seedEvents('s-dead', [textEvent('running')], 'dev-c');
+    cli.webSocket!.close();
+    await settle();
+
+    // 把掉线时间往前拨到宽限期之外,再触发 alarm
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      state.storage.sql.exec(`UPDATE devices SET disconnected_at = ? WHERE id = 'dev-c'`, Date.now() - 120_000);
+    });
+    await runDurableObjectAlarm(hub());
+
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const s = state.storage.sql
+        .exec<{ status: string }>(`SELECT status FROM sessions WHERE session_id = 's-dead'`)
+        .one();
+      expect(s.status).toBe('error');
+    });
+  });
+});
+
+describe('派活路由', () => {
+  it('设备不在线时派活回 error 而不是静默丢弃', async () => {
+    const { ws, frames } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'task.new', sessionId: 'x1', deviceId: 'nobody', cwd: '/tmp', prompt: 'hi' }));
+    await settle();
+    expect(frames.some((f) => f.t === 'error')).toBe(true);
+    ws.close();
+  });
+
+  it('派活会转发给对应设备并落一条 user 事件', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-d`, {
+      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+    });
+    const got: unknown[] = [];
+    cli.webSocket!.addEventListener('message', (e) => {
+      got.push(JSON.parse(e.data as string));
+    });
+    cli.webSocket!.accept();
+    await settle();
+
+    const { ws } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'task.new', sessionId: 'x2', deviceId: 'dev-d', cwd: '/tmp/p', prompt: '干活' }));
+    await settle();
+
+    expect(got).toContainEqual({ t: 'task.new', sessionId: 'x2', cwd: '/tmp/p', prompt: '干活' });
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const n = state.storage.sql
+        .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE session_id = 'x2'`)
+        .one().n;
+      expect(n).toBe(1);
+    });
+    ws.close();
+    cli.webSocket!.close();
+  });
+});
