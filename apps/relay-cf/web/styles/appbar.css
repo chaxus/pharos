@@ -1,6 +1,6 @@
 /* Top bar: brand, language picker, icon buttons. */
 
-/* ── 顶栏 ── */
+/* ── Top bar ── */
 .app {
   min-height: 100%;
   display: flex;
@@ -28,7 +28,7 @@
   font-size: 17px;
 }
 
-/* 顶栏图标按钮(语言 / GitHub),视觉上与 r-theme-switch 齐平 */
+/* Icon buttons (repo link), sized to line up with r-theme-switch */
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -44,7 +44,7 @@
 .icon-btn:hover {
   background: var(--ran-gray-alpha-200);
 }
-/* 语言下拉:顶栏里要窄一些,和图标按钮齐平 */
+/* Language picker: narrow enough to sit in the bar */
 .lang-select {
   width: 116px;
   flex: none;

@@ -1,6 +1,6 @@
 /* Login gate and the device board (cards + session rows). */
 
-/* ── 登录门 ── */
+/* ── Login gate ── */
 .gate {
   max-width: 420px;
   width: 100%;
@@ -15,7 +15,7 @@
   color: var(--ran-gray-900);
 }
 
-/* ── 看板 ── */
+/* ── Device board ── */
 .board {
   padding: 14px;
   max-width: 720px;
@@ -51,7 +51,7 @@
   font-size: 14px;
 }
 
-/* 会话行 */
+/* Session rows */
 .sess {
   display: flex;
   align-items: center;

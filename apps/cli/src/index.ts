@@ -47,17 +47,17 @@ async function loadConfig(): Promise<Config> {
   if (process.env.TETHER_KEY) cfg.key = process.env.TETHER_KEY;
 
   if (!cfg.url || !cfg.key) {
-    console.log('tether 首次设置 (写入 ~/.tether.json)');
+    console.log('tether first-run setup (writes ~/.tether.json)');
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    cfg.url = cfg.url || (await rl.question('中转地址 (如 https://tether.xxx.workers.dev):')).trim();
-    cfg.key = cfg.key || (await rl.question('访问密钥 (TETHER_KEY):')).trim();
+    cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://tether.xxx.workers.dev): ')).trim();
+    cfg.key = cfg.key || (await rl.question('Access key (TETHER_KEY): ')).trim();
     rl.close();
     if (!cfg.url || !cfg.key) {
-      console.error('地址和密钥都不能为空');
+      console.error('Both the URL and the key are required');
       process.exit(1);
     }
     writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
-    console.log(`已保存 ${CONFIG_PATH}(想加常用项目目录，编辑该文件的 projects 数组)`);
+    console.log(`Saved ${CONFIG_PATH} (add a "projects" array there to offer directories in the web UI)`);
   }
   return cfg as Config;
 }
@@ -99,9 +99,9 @@ function installDaemon(): void {
     /* not installed before — fine */
   }
   execSync(`launchctl bootstrap gui/${uid} ${PLIST_PATH}`, { stdio: 'inherit' });
-  console.log(`已安装常驻服务 ${LAUNCHD_LABEL}(开机自启，崩溃自动拉起)`);
-  console.log(`日志:${logPath}`);
-  console.log(`卸载:tether uninstall;重启服务:launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
+  console.log(`Installed ${LAUNCHD_LABEL} (starts at login, restarts on crash)`);
+  console.log(`Log: ${logPath}`);
+  console.log(`Uninstall: tether uninstall — restart: launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
 }
 
 function uninstallDaemon(): void {
@@ -116,7 +116,7 @@ function uninstallDaemon(): void {
   } catch {
     /* ignore */
   }
-  console.log('常驻服务已卸载');
+  console.log('Background service removed');
 }
 
 if (process.argv[2] === 'install') {
@@ -161,7 +161,7 @@ function saveSessStore(): void {
   try {
     writeFileSync(SESS_STORE_PATH, JSON.stringify(sessStore, null, 2) + '\n');
   } catch (e) {
-    console.warn('会话映射写盘失败：', e instanceof Error ? e.message : e);
+    console.warn('Failed to persist the session map:', e instanceof Error ? e.message : e);
   }
 }
 
@@ -169,7 +169,7 @@ function saveSessStore(): void {
 function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string): SessionHost {
   // Resolved per session, since each project may carry its own .claude/settings.local.json
   const perm = resolvePermissionMode(config.permissionMode, cwd);
-  console.log(`  权限模式 ${perm.mode}(来自 ${perm.source})`);
+  console.log(`  permission mode ${perm.mode} (from ${perm.source})`);
   const host = new SessionHost({
     sessionId,
     cwd,
@@ -192,7 +192,7 @@ function findHost(sessionId: string): SessionHost | null {
   if (live) return live;
   const stored = sessStore[sessionId];
   if (!stored) return null;
-  console.log(`复活会话 [${sessionId.slice(0, 8)}] ${stored.cwd}(resume ${stored.sdkSessionId?.slice(0, 8) ?? '无'})`);
+  console.log(`Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})`);
   return makeHost(sessionId, stored.cwd, stored.sdkSessionId);
 }
 
@@ -209,7 +209,7 @@ function connect(): void {
 
   sock.on('open', () => {
     backoff = 1000;
-    console.log(`已连接 ${config.url},设备 ${DEVICE_NAME}`);
+    console.log(`Connected to ${config.url} as ${DEVICE_NAME}`);
     up({ t: 'cli.hello', name: DEVICE_NAME, projects: config.projects ?? [], v: CONTROL_VERSION });
     // NATs and proxies drop idle sockets; protocol-level pings keep it alive
     // (Cloudflare answers pong itself, without waking the DO)
@@ -221,14 +221,14 @@ function connect(): void {
   });
   sock.on('close', (code) => {
     if (heartbeat) clearInterval(heartbeat);
-    if (code === 1012) console.log('被新连接顶替 (同一设备重复启动？),不再重连');
+    if (code === 1012) console.log('Replaced by a newer connection (same device started twice?); not reconnecting');
     else {
-      console.warn(`与中转断开，${backoff}ms 后重连…`);
+      console.warn(`Disconnected from the relay; retrying in ${backoff}ms…`);
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 30_000);
     }
   });
-  sock.on('error', (e) => console.error('连接错误：', e.message));
+  sock.on('error', (e) => console.error('Connection error:', e.message));
 }
 
 async function handle(msg: RelayToCli): Promise<void> {
@@ -237,7 +237,7 @@ async function handle(msg: RelayToCli): Promise<void> {
       sessStore[msg.sessionId] = { cwd: msg.cwd, updatedAt: Date.now() };
       saveSessStore();
       const host = makeHost(msg.sessionId, msg.cwd);
-      console.log(`新任务 [${msg.sessionId.slice(0, 8)}] ${msg.cwd}:${msg.prompt.slice(0, 60)}`);
+      console.log(`New task [${msg.sessionId.slice(0, 8)}] ${msg.cwd}: ${msg.prompt.slice(0, 60)}`);
       host.enqueue(msg.prompt);
       break;
     }
@@ -249,7 +249,7 @@ async function handle(msg: RelayToCli): Promise<void> {
           t: 'sess.event',
           sessionId: msg.sessionId,
           cwd: '',
-          event: { kind: 'status', status: 'error', detail: '此会话在设备上已失联，请开新任务', ts: Date.now() },
+          event: { kind: 'status', status: 'error', detail: 'This session is no longer known on the device; start a new task', ts: Date.now() },
         });
       break;
     }
@@ -289,7 +289,7 @@ async function tunnel(msg: Extract<RelayToCli, { t: 'http.req' }>): Promise<void
       return respond(
         502,
         { 'content-type': 'text/plain; charset=utf-8' },
-        new TextEncoder().encode('响应太大，预览隧道只适合 dev server'),
+        new TextEncoder().encode('Response too large — the preview tunnel is meant for dev servers'),
       );
     }
     const headers: Record<string, string> = {};
@@ -301,7 +301,7 @@ async function tunnel(msg: Extract<RelayToCli, { t: 'http.req' }>): Promise<void
     respond(
       502,
       { 'content-type': 'text/plain; charset=utf-8' },
-      new TextEncoder().encode(`本机 ${msg.port} 端口访问失败:${e instanceof Error ? e.message : e}`),
+      new TextEncoder().encode(`Could not reach local port ${msg.port}: ${e instanceof Error ? e.message : e}`),
     );
   }
 }
@@ -311,4 +311,4 @@ function up(msg: CliToRelay): void {
 }
 
 connect();
-console.log(`tether agent 启动，设备 ${DEVICE_NAME}(${DEVICE_ID})`);
+console.log(`tether agent started as ${DEVICE_NAME} (${DEVICE_ID})`);

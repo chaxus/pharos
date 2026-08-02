@@ -1,6 +1,6 @@
 /* Full-screen layers (session / new task / preview) — shared chrome. */
 
-/* ── 全屏层(会话/新任务/预览) ── */
+/* ── Full-screen layers (session / new task / preview) ── */
 .layer {
   position: fixed;
   inset: 0;
