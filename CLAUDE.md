@@ -140,7 +140,7 @@
   `~/.claude/settings.json`(CLI 侧测试要隔离 `process.env.HOME`);同一测试文件内
   DO 存储是共享的，涉及计数/累积的用例要在 `beforeEach` 里清表。
 - 本地起中转：`pnpm --filter @agents/relay-cf dev`(密钥在 `.dev.vars`)；网页热更新：`pnpm --filter @agents/relay-cf dev:web`。
-- 部署 + 浏览器验证：`pnpm --filter @agents/relay-cf deploy`，之后用 chrome-devtools MCP 打开真实站点核对。
+- 部署 + 浏览器验证：`pnpm --filter @agents/relay-cf run deploy`，之后用 chrome-devtools MCP 打开真实站点核对。
 - 残留进程：CLI 是 `node src/index.ts`，`pkill -f "src/index.ts"`；launchd 服务用
   `launchctl bootout gui/$(id -u)/com.chaxus.agents`；日志在 `~/Library/Logs/agents.log`。
 - **launchd 两个硬教训**：plist 里不能用 `npx`(stdin 是 /dev/null，一遇询问就永久卡死，

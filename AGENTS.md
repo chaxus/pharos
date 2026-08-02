@@ -30,7 +30,7 @@ pnpm test                        # 85 tests: relay (real workerd) + CLI
 
 pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
 pnpm --filter @agents/relay-cf dev:web  # console with hot reload
-pnpm --filter @agents/relay-cf deploy   # vite build + wrangler deploy
+pnpm --filter @agents/relay-cf run deploy   # vite build + wrangler deploy
 pnpm --filter @alixex/agents-cli start   # device CLI, this machine
 ```
 
