@@ -15,3 +15,4 @@
 - [2026-08-01 — OIDC 返工落地 + 补回归测试（P2b）](./2026-08-01-oidc-rework.md)
 - [2026-08-01 — 定位复盘与竞品调研](./2026-08-01-positioning-and-competitive-review.md) ← **动手做新方向前先读这篇**
 - [2026-08-02 — 转向：CF 托管 + 单 CLI](./2026-08-02-pivot-to-cloudflare.md)
+- [2026-08-02 — 上线第一天：真实使用暴露了什么](./2026-08-02-first-day-in-production.md)

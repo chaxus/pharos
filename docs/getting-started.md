@@ -1,4 +1,9 @@
-# 上手指南
+# 上手指南（上一代实现）
+
+> ⚠️ **这篇讲的是上一代栈**(Rust 中转 + ttyd 终端 + Tailscale/OIDC)，已不再是推荐路径。
+> 当前栈是 CF Worker + 单 CLI，上手只有两步，见 **[根 README](../README.md#快速开始)**。
+> 本篇保留是因为 `apps/relay-rs` / `apps/agent` / `apps/web` 仍在仓库里。
+> 转向原因见 [changelog/2026-08-02-pivot-to-cloudflare](../changelog/2026-08-02-pivot-to-cloudflare.md)。
 
 从零到「手机上打开自己电脑的终端」。**先选路线**，两条路线的工作量差一个数量级。
 
