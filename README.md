@@ -43,10 +43,46 @@ commands — and it writes to the same `~/.claude/projects` transcripts the CLI 
 extension write. Nothing is tightened or loosened for being remote: where a local run would
 prompt you in the terminal, a remote one puts the same prompt on your phone.
 
-## Quick start
+## Using it
 
-You need: Node ≥ 23, pnpm, a Cloudflare account (free plan is fine), and
-[Claude Code](https://claude.com/claude-code) installed and signed in on each machine.
+Once it is set up, this is the whole thing — there is nothing to launch and nothing to keep
+open. Your machine sits connected; you open a web page.
+
+**Check on what is running.** Open the page on your phone. Every machine is a card, every
+session a row, each with a coloured dot: running, waiting for you, done, failed. A session
+waiting for approval says so on the card, so you can tell at a glance whether anything needs
+you.
+
+**Send a task to a machine.** Tap **New task**, pick the machine and the project directory,
+describe what you want, send. That is the same as walking to that machine and typing it into
+`claude`. Tap the microphone to dictate instead of typing — tap again to stop — in whichever
+language the interface is set to.
+
+**Answer the agent.** Tap into a session to read what it is doing and reply, exactly as you
+would in a terminal. `/` in the message box completes slash commands (`/model`, `/usage`,
+`/context`, `/compact`…), so `/usage` on the phone tells you where your quota stands.
+
+**Approve a command.** When the agent wants to run something your settings say to ask about, a
+card appears with the exact command. Allow or deny. Nothing runs while you decide; an approval
+nobody answers for 30 minutes is treated as a denial.
+
+**Look at the result.** Tool output is collapsed under each call — tap to expand. To keep a
+session, open **Logs** on the machine's card and export it as Markdown (for reading) or raw
+JSONL (for archiving or feeding back into tooling). Those come from the machine's own
+transcripts, so an export is complete even where the board's history was trimmed.
+
+**See what it costs.** The same screen's **Tokens** tab reports input, output and cache tokens
+per day and per model, for **every** session on that machine — including the ones you ran
+yourself in a terminal. Export as CSV if you want it in a spreadsheet.
+
+**Look at a page it built.** **Preview** proxies a dev server running on that machine
+(`localhost:5173` and friends) into your phone browser. No HMR — refresh by hand.
+
+## Setting it up
+
+You need: Node ≥ 23, pnpm, a Cloudflare account (free plan is fine — see
+[Cost](#what-this-costs)), and [Claude Code](https://claude.com/claude-code) installed and
+signed in on each machine.
 
 **1. Deploy the relay** (once, about two minutes)
 
@@ -90,6 +126,41 @@ Screen; on Android, Chrome's "Install app".
 More detail in [`apps/cli/README.md`](./apps/cli/README.md) and
 [`apps/relay-cf/README.md`](./apps/relay-cf/README.md).
 
+## What this costs
+
+**Nothing to the author, however many people use it, and that is structural rather than
+generous.** There is no service here to run. Everyone deploys their own relay to their own
+Cloudflare account and runs the CLI on their own machines; a fork's traffic is billed to the
+fork. Nobody's usage lands on anybody else's bill, and no data passes through a third party.
+
+For **your own** deployment, it is a single-user tool and the free plan is sized for many
+multiples of that:
+
+| Resource                | Free plan per day         | What a day of real use looks like               |
+| ----------------------- | ------------------------- | ----------------------------------------------- |
+| Worker requests         | 100,000                   | a few hundred (each page load, plus WebSockets) |
+| Durable Object requests | 100,000                   | one per session event                           |
+| Durable Object compute  | 13,000 GB-s               | the object sleeps between messages              |
+| DO SQLite storage       | 5 GB, 100k row writes/day | history is capped at 1500 events per session    |
+
+Static assets are free and unlimited, and this repo's `run_worker_first` is scoped so the
+console's own JS, CSS and icons stay on that free path rather than becoming billed Worker
+invocations.
+
+Two things worth knowing if you publish your URL:
+
+- **Only `/` is public.** Everything else — the console, the WebSocket, the preview tunnel —
+  returns 401 without the key. A stranger who finds your deployment gets a landing page and
+  nothing more, and failed logins are rate-limited.
+- **Your landing page is the one billable public surface.** One visit is one Worker request.
+  If a link ever gets popular, that is the number that moves. Deployments are private by
+  default (`noindex`, and `PUBLIC_SITE_URL` unset), so this only applies if you deliberately
+  opt into being indexed.
+
+Where money genuinely gets spent is your Claude subscription or API usage — the agent runs on
+your machine, against your account, exactly as if you had typed the prompt there. The **Tokens**
+screen exists to make that number visible from the phone.
+
 ## The CLI is scriptable
 
 ```bash
@@ -104,12 +175,12 @@ a terminal, where the CLI refuses to ask rather than hang.
 
 ## Layout
 
-| Part           | Directory           | Notes                                                                                                        |
-| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Relay**      | `apps/relay-cf`     | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel             |
-| **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                                  |
+| Part           | Directory           | Notes                                                                                                      |
+| -------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Relay**      | `apps/relay-cf`     | Worker + Durable Object: console hosting, WebSocket routing, history (DO SQLite), preview tunnel           |
+| **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                                |
 | **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/agents-cli` |
-| **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/agents-protocol`                      |
+| **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/agents-protocol`                    |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 
