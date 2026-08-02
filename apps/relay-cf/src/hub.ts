@@ -313,11 +313,16 @@ export class Hub extends DurableObject<Env> {
   }
 
   // ── Login rate limit (called over RPC by the Worker) ───────────────────
-  async noteLoginFailure(): Promise<void> {
+  /**
+   * Record a failed login and report whether the limit is now reached — in **one** round trip.
+   *
+   * This is the most expensive unauthenticated path in the whole app, so it is the one an
+   * attacker would flood. It used to be two RPCs (note, then check), which meant every wrong
+   * guess cost two Durable Object requests: the rate limiter was amplifying the cost of the
+   * abuse it exists to discourage.
+   */
+  async noteLoginFailure(): Promise<boolean> {
     this.store.noteLoginFailure();
-  }
-
-  async isLoginBlocked(): Promise<boolean> {
     return this.store.isLoginBlocked();
   }
 
