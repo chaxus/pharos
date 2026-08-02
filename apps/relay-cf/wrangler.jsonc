@@ -24,6 +24,9 @@
     "binding": "ASSETS",
     // 必须 worker 先行:预览隧道要接管所有未知路径(dev server 的绝对路径资源请求)。
     "run_worker_first": true,
+    // 显式钉住(也是默认值):`/app` → app.html。反过来请求 `/app.html` 会被资源层
+    // 302 回 `/app`,而 worker 先行 → 重定向再进 worker → 死循环。见 src/index.ts page()。
+    "html_handling": "auto-trailing-slash",
   },
   "durable_objects": {
     "bindings": [{ "name": "HUB", "class_name": "Hub" }],
