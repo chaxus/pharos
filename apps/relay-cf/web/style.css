@@ -109,9 +109,10 @@ textarea {
 .icon-btn:hover {
   background: var(--ran-gray-alpha-200);
 }
-.icon-btn.lang {
-  font-size: 13px;
-  font-weight: 600;
+/* 语言下拉:顶栏里要窄一些,和图标按钮齐平 */
+.lang-select {
+  width: 116px;
+  flex: none;
 }
 
 /* ── 登录门 ── */
