@@ -1,14 +1,14 @@
 /**
- * tether 设备端 CLI —— 这台机器上唯一要装的东西。
+ * The tether device agent — the only thing you install on a machine.
  *
- * 职责:
- *   1. 出站 WSS 连中转(CF Worker),断线指数退避重连
- *   2. 收派活 → SessionHost(Agent SDK)执行,事件流回传
- *   3. 收权限决定 → 放行/拒绝挂起的工具调用
- *   4. 收预览隧道请求 → fetch 本机 127.0.0.1:<port> 回传
+ * It:
+ *   1. dials out to the relay over WSS and reconnects with exponential backoff
+ *   2. runs dispatched tasks through SessionHost (Agent SDK), streaming events back
+ *   3. applies approval decisions to parked tool calls
+ *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
- * 配置 ~/.tether.json:{ url, key, name?, projects?: string[] }
- * 首次运行交互式创建;TETHER_URL / TETHER_KEY 环境变量可覆盖。
+ * Config lives in ~/.tether.json: { url, key, name?, projects?, allowedTools?, permissionMode? }
+ * Created interactively on first run; TETHER_URL / TETHER_KEY override it.
  */
 import { homedir, hostname } from 'node:os';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -22,7 +22,7 @@ import { SessionHost } from './session.ts';
 import { resolvePermissionMode } from './claude-settings.ts';
 
 const CONFIG_PATH = join(homedir(), '.tether.json');
-/** 只读类工具免批准;写/执行类(Bash、Edit、Write…)一律走网页批准。 */
+/** Read-only tools run unattended; writes and execution (Bash, Edit, Write…) go to the web for approval. */
 const DEFAULT_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task'];
 const TUNNEL_BODY_LIMIT = 8 * 1024 * 1024;
 
@@ -32,7 +32,7 @@ interface Config {
   name?: string;
   projects?: string[];
   allowedTools?: string[];
-  /** 不设 = 跟随本机 claude 配置;设 'default' 可强制所有工具走网页批准。 */
+  /** Unset = follow the machine's own claude settings; 'default' forces every tool through the web. */
   permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
 }
 
@@ -41,39 +41,42 @@ async function loadConfig(): Promise<Config> {
   try {
     cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as Partial<Config>;
   } catch {
-    /* 没有配置文件,走首次设置 */
+    /* no config yet: fall through to first-run setup */
   }
   if (process.env.TETHER_URL) cfg.url = process.env.TETHER_URL;
   if (process.env.TETHER_KEY) cfg.key = process.env.TETHER_KEY;
 
   if (!cfg.url || !cfg.key) {
-    console.log('tether 首次设置(写入 ~/.tether.json)');
+    console.log('tether 首次设置 (写入 ~/.tether.json)');
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    cfg.url = cfg.url || (await rl.question('中转地址(如 https://tether.xxx.workers.dev):')).trim();
-    cfg.key = cfg.key || (await rl.question('访问密钥(TETHER_KEY):')).trim();
+    cfg.url = cfg.url || (await rl.question('中转地址 (如 https://tether.xxx.workers.dev):')).trim();
+    cfg.key = cfg.key || (await rl.question('访问密钥 (TETHER_KEY):')).trim();
     rl.close();
     if (!cfg.url || !cfg.key) {
       console.error('地址和密钥都不能为空');
       process.exit(1);
     }
     writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
-    console.log(`已保存 ${CONFIG_PATH}(想加常用项目目录,编辑该文件的 projects 数组)`);
+    console.log(`已保存 ${CONFIG_PATH}(想加常用项目目录，编辑该文件的 projects 数组)`);
   }
   return cfg as Config;
 }
 
-// ── 常驻服务(launchd):tether install / uninstall ─────────────────────────
-// 在外只有手机时,设备端必须永远在线:开机自启 + 崩溃自动拉起,与终端/会话无关。
+// ── Background service (launchd): `tether install` / `tether uninstall` ────
+// When your only other device is a phone, this has to stay up on its own:
+// start at login, restart on crash, independent of any terminal session.
 const LAUNCHD_LABEL = 'com.tether.agent';
 const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
 
 function installDaemon(): void {
   const cliDir = dirname(dirname(fileURLToPath(import.meta.url))); // src/.. = apps/cli
   const logPath = join(homedir(), 'Library/Logs/tether.log');
-  // 两个教训换来的写法(都在 launchd 环境下踩的):
-  // 1. 不用 npx/tsx:launchd 下 stdin 是 /dev/null,npx 一要询问/联网解析就永远卡住。
-  //    安装时把**当前 node 的绝对路径**写死进去(Node>=23 原生跑 TS),零 PATH 依赖。
-  // 2. 经 tee 管道而不是 StandardOutPath:Node 对文件是块缓冲,日志会一直空着;对管道则实时写出。
+  // Two hard-won details, both specific to launchd:
+  // 1. No npx: stdin is /dev/null there, so the moment npx wants to prompt or
+  //    resolve something it hangs forever. Bake in the absolute path of the
+  //    node that ran the install (Node >= 23 runs TS directly) — no PATH lookup.
+  // 2. Pipe through tee rather than StandardOutPath: Node block-buffers when
+  //    stdout is a file, so the log stays empty; a pipe is line-buffered.
   const nodeBin = process.execPath;
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -93,10 +96,10 @@ function installDaemon(): void {
   try {
     execSync(`launchctl bootout gui/${uid}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
   } catch {
-    /* 之前没装过,正常 */
+    /* not installed before — fine */
   }
   execSync(`launchctl bootstrap gui/${uid} ${PLIST_PATH}`, { stdio: 'inherit' });
-  console.log(`已安装常驻服务 ${LAUNCHD_LABEL}(开机自启,崩溃自动拉起)`);
+  console.log(`已安装常驻服务 ${LAUNCHD_LABEL}(开机自启，崩溃自动拉起)`);
   console.log(`日志:${logPath}`);
   console.log(`卸载:tether uninstall;重启服务:launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
 }
@@ -106,7 +109,7 @@ function uninstallDaemon(): void {
   try {
     execSync(`launchctl bootout gui/${uid}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
   } catch {
-    /* 没在跑 */
+    /* not running */
   }
   try {
     execSync(`rm -f ${PLIST_PATH}`);
@@ -130,8 +133,8 @@ const DEVICE_ID = hostname();
 const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
 const sessions = new Map<string, SessionHost>();
 
-// ── 会话映射落盘:tether 会话 → SDK session,CLI 重启后旧会话能续聊 ──────────
-// (对话内容本身由 Claude Code 持久化在 ~/.claude 下,这里只需要记 resume 的钥匙。)
+// ── Session map on disk: tether session → SDK session, so a restart can resume ──
+// The conversation itself already lives under ~/.claude; all we persist is the key.
 const SESS_STORE_PATH = join(homedir(), '.tether-sessions.json');
 const SESS_STORE_LIMIT = 200;
 
@@ -144,7 +147,7 @@ interface StoredSession {
 const sessStore: Record<string, StoredSession> = (() => {
   try {
     const raw = JSON.parse(readFileSync(SESS_STORE_PATH, 'utf8')) as Record<string, StoredSession>;
-    // 只留最近的,防无限膨胀
+    // Keep only the most recent, so the file can't grow without bound
     const entries = Object.entries(raw)
       .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
       .slice(0, SESS_STORE_LIMIT);
@@ -158,13 +161,13 @@ function saveSessStore(): void {
   try {
     writeFileSync(SESS_STORE_PATH, JSON.stringify(sessStore, null, 2) + '\n');
   } catch (e) {
-    console.warn('会话映射写盘失败:', e instanceof Error ? e.message : e);
+    console.warn('会话映射写盘失败：', e instanceof Error ? e.message : e);
   }
 }
 
-/** 建会话托管;新会话和复活旧会话都走这里。 */
+/** Build a session host — used both for new sessions and for reviving old ones. */
 function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string): SessionHost {
-  // 每个会话按它自己的 cwd 解析一次(项目里的 .claude/settings.local.json 可能不同)
+  // Resolved per session, since each project may carry its own .claude/settings.local.json
   const perm = resolvePermissionMode(config.permissionMode, cwd);
   console.log(`  权限模式 ${perm.mode}(来自 ${perm.source})`);
   const host = new SessionHost({
@@ -183,7 +186,7 @@ function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string):
   return host;
 }
 
-/** 内存里没有就查落盘映射复活;真没有返回 null。 */
+/** Return the live host, reviving from the on-disk map if needed; null when truly unknown. */
 function findHost(sessionId: string): SessionHost | null {
   const live = sessions.get(sessionId);
   if (live) return live;
@@ -199,7 +202,7 @@ let heartbeat: ReturnType<typeof setInterval> | null = null;
 
 function connect(): void {
   const base = config.url.replace(/^http/, 'ws').replace(/\/$/, '');
-  // 密钥走 header 不走查询串:URL 会进中转侧请求日志
+  // Key goes in a header, not the query string: URLs end up in request logs
   const q = new URLSearchParams({ role: 'cli', device: DEVICE_ID, name: DEVICE_NAME });
   const sock = new WebSocket(`${base}/ws?${q}`, { headers: { 'x-tether-key': config.key } });
   ws = sock;
@@ -208,7 +211,8 @@ function connect(): void {
     backoff = 1000;
     console.log(`已连接 ${config.url},设备 ${DEVICE_NAME}`);
     up({ t: 'cli.hello', name: DEVICE_NAME, projects: config.projects ?? [], v: CONTROL_VERSION });
-    // NAT/代理会掐空闲连接,protocol-level ping 保活(CF 侧自动回 pong,不吵醒 DO)
+    // NATs and proxies drop idle sockets; protocol-level pings keep it alive
+    // (Cloudflare answers pong itself, without waking the DO)
     heartbeat = setInterval(() => sock.ping(), 30_000);
   });
   sock.on('message', (raw) => {
@@ -217,14 +221,14 @@ function connect(): void {
   });
   sock.on('close', (code) => {
     if (heartbeat) clearInterval(heartbeat);
-    if (code === 1012) console.log('被新连接顶替(同一设备重复启动?),不再重连');
+    if (code === 1012) console.log('被新连接顶替 (同一设备重复启动？),不再重连');
     else {
-      console.warn(`与中转断开,${backoff}ms 后重连…`);
+      console.warn(`与中转断开，${backoff}ms 后重连…`);
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 30_000);
     }
   });
-  sock.on('error', (e) => console.error('连接错误:', e.message));
+  sock.on('error', (e) => console.error('连接错误：', e.message));
 }
 
 async function handle(msg: RelayToCli): Promise<void> {
@@ -245,7 +249,7 @@ async function handle(msg: RelayToCli): Promise<void> {
           t: 'sess.event',
           sessionId: msg.sessionId,
           cwd: '',
-          event: { kind: 'status', status: 'error', detail: '此会话在设备上已失联,请开新任务', ts: Date.now() },
+          event: { kind: 'status', status: 'error', detail: '此会话在设备上已失联，请开新任务', ts: Date.now() },
         });
       break;
     }
@@ -253,7 +257,7 @@ async function handle(msg: RelayToCli): Promise<void> {
       await sessions.get(msg.sessionId)?.stop();
       break;
     case 'perm.decision':
-      // 不复活:权限请求本来就活在内存,重启后已不存在
+      // No revival here: approvals only ever live in memory, so a restart clears them
       sessions.get(msg.sessionId)?.decide(msg.requestId, msg.allow);
       break;
     case 'http.req':
@@ -265,7 +269,7 @@ async function handle(msg: RelayToCli): Promise<void> {
   }
 }
 
-/** 预览隧道:替浏览器访问本机 dev server。 */
+/** Preview tunnel: fetch the local dev server on the browser's behalf. */
 async function tunnel(msg: Extract<RelayToCli, { t: 'http.req' }>): Promise<void> {
   const respond = (status: number, headers: Record<string, string>, body: Uint8Array) =>
     up({ t: 'http.res', reqId: msg.reqId, status, headers, bodyB64: Buffer.from(body).toString('base64') });
@@ -285,7 +289,7 @@ async function tunnel(msg: Extract<RelayToCli, { t: 'http.req' }>): Promise<void
       return respond(
         502,
         { 'content-type': 'text/plain; charset=utf-8' },
-        new TextEncoder().encode('响应太大,预览隧道只适合 dev server'),
+        new TextEncoder().encode('响应太大，预览隧道只适合 dev server'),
       );
     }
     const headers: Record<string, string> = {};
@@ -307,4 +311,4 @@ function up(msg: CliToRelay): void {
 }
 
 connect();
-console.log(`tether agent 启动,设备 ${DEVICE_NAME}(${DEVICE_ID})`);
+console.log(`tether agent 启动，设备 ${DEVICE_NAME}(${DEVICE_ID})`);

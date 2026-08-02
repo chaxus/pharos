@@ -1,17 +1,18 @@
 /**
- * tether Worker 入口 —— 鉴权 + 路由,重活都在 Hub(DO)里。
+ * tether Worker entry — auth and routing; the real work lives in the Hub (DO).
  *
- * 路由:
- *   POST /api/login            {key} → HttpOnly cookie(网页登录一次,之后 WS/预览都靠它)
- *   GET  /api/me               已登录? 204 : 401
- *   GET  /ws?role=web          浏览器 WS(cookie 鉴权)
- *   GET  /ws?role=cli          设备 CLI WS(密钥在 x-tether-key header;设备无浏览器没 cookie。
- *                               不走查询串:URL 会进 CF 请求日志,header 不会)
- *   ANY  /p/:device/:port/*    dev server 预览隧道(cookie 鉴权)
- *   其余                        静态资源;未命中且 Referer 来自 /p/ 时按预览隧道兜底
- *                               (dev server 页面里的绝对路径资源就是这样被接住的)
+ * Routes:
+ *   POST /api/login            {key} → HttpOnly cookie (used afterwards by WS and preview)
+ *   GET  /api/me               204 when signed in, else 401
+ *   GET  /ws?role=web          browser socket (cookie auth)
+ *   GET  /ws?role=cli          device socket (key in the x-tether-key header —
+ *                              not the query string, which lands in request logs)
+ *   ANY  /p/:device/:port/*    dev-server preview tunnel (cookie auth)
+ *   everything else            static assets; unmatched paths with a /p/ Referer fall
+ *                              back to the tunnel, which is how absolute-path
+ *                              assets inside a previewed page get through.
  *
- * 鉴权 = 单一共享密钥 TETHER_KEY(自用产品,见 changelog/2026-08-02-pivot-to-cloudflare §2.3)。
+ * Auth is one shared secret, TETHER_KEY (single-user product, deliberately no OIDC).
  */
 import { Hub, type Env } from './hub.ts';
 export { Hub };
@@ -21,7 +22,7 @@ const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (!env.TETHER_KEY) return new Response('TETHER_KEY 未配置', { status: 500 });
+    if (!env.TETHER_KEY) return new Response('TETHER_KEY is not configured', { status: 500 });
     const url = new URL(request.url);
 
     if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env);
@@ -35,7 +36,7 @@ export default {
       return tunnel(request, env, preview[1]!, Number(preview[2]!), (preview[3] ?? '/') + url.search);
     }
 
-    // 预览页面里的绝对路径请求(/assets/x.js、/@vite/client…)靠 Referer 找回归属
+    // Absolute-path requests from a previewed page (/assets/x.js, /@vite/client…)
     const ref = request.headers.get('Referer');
     if (ref) {
       const refMatch = new URL(ref).pathname.match(PREVIEW_RE);
@@ -54,7 +55,7 @@ function authed(request: Request, env: Env): boolean {
   return !!m && safeEqual(decodeURIComponent(m[1]!), env.TETHER_KEY);
 }
 
-/** 常数时间比较,防密钥被计时侧信道逐字符猜出。 */
+/** Constant-time compare, so the key cannot be guessed a character at a time. */
 function safeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
   const ab = enc.encode(a);
@@ -67,11 +68,11 @@ function safeEqual(a: string, b: string): boolean {
 
 async function login(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { key?: string } | null;
-  // 密钥对就放行,**限流不拦正确密钥**:否则谁都能靠狂发错误请求把主人锁在门外
-  // (第一版就是先查限流再验密钥,自测时把自己锁了 10 分钟,是真的 DoS 面)。
+  // A correct key always gets in. Rate limiting must not lock the owner out:
+  // the first version checked the limit first and locked me out for ten minutes.
   if (!body?.key || !safeEqual(body.key, env.TETHER_KEY)) {
     await hub(env).noteLoginFailure();
-    // 失败且已超阈值:回 429,让自动化爆破工具退避
+    // Past the threshold: answer 429 so automated guessing backs off
     if (await hub(env).isLoginBlocked()) {
       return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
     }
@@ -92,7 +93,7 @@ function ws(request: Request, env: Env, url: URL): Response | Promise<Response> 
   const headers = new Headers(request.headers);
   if (role === 'cli') {
     if (!safeEqual(request.headers.get('x-tether-key') ?? '', env.TETHER_KEY)) return deny();
-    headers.delete('x-tether-key'); // 验完就丢,不带进 DO
+    headers.delete('x-tether-key'); // consumed here; never forwarded to the DO
     headers.set('x-tether-role', 'cli');
     headers.set('x-tether-device', url.searchParams.get('device') ?? 'unknown');
     headers.set('x-tether-name', url.searchParams.get('name') ?? '');
@@ -106,7 +107,7 @@ function ws(request: Request, env: Env, url: URL): Response | Promise<Response> 
 async function tunnel(request: Request, env: Env, deviceId: string, port: number, path: string): Promise<Response> {
   const headers: Record<string, string> = {};
   for (const [k, v] of request.headers) {
-    // Host/Cookie 不透传:目标是本机 dev server,带过去只会捣乱/泄漏
+    // Host and Cookie are not forwarded: the target is a local dev server
     if (!/^(host|cookie|cf-|x-forwarded-)/i.test(k)) headers[k] = v;
   }
   let bodyB64: string | undefined;
@@ -117,13 +118,13 @@ async function tunnel(request: Request, env: Env, deviceId: string, port: number
   try {
     res = await hub(env).tunnel(deviceId, port, request.method, path, headers, bodyB64);
   } catch {
-    return new Response('预览隧道超时(设备在线吗?端口对吗?)', { status: 504 });
+    return new Response('preview tunnel timed out (is the device online? right port?)', { status: 504 });
   }
   const out = new Headers();
   for (const [k, v] of Object.entries(res.headers)) {
-    // CLI 侧 fetch 已解压;长度以实际 body 为准
+    // The CLI already decoded the body; length must match what we actually send
     if (/^(content-encoding|content-length|transfer-encoding|connection)$/i.test(k)) continue;
-    // 相对重定向补回预览前缀,否则会跳出 /p/ 命名空间
+    // Re-prefix relative redirects so they stay inside /p/
     if (k.toLowerCase() === 'location' && v.startsWith('/')) {
       out.set(k, `/p/${deviceId}/${port}${v}`);
       continue;
