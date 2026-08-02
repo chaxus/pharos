@@ -62,14 +62,32 @@ export function version(): string {
   }
 }
 
-export const CONFIG_PATH = join(homedir(), '.agents.json');
-export const SESSION_STORE_PATH = join(homedir(), '.agents-sessions.json');
+/**
+ * Everything this CLI keeps on the machine lives in one directory.
+ *
+ * `~/.config/agents/` rather than a couple of dotfiles in $HOME: "agents" is a
+ * generic enough word that a bare `~/.agents.json` would be asking for a clash
+ * with some other tool, and a directory namespace makes that a non-issue.
+ */
+export const CONFIG_DIR = join(homedir(), '.config', 'agents');
+export const CONFIG_PATH = join(CONFIG_DIR, 'config.json');
+export const SESSION_STORE_PATH = join(CONFIG_DIR, 'sessions.json');
+
+/**
+ * Where the files lived before the rename (the tool used to be called tether).
+ * They are read once, migrated to the paths above, and never written again.
+ */
+export const LEGACY_PATHS = {
+  config: join(homedir(), '.tether.json'),
+  sessions: join(homedir(), '.tether-sessions.json'),
+} as const;
+
 export const LAUNCHD_LABEL = 'com.chaxus.agents';
 export const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
 export const LOG_PATH = join(homedir(), 'Library/Logs/agents.log');
 
 export function helpText(): string {
-  return `agents ${version()} — connect this machine to your agents relay.
+  return `agents ${version()} — connect this machine to your relay.
 
 Usage:
   agents [run]            Connect to the relay and wait for tasks (default).
@@ -138,11 +156,16 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
     plistPath = PLIST_PATH,
   } = sources;
 
+  // Read the current location, falling back to the pre-rename one so `status`
+  // tells the truth on a machine that has not been restarted since the rename.
   let file: Record<string, unknown> = {};
-  try {
-    file = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-  } catch {
-    /* no config file yet */
+  for (const p of [configPath, LEGACY_PATHS.config]) {
+    try {
+      file = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>;
+      break;
+    } catch {
+      /* try the next location */
+    }
   }
   const url = env.AGENTS_URL || (typeof file.url === 'string' ? file.url : '') || null;
   const key = env.AGENTS_KEY || (typeof file.key === 'string' ? file.key : '') || null;

@@ -74,18 +74,66 @@ async function waitForTurn(n: number): Promise<FakeTurn> {
   return turns[n - 1]!;
 }
 
-function makeHost(events: SessionEvent[]) {
+function makeHost(events: SessionEvent[], extra: Record<string, unknown> = {}) {
   return new SessionHost({
     sessionId: 's1',
     cwd: '/tmp',
-    allowedTools: [],
     perm: PERM,
     emit: (e) => events.push(e),
+    ...extra,
   });
 }
 
 beforeEach(() => {
   turns.length = 0;
+});
+
+/**
+ * 远程与本机的一致性。
+ *
+ * 这三条错了**都不会报错**:界面照常、任务照跑,只是这台机器的配置被悄悄绕开了——
+ * memory 不写了、deny 规则失效了、系统提示少了一截。所以钉死在测试里。
+ */
+describe('远程 = 本机', () => {
+  it('用 claude CLI 的系统提示词预设,而不是 SDK 省略时那份更小的', async () => {
+    const host = makeHost([]);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect(t.options.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code' });
+    t.finish();
+  });
+
+  it('不传 settingSources —— 传了会切断 CLAUDE.md / MCP / 权限规则', async () => {
+    const host = makeHost([]);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect('settingSources' in t.options).toBe(false);
+    t.finish();
+  });
+
+  it('没配 allowedTools 时**根本不传这个选项** —— 传了会盖掉本机的 deny 规则', async () => {
+    const host = makeHost([]);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect('allowedTools' in t.options).toBe(false);
+    t.finish();
+  });
+
+  it('显式配了 allowedTools 才透传', async () => {
+    const host = makeHost([], { allowedTools: ['Read'] });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect(t.options.allowedTools).toEqual(['Read']);
+    t.finish();
+  });
+
+  it('权限模式按解析结果透传', async () => {
+    const host = makeHost([]);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect(t.options.permissionMode).toBe('default');
+    t.finish();
+  });
 });
 
 describe('轮次编排', () => {

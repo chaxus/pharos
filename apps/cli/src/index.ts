@@ -29,7 +29,9 @@ import {
   statusReport,
   formatStatus,
   CONFIG_PATH,
+  CONFIG_DIR,
   SESSION_STORE_PATH,
+  LEGACY_PATHS,
   LAUNCHD_LABEL,
   PLIST_PATH,
   LOG_PATH,
@@ -50,12 +52,33 @@ interface Config {
   permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
 }
 
-async function loadConfig(): Promise<Config> {
-  let cfg: Partial<Config> = {};
+/** Read a JSON file, or null when it is missing or unparseable. */
+function readJsonFile<T>(path: string): T | null {
   try {
-    cfg = JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) as Partial<Config>;
+    return JSON.parse(readFileSync(path, 'utf8')) as T;
   } catch {
-    /* no config yet: fall through to first-run setup */
+    return null;
+  }
+}
+
+/** Write into ~/.config/agents/, creating the directory on first use. */
+function writeConfigFile(path: string, value: unknown): void {
+  mkdirSync(CONFIG_DIR, { recursive: true });
+  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+}
+
+async function loadConfig(): Promise<Config> {
+  let cfg: Partial<Config> = readJsonFile<Partial<Config>>(CONFIG_PATH) ?? {};
+
+  // Machine set up before the rename: take the old file once, write it to the
+  // new location and say so. Nothing is deleted — a downgrade still works.
+  if (!cfg.url) {
+    const legacy = readJsonFile<Partial<Config>>(LEGACY_PATHS.config);
+    if (legacy?.url) {
+      cfg = legacy;
+      writeConfigFile(CONFIG_PATH, legacy);
+      console.log(`Migrated ${LEGACY_PATHS.config} → ${CONFIG_PATH} (the old file is left in place, unused)`);
+    }
   }
   if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
   if (process.env.AGENTS_KEY) cfg.key = process.env.AGENTS_KEY;
@@ -71,7 +94,7 @@ async function loadConfig(): Promise<Config> {
       );
       process.exit(EXIT.CONFIG);
     }
-    console.log('agents first-run setup (writes ~/.agents.json)');
+    console.log(`agents first-run setup (writes ${CONFIG_PATH})`);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://agents.xxx.workers.dev): ')).trim();
     cfg.key = cfg.key || (await rl.question('Access key (AGENTS_KEY): ')).trim();
@@ -80,7 +103,7 @@ async function loadConfig(): Promise<Config> {
       console.error('Both the URL and the key are required');
       process.exit(EXIT.CONFIG);
     }
-    writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
+    writeConfigFile(CONFIG_PATH, cfg);
     console.log(`Saved ${CONFIG_PATH} (add a "projects" array there to offer directories in the web UI)`);
   }
   return cfg as Config;
@@ -189,21 +212,22 @@ interface StoredSession {
 }
 
 const sessStore: Record<string, StoredSession> = (() => {
-  try {
-    const raw = JSON.parse(readFileSync(SESSION_STORE_PATH, 'utf8')) as Record<string, StoredSession>;
-    // Keep only the most recent, so the file can't grow without bound
-    const entries = Object.entries(raw)
-      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
-      .slice(0, SESS_STORE_LIMIT);
-    return Object.fromEntries(entries);
-  } catch {
-    return {};
-  }
+  // Same migration as the config: read the new path, else the pre-rename one,
+  // so sessions started before the rename can still be resumed.
+  const raw =
+    readJsonFile<Record<string, StoredSession>>(SESSION_STORE_PATH) ??
+    readJsonFile<Record<string, StoredSession>>(LEGACY_PATHS.sessions);
+  if (!raw) return {};
+  // Keep only the most recent, so the file can't grow without bound
+  const entries = Object.entries(raw)
+    .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+    .slice(0, SESS_STORE_LIMIT);
+  return Object.fromEntries(entries);
 })();
 
 function saveSessStore(): void {
   try {
-    writeFileSync(SESSION_STORE_PATH, JSON.stringify(sessStore, null, 2) + '\n');
+    writeConfigFile(SESSION_STORE_PATH, sessStore);
   } catch (e) {
     console.warn('Failed to persist the session map:', e instanceof Error ? e.message : e);
   }
@@ -403,4 +427,4 @@ function up(msg: CliToRelay): void {
 }
 
 connect();
-console.log(`agents agent started as ${DEVICE_NAME} (${DEVICE_ID})`);
+console.log(`agents CLI started as ${DEVICE_NAME} (${DEVICE_ID})`);

@@ -33,7 +33,7 @@
 ## 4. 职责划分（用 IdP 后 agents 大幅简化）
 
 - **IdP（Dex）**：认证 + "谁能进"（在 IdP 里 provision ≤20 用户 = 白名单）。
-- **agents 中转 = 资源服务器**：只**验 token**（RS256 签名 via JWKS + `iss` + `aud` + `exp`），身份 = **`sub`**（IdP 稳定用户 id），管理员 = token 的 **`scope`** 含某权限。
+- **中转 = 资源服务器**：只**验 token**（RS256 签名 via JWKS + `iss` + `aud` + `exp`），身份 = **`sub`**（IdP 稳定用户 id），管理员 = token 的 **`scope`** 含某权限。
 - agents **砍掉**：自签 JWT、管理员密码登录、bcrypt、白名单表（IdP 是门）、中转内 OAuth 端点。→ **上一篇 2026-08-01-auth-cross-origin 的 HS256+管理员密码就此作废**（本地开发保留 `TETHER_DEV_USER` 免登录）。
 - agents **保留**：设备归属（键改用 `sub`）、20 并发槽、按用户隔离路由。
 - **设备自助**：登录用户自己建属于自己的设备令牌（受配额），不用管理员代劳。
@@ -102,7 +102,7 @@
 - **按量 egress 云（GCP/AWS EC2 等）**：**入站免费、出站按 GB 收费**。GCP 永久免费只含**北美出站 1GB/月**，且**出站到中国是"高价区" ~$0.2+/GB**（中国/澳洲比别处贵）。
 - **含流量套餐 VPS（AWS Lightsail、多数 VPS）**：**固定价内含 ~1-2TB/月**，超了才另计。
 - **判据**：
-  - **轻流量服务**（agents 中转 = 终端文本，几十 MB/月）→ 放**按量云**没事，$0。
+  - **轻流量服务**（中转 = 终端文本，几十 MB/月）→ 放**按量云**没事，$0。
   - **重流量服务**（**wall/VPN**：把网页/视频批量转发给中国用户 = 全是"出站到中国"）→ **绝不能放 GCP 这种按量云**。轻用 50GB≈$11、带视频 200GB≈$46、重度上百刀，**$300 credit 被快速烧光**，试用后真金白银扣。→ 必须放**含流量套餐的 VPS（Lightsail）**。
 - **本项目落地**：**agents 放 GCP 免费 e2-micro，wall 继续留 AWS Lightsail**，两台分开、互不影响。
 - **DDoS 与 egress 费**：按量云默认**无硬性花费上限**，被打理论上会产生 egress 费。但：①**入站洪水免费**，费用只来自服务器的**响应 egress**，且 e2-micro 带宽有限、吐不猛。②主防线 **Cloudflare 橙云代理**（免费含不限量 DDoS 防护，在边缘吸收攻击、隐藏源站 IP → 洪水到不了机器、不产生 egress）。③补刀：**GCP 防火墙只放行 Cloudflare IP 段**，绕过 CF 直打源站的流量在防火墙被丢（入站、免费、不回包）。④$1 预算告警是**报警非熔断**（滞后、不自动停）；要真熔断得配 预算告警→Pub/Sub→Cloud Function 关结算。→ **证书跑通后尽快切橙云 + 防火墙锁 CF**，DDoS 费风险基本归零。
@@ -117,7 +117,7 @@
 ```
 Cloudflare(域名区, 橙云代理, SSL Full strict)
    ├─ auth.example.com → VPS → Caddy → 127.0.0.1:5556 (Dex)
-   └─ term.example.com → VPS → Caddy → 127.0.0.1:8787 (agents 中转, WS)
+   └─ term.example.com → VPS → Caddy → 127.0.0.1:8787 (中转, WS)
 证书：Caddy 的 cloudflare-dns 插件走 DNS-01 自动签（或 CF Origin Cert）
 GitHub OAuth App 回调：https://auth.example.com/callback（注册一次，各应用复用 Dex）
 中转 env：OIDC_ISSUER=https://auth.example.com/oidc, OIDC_AUDIENCE=..., ADMIN_SCOPE=...

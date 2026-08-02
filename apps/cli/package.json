@@ -1,7 +1,7 @@
 {
   "name": "@alixex/agents-cli",
   "version": "0.1.0-beta.0",
-  "description": "Connect a machine to your agents relay so you can watch, steer and approve its Claude Code sessions from a phone. Outbound only — no public IP, port or VPN.",
+  "description": "Connect a machine to your relay so you can watch, steer and approve its Claude Code sessions from a phone. Outbound only — no public IP, port or VPN.",
   "license": "MIT",
   "type": "module",
   "bin": {
