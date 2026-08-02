@@ -56,7 +56,7 @@ npx wrangler secret put AGENTS_KEY   # 访问密钥，建议 openssl rand -hex 1
 
 ```bash
 npm i -g @alixex/agents-cli
-agents   # 首次会问中转地址和密钥，存 ~/.agents.json
+agents   # 首次会问中转地址和密钥，存 ~/.config/agents/config.json
 ```
 
 想让它开机自启、崩溃自动拉起 (**人在外面时设备必须一直在线**)：
@@ -98,7 +98,7 @@ Android Chrome「安装应用」可当原生 app 用。
 - 密钥卫生：`.dev.vars`、`*.local.*`、`.agents-key.local`、`wrangler.local.jsonc` 均已 gitignore，**永不提交**。
 - 它能让远端 agent 在你机器上跑命令、改文件。**权限完全按这台机器自己的 claude 配置来**——
   远程不额外收紧也不额外放宽：本地会在终端问你的，远程就把同一个问题送到手机上。
-  可在 `~/.agents.json` 里用 `permissionMode` 覆盖。威胁模型见 [SECURITY.md](./SECURITY.md)。
+  可在 `~/.config/agents/config.json` 里用 `permissionMode` 覆盖。威胁模型见 [SECURITY.md](./SECURITY.md)。
 
 ## 复盘记录
 

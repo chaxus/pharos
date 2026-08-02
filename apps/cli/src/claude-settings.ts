@@ -46,7 +46,7 @@ export interface ResolvedPermission {
 
 /**
  * Decide the permission mode for one session.
- * @param override explicit `permissionMode` from ~/.agents.json — wins over everything
+ * @param override explicit `permissionMode` from ~/.config/agents/config.json — wins over everything
  * @param cwd the session's project directory, used to locate .claude/settings*.json
  */
 export function resolvePermissionMode(override: string | undefined, cwd: string): ResolvedPermission {

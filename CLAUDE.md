@@ -41,7 +41,7 @@
   蓝色只留给链接和焦点环，`--ran-color-primary` 是唯一强调色;状态灯统一用 `.dot` 一个原语。
   i18n 见 `web/lib/i18n.ts`:**英文是基准字典**。
 - `apps/cli` — 设备端 CLI：出站连中转、用 Agent SDK 托管会话 (`src/session.ts`)、权限请求转发到网页、
-  预览隧道、launchd 常驻服务。配置 `~/.agents.json`。
+  预览隧道、launchd 常驻服务。配置 `~/.config/agents/config.json`。
   `src/transcripts.ts` 读设备上 agent 自己的 transcript(日志索引 / 分块导出 / token 统计)——
   **日志的权威副本在设备上，不在中转**,见下面「日志与 token」。
   命令行门面在 `src/cli.ts`(参数解析 / `help` / `version` / `status`),**它是给脚本和别的 agent 用的接口**:
@@ -98,7 +98,7 @@
 - **`allowedTools` 默认不传**。这个名字有坑：它**不是限制**,而是"在 `canUseTool` 之前直接放行整个工具",
   还会盖掉设置文件里的 deny 规则 (SDK 会打 `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` 警告)。
   曾经写死一个只读白名单，以为是收紧，实际是**擅自放宽并覆盖用户配置**。
-  现在只在 `~/.agents.json` 显式配了才传。
+  现在只在 `~/.config/agents/config.json` 显式配了才传。
 
 于是权限完全由这台机器自己的 claude 配置决定：本地会在终端问的，远程把同一个问题送到手机;
 本地 `bypassPermissions` 不问的，远程也不问。auto-memory 同理——它由设置里的 `autoMemoryEnabled`
@@ -109,7 +109,7 @@
 - 仓库零密钥：`.env`/`*.local.*`/`.dev.vars`/`.agents-key.local`/`wrangler.local.jsonc` 全在 gitignore。
 - 个人部署信息 (域名、账号) 一律走 `*.local.*`，不进版本库——这是 MIT 开源项目，fork 的人要能直接用。
 - 权限**完全跟随设备本机的 claude 配置**，远程不额外收紧也不额外放宽 (见上面「远程 = 本机」)。
-  想让远程更保守，在 `~/.agents.json` 里设 `permissionMode`——**不要**改回写死 `allowedTools`。
+  想让远程更保守，在 `~/.config/agents/config.json` 里设 `permissionMode`——**不要**改回写死 `allowedTools`。
 - 它能让远端 agent 在你机器上跑命令改文件，按对待 SSH 暴露的谨慎程度部署。见 SECURITY.md。
 
 ## 测试与联调

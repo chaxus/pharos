@@ -1,4 +1,4 @@
-# agents
+# agents — remote console for coding agents
 
 > Open-source (MIT), self-hosted console for driving coding agents that run on your own
 > machines. From a phone you can watch every session across every machine, answer the

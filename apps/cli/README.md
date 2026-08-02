@@ -25,7 +25,7 @@ npm i -g @alixex/agents-cli
 agents
 ```
 
-The first run asks for the relay URL and access key, saves them to `~/.agents.json`, then
+The first run asks for the relay URL and access key, saves them to `~/.config/agents/config.json`, then
 connects and waits for tasks.
 
 To keep it running — the machine has to stay online while you are out:
@@ -64,7 +64,7 @@ Set `AGENTS_URL` and `AGENTS_KEY` in the environment to configure without prompt
 stdin is not a terminal — a service, a CI job, another agent — those two are required: the CLI
 exits with code 2 and an explanation rather than waiting for an answer nobody can give.
 
-## Configuration — `~/.agents.json`
+## Configuration — `~/.config/agents/config.json`
 
 ```json
 {
@@ -105,7 +105,7 @@ At session start the CLI prints the mode actually in effect and where it came fr
 ## Session persistence
 
 - Event history lives in the relay's SQLite, independent of the device, replayable at any time.
-- The agents-session → SDK-session map is stored in `~/.agents-sessions.json` (most recent 200).
+- The agents-session → SDK-session map is stored in `~/.config/agents/sessions.json` (most recent 200).
   After a CLI restart, a message for an old session **revives and resumes it** with its context.
 - Permission requests do not survive a restart: anything pending is dropped, and sending the
   message again re-triggers it.

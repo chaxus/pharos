@@ -70,7 +70,7 @@ then `pnpm deploy` again — Cloudflare handles DNS and certificates.
 
 ```bash
 npm i -g @alixex/agents-cli
-agents   # asks for the relay URL and key once, saves ~/.agents.json
+agents   # asks for the relay URL and key once, saves ~/.config/agents/config.json
 ```
 
 To keep it running across reboots and crashes (your machine has to stay online while you are
@@ -133,7 +133,7 @@ not evolved. The reasoning behind the move is in
   gitignored and must never be committed.
 - It lets a remote agent run commands and change files on your machine. Read-only tools are
   allowed by default and everything else waits for your approval in the browser; tune it with
-  `permissionMode` in `~/.agents.json`. Threat model: [SECURITY.md](./SECURITY.md).
+  `permissionMode` in `~/.config/agents/config.json`. Threat model: [SECURITY.md](./SECURITY.md).
 
 ## Indexing this deployment
 
