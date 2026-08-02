@@ -1,17 +1,17 @@
-/** 客户端启动入口 (约定同 apps/web/views/client.ts)。 */
-import 'ranui/theme-switch'; // 注册 <r-theme-switch>
-import 'ranui/button'; // 注册 <r-button>
-import 'ranui/icon'; // 注册 <r-icon>(导航栏 GitHub 图标)
-import 'ranui/select'; // 注册 <r-select> / <r-option>(语言、项目目录)
-import 'ranui/message'; // 注册 <r-message>
+/** Client entry point. */
+import 'ranui/theme-switch'; // registers <r-theme-switch>
+import 'ranui/button'; // registers <r-button>
+import 'ranui/icon'; // registers <r-icon> (GitHub mark in the top bar)
+import 'ranui/select'; // registers <r-select> / <r-option>
+import 'ranui/message'; // registers <r-message>
 import { initTheme } from 'ranui/theme';
 import './style.css';
 import { mountApp } from './app.ts';
 
-initTheme(); // 恢复持久化的 明/暗/跟随系统
+initTheme(); // restore the persisted light / dark / system choice
 mountApp();
 
-// PWA:支持"添加到主屏幕"、断网打开壳
+// PWA: installable to the home screen, and opens offline
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }

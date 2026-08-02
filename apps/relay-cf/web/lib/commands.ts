@@ -1,17 +1,19 @@
 /**
- * 会话里可用的斜杠命令。
+ * Slash commands available inside a session.
  *
- * Agent SDK 会把 prompt 里的斜杠命令当命令处理(实测 /usage /model 返回真实输出),
- * 所以这里只需要给出清单和说明,发送走的还是普通 task.msg。
+ * The Agent SDK interprets slash commands found in a prompt (verified: /usage
+ * and /model return real output), so all this module owns is the list and the
+ * wording — sending still goes through a plain task.msg.
  *
- * descKey 指向 lib/i18n.ts 里的文案键——命令名本身不翻译(它是要照原样发出去的)。
+ * descKey points into lib/i18n.ts. The command name itself is never
+ * translated: it goes out verbatim.
  */
 import type { MsgKey } from './i18n.ts';
 
 export interface SlashCommand {
   name: string;
   descKey: MsgKey;
-  /** 需要参数的命令:选中后只补进输入框、不直接发送,等用户把参数打完。 */
+  /** Takes an argument: picking it prefills the composer instead of sending. */
   takesArg?: boolean;
 }
 
@@ -28,12 +30,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
 ];
 
 /**
- * 按输入过滤候选。只在"整个输入就是第一个词"时才补全——
- * 已经打到参数了(如 `/model opus`)就不该再弹菜单挡着。
+ * Candidates for the current input. Completion only applies while the input is
+ * still just the command word — once arguments are being typed (`/model opus`)
+ * the menu has to get out of the way.
  */
 export function matchCommands(input: string): SlashCommand[] {
   if (!input.startsWith('/')) return [];
-  // 出现任何空白就说明已经在打参数了(哪怕只是刚敲下的那个空格),这时菜单该让位
+  // Any whitespace means arguments have started, even a lone trailing space.
   if (/\s/.test(input)) return [];
   const q = input.toLowerCase();
   return SLASH_COMMANDS.filter((c) => c.name.startsWith(q));
