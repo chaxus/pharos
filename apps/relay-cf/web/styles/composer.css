@@ -1,0 +1,138 @@
+/* Status bar, slash completion, command chips and the composer. */
+
+/* ── 状态条 + 输入区 ── */
+.working {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--ran-gray-800);
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.working.show {
+  display: flex;
+}
+.working .spin {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ran-blue-700);
+  animation: pulse 1s infinite;
+  flex: none;
+}
+.working.warn {
+  color: var(--ran-amber-900);
+}
+.working.warn .spin {
+  background: var(--ran-amber-600);
+}
+
+/* 输入区:补全菜单的定位基准。不能用 .slash-bar 当基准——它有 overflow-x */
+.composer-area {
+  position: relative;
+}
+
+/* `/` 命令补全菜单:浮在输入区上方,不占布局空间 */
+.slash-menu {
+  display: none;
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 100%;
+  margin-bottom: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+  background: var(--ran-color-bg-elevated, var(--ran-background-100));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 12px;
+  box-shadow: 0 8px 24px var(--ran-gray-alpha-300);
+  z-index: 20;
+}
+.slash-menu.show {
+  display: block;
+}
+.slash-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.slash-item + .slash-item {
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.slash-item.active {
+  background: var(--ran-gray-alpha-200);
+}
+.slash-item .cmd {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  flex: none;
+}
+.slash-item .desc {
+  font-size: 12px;
+  color: var(--ran-gray-800);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 斜杠命令快捷条:横向可滚,手机上一屏放不下也不挤压输入区 */
+.slash-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.slash-bar::-webkit-scrollbar {
+  display: none;
+}
+.slash-bar .chip {
+  flex: none;
+  font-size: 13px;
+  font-family: ui-monospace, monospace;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  color: var(--ran-gray-900);
+  transition: background 0.15s;
+}
+.slash-bar .chip:hover {
+  background: var(--ran-gray-alpha-200);
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.composer textarea {
+  min-height: 44px;
+  max-height: 40vh;
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* 语音按钮 */
+.mic {
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 17px;
+  min-height: 44px;
+  flex: none;
+}
+.mic.rec {
+  border-color: var(--ran-red-700);
+  color: var(--ran-red-700);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.form .mic {
+  min-height: 40px;
+  font-size: 14px;
+}

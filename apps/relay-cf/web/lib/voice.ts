@@ -1,4 +1,4 @@
-/** Web Speech API 的最小类型视图 (lib.dom 未收录)。 */
+/** Minimal view of the Web Speech API (not in lib.dom). */
 interface SpeechRec {
   lang: string;
   continuous: boolean;
@@ -10,42 +10,38 @@ interface SpeechRec {
   stop(): void;
 }
 
-/** 上报给调用方的错误种类 (文案由调用方按当前语言决定，本模块不含任何文案)。 */
+type SRCtor = new () => SpeechRec;
+
+/** Reported to the caller, which owns the wording (this module has no copy). */
 export type VoiceError = { kind: 'denied' } | { kind: 'failed'; detail: string };
 
-export interface VoiceOptions {
+interface VoiceOptions {
   onError: (e: VoiceError) => void;
-  /** 识别语种，取当前界面语言;每次开始识别时求值。 */
+  /** Recognition locale, read at the start of each capture. */
   lang: () => string;
 }
 
-/**
- * 语音输入 (Web Speech API;不支持的浏览器隐藏按钮)。
- * 本模块不依赖任何 UI 库，也不含文案。
- */
-export function wireVoice(btnId: string, inputId: string, opts: VoiceOptions): void {
-  const btn = document.getElementById(btnId);
-  const input = document.getElementById(inputId) as HTMLTextAreaElement | null;
+/** Dictation via the Web Speech API; hides the button where unsupported. */
+export function wireVoice(btn: HTMLElement | null, input: HTMLTextAreaElement | null, opts: VoiceOptions): void {
   if (!btn || !input) return;
-  type SRCtor = new () => SpeechRec;
-  const SR =
-    (window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor }).SpeechRecognition ??
-    (window as unknown as { webkitSpeechRecognition?: SRCtor }).webkitSpeechRecognition;
+  const w = window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor };
+  const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition;
   if (!SR) {
     btn.style.display = 'none';
     return;
   }
+
   let rec: SpeechRec | null = null;
   btn.addEventListener('click', () => {
     if (rec) {
-      rec.stop(); // 再点一次 = 结束，onend 里收尾
+      rec.stop(); // second tap ends the capture; onend cleans up
       return;
     }
     rec = new SR();
     rec.lang = opts.lang();
     rec.continuous = true;
     rec.interimResults = true;
-    // 追加而不是覆盖：识别期间已有内容保留在前面
+    // Append rather than replace, so anything already typed survives.
     const base = input.value ? input.value.replace(/\s*$/, '') + ' ' : '';
     rec.onresult = (e) => {
       let text = '';
