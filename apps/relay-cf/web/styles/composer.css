@@ -1,6 +1,6 @@
 /* Status bar, slash completion, command chips and the composer. */
 
-/* ── 状态条 + 输入区 ── */
+/* ── Status bar and composer ── */
 .working {
   display: none;
   align-items: center;
@@ -28,12 +28,13 @@
   background: var(--ran-amber-600);
 }
 
-/* 输入区:补全菜单的定位基准。不能用 .slash-bar 当基准——它有 overflow-x */
+/* Positioning context for the completion menu. Not .slash-bar: its
+   overflow-x would clip the menu out of sight. */
 .composer-area {
   position: relative;
 }
 
-/* `/` 命令补全菜单:浮在输入区上方,不占布局空间 */
+/* Slash completion menu: floats above the composer, out of the flow */
 .slash-menu {
   display: none;
   position: absolute;
@@ -79,7 +80,7 @@
   white-space: nowrap;
 }
 
-/* 斜杠命令快捷条:横向可滚,手机上一屏放不下也不挤压输入区 */
+/* Command chips: scroll horizontally so they never squeeze the composer */
 .slash-bar {
   display: flex;
   gap: 8px;
@@ -118,7 +119,7 @@
   overflow-y: auto;
 }
 
-/* 语音按钮 */
+/* Dictation button */
 .mic {
   border: 1px solid var(--ran-color-border, var(--ran-gray-400));
   border-radius: 8px;

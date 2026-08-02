@@ -1,6 +1,6 @@
 /* Session feed: message bubbles, tool disclosure, meta lines. */
 
-/* ── 会话 feed ── */
+/* ── Session feed ── */
 #feed {
   flex: 1;
   overflow-y: auto;
@@ -30,7 +30,7 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-/* 工具调用：一行摘要 + 可展开的结果 */
+/* Tool calls: one-line summary with an expandable result */
 .ev.tool {
   align-self: stretch;
   max-width: 100%;
