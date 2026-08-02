@@ -29,6 +29,8 @@ interface Config {
   name?: string;
   projects?: string[];
   allowedTools?: string[];
+  /** 不设 = 跟随本机 claude 配置;设 'default' 可强制所有工具走网页批准。 */
+  permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
 }
 
 async function loadConfig(): Promise<Config> {
@@ -103,6 +105,7 @@ async function handle(msg: RelayToCli): Promise<void> {
         sessionId: msg.sessionId,
         cwd: msg.cwd,
         allowedTools: config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
+        permissionMode: config.permissionMode,
         emit: (event) => up({ t: 'sess.event', sessionId: msg.sessionId, cwd: msg.cwd, event }),
       });
       sessions.set(msg.sessionId, host);

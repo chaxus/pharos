@@ -40,7 +40,7 @@
 
 ### 3.1 web 侧：外部 IdP + 中转当资源服务器（跨域）
 
-> 真实拓扑是**跨域**：网页（静态）与接口/WS（云 VPS）不同 host。身份走**外部 OIDC 身份服务（Dex）**，中转只当**资源服务器验 token**。详见 changelog/0004（跨域鉴权）+ 0005（IdP 选型/部署）。
+> 真实拓扑是**跨域**：网页（静态）与接口/WS（云 VPS）不同 host。身份走**外部 OIDC 身份服务（Dex）**，中转只当**资源服务器验 token**。详见 changelog/2026-08-01-auth-cross-origin（跨域鉴权）+ 2026-08-01-deployment-and-idp（IdP 选型/部署）。
 
 - **登录**：网页用 Logto/**Dex** 之类 IdP 登录（Dex 转发给 GitHub/Google）→ IdP 签发 **JWT** → 浏览器存着。
 - **传递**：连 WS 用 `?token=`（浏览器给 WebSocket 设不了 header）、调 API 用 `Authorization: Bearer`。
@@ -49,9 +49,9 @@
 - **可切换 issuer**：验证 config 驱动（`OIDC_ISSUER`/`OIDC_AUDIENCE`/`OIDC_JWKS_URL`）→ 换 IdP 只改配置、零重写。
 - 中转加 **CORS** 放行 `WEB_ORIGIN`（用 Bearer 非 cookie，不需 allow_credentials）。
 - **网页侧**：Authorization Code + PKCE（`apps/web/lib/auth.ts`），用 **id_token** 当调中转的凭据——
-  它在规范里必然是 JWT 且 `aud` = client id，access_token 的格式则是厂商自定（见 changelog/0006 §3）。
+  它在规范里必然是 JWT 且 `aud` = client id，access_token 的格式则是厂商自定（见 changelog/2026-08-01-oidc-rework §3）。
 - **本地开发**：`TETHER_DEV_USER` 免登录（仅回环）。
-- **注**：0004 一度做的"中转自签 HS256 + 管理员密码登录"**已被本方案取代并从代码里删除**（changelog/0006）。
+- **注**：2026-08-01-auth-cross-origin 一度做的"中转自签 HS256 + 管理员密码登录"**已被本方案取代并从代码里删除**（changelog/2026-08-01-oidc-rework）。
 
 ### 3.2 agent 侧：per-device 令牌
 
@@ -159,7 +159,7 @@ CREATE TABLE devices (
 
 - **P0 ✅**：SQLite 数据层、白名单(≤20)、per-device 令牌鉴权、按 userId 隔离路由、20 并发槽（用完即放）、admin 接口。
 - **P1 ✅**：删 legacy；agent 用 `DEVICE_TOKEN`；`/me` 门禁；web 去令牌/登录态显示；dev.sh 改 MT。
-- **P2a ⚠️ 已作废**：曾做的"中转自签 HS256 + 管理员密码登录"被 0005 的 IdP 选型取代，代码已删（changelog/0006）。
+- **P2a ⚠️ 已作废**：曾做的"中转自签 HS256 + 管理员密码登录"被 2026-08-01-deployment-and-idp 的 IdP 选型取代，代码已删（changelog/2026-08-01-oidc-rework）。
 - **P2b ✅**：外部 OIDC 验签（RS256+JWKS）、归属键 `sub`、`ADMIN_SUBS` 门禁、设备自助端点；
   网页 PKCE 登录 + 设备令牌自助。**回归测试 23 项进仓库**（`cargo test`，自带 mock IdP）。
 - **P2c**：管理员控制台页面（接口已就绪）；审计日志 + 一键批量吊销；DB 备份；监控。ToS/AUP/隐私政策。

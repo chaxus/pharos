@@ -1,4 +1,4 @@
-# 0005 · 部署形态与身份服务选型（P2b 前置决策）
+# 2026-08-01 · 部署形态与身份服务选型（P2b 前置决策）
 
 > 本篇记录"tether 的登录怎么做、部署在哪、身份服务用什么"的完整决策链与踩坑。
 > 仓库遵守零个人标识：下文域名一律用 `auth.example.com` / `term.example.com` / `api.example.com` 占位，真实值只进各自 VPS 的配置。
@@ -34,7 +34,7 @@
 
 - **IdP（Dex）**：认证 + "谁能进"（在 IdP 里 provision ≤20 用户 = 白名单）。
 - **tether 中转 = 资源服务器**：只**验 token**（RS256 签名 via JWKS + `iss` + `aud` + `exp`），身份 = **`sub`**（IdP 稳定用户 id），管理员 = token 的 **`scope`** 含某权限。
-- tether **砍掉**：自签 JWT、管理员密码登录、bcrypt、白名单表（IdP 是门）、中转内 OAuth 端点。→ **上一篇 0004 的 HS256+管理员密码就此作废**（本地开发保留 `TETHER_DEV_USER` 免登录）。
+- tether **砍掉**：自签 JWT、管理员密码登录、bcrypt、白名单表（IdP 是门）、中转内 OAuth 端点。→ **上一篇 2026-08-01-auth-cross-origin 的 HS256+管理员密码就此作废**（本地开发保留 `TETHER_DEV_USER` 免登录）。
 - tether **保留**：设备归属（键改用 `sub`）、20 并发槽、按用户隔离路由。
 - **设备自助**：登录用户自己建属于自己的设备令牌（受配额），不用管理员代劳。
 - **email 不在 access token 里**（OIDC 规范如此）→ 归属键用 `sub`；要显示名再加 custom claim。

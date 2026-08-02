@@ -29,6 +29,12 @@ export interface SessionHostOptions {
   cwd: string;
   /** 无需批准即可放行的工具(只读类默认全开,写/执行类走网页批准)。 */
   allowedTools: string[];
+  /**
+   * 不设 = 跟随设备本地 Claude 配置(SDK 默认加载 user/project/local settings,
+   * 本机 permissions.defaultMode / allow 规则原样生效——本机免批的远程也免批)。
+   * 设了则强制覆盖,如 'default' = 所有未放行工具都推到网页批准。
+   */
+  permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
   emit: (event: SessionEvent) => void;
 }
 
@@ -36,6 +42,7 @@ export class SessionHost {
   readonly sessionId: string;
   readonly cwd: string;
   private readonly allowedTools: string[];
+  private readonly permissionMode: SessionHostOptions['permissionMode'];
   private readonly emit: (event: SessionEvent) => void;
   private sdkSessionId: string | undefined;
   private active: ActiveQuery | null = null;
@@ -47,6 +54,7 @@ export class SessionHost {
     this.sessionId = opts.sessionId;
     this.cwd = opts.cwd;
     this.allowedTools = opts.allowedTools;
+    this.permissionMode = opts.permissionMode;
     this.emit = opts.emit;
   }
 
@@ -89,7 +97,9 @@ export class SessionHost {
           cwd: this.cwd,
           resume: this.sdkSessionId,
           allowedTools: this.allowedTools,
-          permissionMode: 'default',
+          // 不传 permissionMode = 尊重本机 claude 配置(见 SessionHostOptions 注释);
+          // canUseTool 只兜"本机配置仍会询问"的那部分,推到网页批准
+          ...(this.permissionMode ? { permissionMode: this.permissionMode } : {}),
           canUseTool: async (toolName: string, input: unknown) => {
             const requestId = crypto.randomUUID();
             this.emit({

@@ -1,5 +1,5 @@
 /**
- * tether 控制面协议(v2,CF 转向,见 changelog/0008)。
+ * tether 控制面协议(v2,CF 转向,见 changelog/2026-08-02-pivot-to-cloudflare)。
  *
  * 拓扑:
  *   浏览器 (web)  <--WSS-->  中转 (CF Worker + Durable Object)  <--WSS(出站)-->  设备 CLI (npx tether)

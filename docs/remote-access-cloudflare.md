@@ -2,7 +2,7 @@
 
 > 状态：**备选/历史**。主线已转向中央中转架构（见 [README](../README.md)）。
 > 自己用几台机器时，更省事的是 **Tailscale 内网**（不用域名、不用隧道、不用 Access）——
-> 见 [docs/getting-started.md](./getting-started.md) 与 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。
+> 见 [docs/getting-started.md](./getting-started.md) 与 [changelog/2026-08-01-positioning-and-competitive-review](../changelog/2026-08-01-positioning-and-competitive-review.md)。
 > 本文仍有价值的部分：**Cloudflare Tunnel 的完整配法**——需要把 dev server 或某个端口
 > 开到公网（比如手机上看前端页面）时可以照抄。
 > 本文所有域名、ID、邮箱、路径均为**占位符**，请替换为你自己的值。**不要把真实密钥/令牌写进仓库。**

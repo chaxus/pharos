@@ -1,4 +1,4 @@
-# 0001 — 架构演进决策
+# 2026-08-01 — 架构演进决策
 
 ## 目标
 
@@ -33,7 +33,7 @@
 
 ### 5. 中转实现：CF DO → 便携 Node → Rust
 
-- 先写 Cloudflare Worker + Durable Object（含 WebSocket Hibernation 省成本）——但 DO 需 Workers Paid、且 hibernation 让状态管理复杂、踩了坑（见 0002）。
+- 先写 Cloudflare Worker + Durable Object（含 WebSocket Hibernation 省成本）——但 DO 需 Workers Paid、且 hibernation 让状态管理复杂、踩了坑（见 2026-08-01-lessons）。
 - 中转本质只是个**公网碰头点**，不锁 CF：便携 Node 版可跑任意免费 PaaS/VPS = $0。
 - 追求极致 → **Rust**（tokio + axum）：无 GC 延迟确定、静态二进制 ~900KB、内存最小。跑通后删掉 Node/CF 版，保持单一实现。
 - 部署：中转是小静态二进制，塞进已有的 VPS + systemd + 反代即可，$0 边际。

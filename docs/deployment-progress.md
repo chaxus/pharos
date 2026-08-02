@@ -3,14 +3,14 @@
 > 📖 **要照着做部署，请看 [getting-started.md](./getting-started.md)** —— 那里是整理好的操作步骤
 > （路线 A 自用 / 路线 B 公开）。本文件是**作者的部署日志**，记"做到哪了"，不是使用指南。
 >
-> ⚠️ **动手前先读 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。**
+> ⚠️ **动手前先读 [changelog/2026-08-01-positioning-and-competitive-review](../changelog/2026-08-01-positioning-and-competitive-review.md)。**
 > 定位在 2026-08 复盘后收窄了，**本文件的阶段 3-5（Dex、GitHub OAuth、橙云、防火墙锁 CF）
 > 在「自用」路线下可以整个跳过** —— 自己用几台自己的机器时，Tailscale 内网 + 预共享密钥就够，
 > 不需要 IdP。这一整套只在**公开发布给别人用**时才必要。照着下面做之前先确认走哪条路线，
 > 否则可能白搭几天。
 
 > 单人自托管 → 多用户服务的**部署过程**记录，随时可中断/恢复。
-> 决策背景见 `changelog/0003~0005`；本文件只记"做到哪了 / 下一步做什么"。
+> 决策背景见 `changelog/` 下 2026-08-01 的 multi-tenant、auth-cross-origin、deployment-and-idp 三篇；本文件只记"做到哪了 / 下一步做什么"。
 > 仓库遵守零个人标识：域名用 `auth.example.com`（Dex）/ `term.example.com`（中转）占位；真实域名/IP/凭据只在部署机与作者的私有笔记里。
 
 ## 0. 目标架构（一句话）
@@ -26,8 +26,8 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 
 ## 1. 代码状态（仓库）
 
-> ⚠️ 本表的 ✅ 一律指 **代码写完并有测试覆盖**，不是"决策做完"。0005 之前这两者混过一次，
-> 导致状态表比实际乐观了整整一个版本（复盘见 changelog/0006 §1）。
+> ⚠️ 本表的 ✅ 一律指 **代码写完并有测试覆盖**，不是"决策做完"。2026-08-01-deployment-and-idp 之前这两者混过一次，
+> 导致状态表比实际乐观了整整一个版本（复盘见 changelog/2026-08-01-oidc-rework §1）。
 
 | 部件 | 状态 | 说明 |
 |---|---|---|
@@ -36,7 +36,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 | `apps/relay-rs` | ✅ | **OIDC 返工已完成**：`src/oidc.rs` RS256 + JWKS 缓存 + iss/aud/exp；身份键 `sub`；白名单表删除（IdP 是门，TOFU 建档 + `MAX_USERS` 配额）；管理员 = `ADMIN_SUBS` allowlist；设备自助 `/devices`。config 驱动 `OIDC_ISSUER/OIDC_AUDIENCE/OIDC_JWKS_URL`。 |
 | `apps/web` | ✅ | **PKCE 登录已实现**（`lib/auth.ts`，用 id_token 当凭据）；config 改跨域（`VITE_RELAY_URL` + `VITE_OIDC_*`）；WS 带 `?token=`、API 带 Bearer；网页内可自助生成/吊销设备令牌。 |
 | 测试 | ✅ | `cd apps/relay-rs && cargo test` — 23 项（鉴权矩阵 11 + 隔离/配额/admin 12），自带 mock IdP |
-| docs / changelog | ✅ | 0003 多租户、0004 跨域鉴权、0005 部署与 IdP 选型、0006 OIDC 返工 |
+| docs / changelog | ✅ | multi-tenant 多租户、auth-cross-origin 跨域鉴权、deployment-and-idp 部署与 IdP 选型、oidc-rework OIDC 返工（均 2026-08-01） |
 
 **代码侧不再有阻塞项**，剩下的全是部署（§2 起）。
 
@@ -81,7 +81,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 5. 测 `https://auth.example.com/.well-known/openid-configuration` 返回 JSON（issuer 对）。
 
 ### 阶段 4（中转）
-1. ~~代码返工~~ **已完成**（changelog/0006）。二进制现在 ~4.3MB（reqwest+rustls）。
+1. ~~代码返工~~ **已完成**（changelog/2026-08-01-oidc-rework）。二进制现在 ~4.3MB（reqwest+rustls）。
 2. 编译 linux/amd64 二进制（Mac 交叉编译，或 VM 上带 swap 编译；注意 rusqlite bundled 需 cc）。
 3. scp 上机 + systemd；env：`TETHER_DB`、`OIDC_ISSUER=https://auth.example.com`、`OIDC_AUDIENCE=tether-web`（= Dex staticClient 的 id）、`WEB_ORIGIN`、`BIND=127.0.0.1`、`ADMIN_SUBS=<你在 Dex 里的 sub>`、`MAX_*`。**别设 `TETHER_DEV_USER`**。
    > `sub` 怎么拿：先不设 `ADMIN_SUBS` 起一次，登录后看 `/me` 返回的 `sub`，再填进 systemd unit 重启。
@@ -96,11 +96,11 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 
 ## 5. 关键决策 & 教训（速查，详见 changelog）
 
-- **拓扑跨域** → 身份走 JWT（WS `?token=`、API `Bearer`）+ CORS。（0004）
-- **IdP 选 Dex 不选 Logto**：Logto ~300MB+PG 太重；Dex ~小、只做"签发+暴露 JWKS"，标准 OIDC，中转验证代码通用。（0005 §3）
-- **中转=资源服务器**：只验 token，砍掉自签/密码/白名单表；设备归属键 `sub`；设备自助。（0005 §4）
-- **IdP 不在热路径**：中转缓存 JWKS 本地验签，终端流量不碰 IdP。（0005 §5）
-- **按量云别跑 wall**：GCP 出站按 GB、出中国 ~$0.2+/GB；wall 放含流量套餐机；tether 流量几十 MB/月放 GCP $0。**空闲 WS 不耗流量**（几字节心跳）。（0005 §10）
-- **DDoS/egress 费**：入站免费，靠 CF 橙云吸收 + 防火墙只放行 CF IP；预算告警是报警非熔断。（0005 §10）
-- **GCP 免费 e2-micro 坑**：默认 e2-standard/balanced 要改 e2-micro/Standard；估价页显示 ~$6 是假象(不减免费额度)，实际 $0；IP 要 Reserve；Dex 无二进制发布→用 Docker。（0005 §9/§11）
+- **拓扑跨域** → 身份走 JWT（WS `?token=`、API `Bearer`）+ CORS。（2026-08-01-auth-cross-origin）
+- **IdP 选 Dex 不选 Logto**：Logto ~300MB+PG 太重；Dex ~小、只做"签发+暴露 JWKS"，标准 OIDC，中转验证代码通用。（2026-08-01-deployment-and-idp §3）
+- **中转=资源服务器**：只验 token，砍掉自签/密码/白名单表；设备归属键 `sub`；设备自助。（2026-08-01-deployment-and-idp §4）
+- **IdP 不在热路径**：中转缓存 JWKS 本地验签，终端流量不碰 IdP。（2026-08-01-deployment-and-idp §5）
+- **按量云别跑 wall**：GCP 出站按 GB、出中国 ~$0.2+/GB；wall 放含流量套餐机；tether 流量几十 MB/月放 GCP $0。**空闲 WS 不耗流量**（几字节心跳）。（2026-08-01-deployment-and-idp §10）
+- **DDoS/egress 费**：入站免费，靠 CF 橙云吸收 + 防火墙只放行 CF IP；预算告警是报警非熔断。（2026-08-01-deployment-and-idp §10）
+- **GCP 免费 e2-micro 坑**：默认 e2-standard/balanced 要改 e2-micro/Standard；估价页显示 ~$6 是假象(不减免费额度)，实际 $0；IP 要 Reserve；Dex 无二进制发布→用 Docker。（2026-08-01-deployment-and-idp §9/§11）
 - **sudo 老毛病**：NOPASSWD 一次性修死（见 §3）。

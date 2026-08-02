@@ -11,7 +11,7 @@
 | 上手时间 | **~20 分钟** | 半天起步 |
 
 > 绝大多数人要的是 **A**（下面第一节）。B 在[后半篇](#路线-b公开给别人用)。
-> 为什么这么分，见 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。
+> 为什么这么分，见 [changelog/2026-08-01-positioning-and-competitive-review](../changelog/2026-08-01-positioning-and-competitive-review.md)。
 
 ---
 
@@ -118,7 +118,7 @@ pnpm --filter @tether/agent start
 tmux 会话，且工作目录已经在那儿。每个项目一个常驻会话，切过去就是上次的现场。
 
 > ⚠️ 当前项目列表存在**浏览器 localStorage**，换个浏览器要重新添加，而且会开出一个新会话。
-> 这是已知限制，见 [changelog/0007](../changelog/0007-positioning-and-competitive-review.md)。
+> 这是已知限制，见 [changelog/2026-08-01-positioning-and-competitive-review](../changelog/2026-08-01-positioning-and-competitive-review.md)。
 
 ## 7. 开机自启
 
@@ -164,7 +164,7 @@ pnpm dev:stop   # 停
 
 **终端一片空白 / 排版错乱**
 先确认 ttyd 起来了（`curl localhost:7681`）。ttyd 启动到真正 listen 有几秒延迟。
-（历史上有个 resize 竞态会导致首屏错乱，已修复，见 [changelog/0002](../changelog/0002-lessons.md)。）
+（历史上有个 resize 竞态会导致首屏错乱，已修复，见 [changelog/2026-08-01-lessons](../changelog/2026-08-01-lessons.md)。）
 
 **设备一直显示离线**
 看 agent 日志有没有「已连接中转」。`RELAY_URL` 要用 `ws://`（不是 `http://`），
@@ -201,7 +201,7 @@ lsof -tiTCP:8787 | xargs kill              # 端口
 >    （redirect URI 严格匹配、`aud` 的具体形态、issuer 尾斜杠……）。**预留调试时间。**
 > 2. **你要为别人的远程 shell 负责。** 给不认识的人开号 = 你成了"远程 shell 服务商"，
 >    要准备滥用处理、备份、监控。给家人/同事开号则轻得多。这个分界见
->    [changelog/0007 §2](../changelog/0007-positioning-and-competitive-review.md)。
+>    [changelog/2026-08-01-positioning-and-competitive-review §2](../changelog/2026-08-01-positioning-and-competitive-review.md)。
 >
 > 只是想自己多台机器用？**回去用路线 A**，别走这条。
 
@@ -218,7 +218,7 @@ Cloudflare（橙云代理，藏源站 IP + 免费 DDoS 防护）
 **关键简化**：中转带 `WEB_DIR` 把网页一起托管了，所以网页和 API **同源**——
 不用单独部署前端（CF Pages / Vercel 都不需要），也**不用配 CORS**。
 
-> 早期设计是"网页托管在别处 + 跨域 + CORS"（changelog/0004），`WEB_DIR` 之后那套不必要了。
+> 早期设计是"网页托管在别处 + 跨域 + CORS"（changelog/2026-08-01-auth-cross-origin），`WEB_DIR` 之后那套不必要了。
 
 ## 1. 前置
 
@@ -381,7 +381,7 @@ sudo systemctl restart tether-relay
    挡住绕过 CF 直打源站的流量
 
 > 第 3 步不做的话，橙云藏 IP 就是白藏的。按量计费的云（GCP/AWS）尤其要做——
-> 被打产生的 egress 是真金白银，详见 [changelog/0005 §10](../changelog/0005-deployment-and-idp.md)。
+> 被打产生的 egress 是真金白银，详见 [changelog/2026-08-01-deployment-and-idp §10](../changelog/2026-08-01-deployment-and-idp.md)。
 
 ## 8. 加人 / 加设备
 

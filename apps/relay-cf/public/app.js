@@ -36,14 +36,20 @@ $('login-form').addEventListener('submit', async (e) => {
 });
 
 // ── WebSocket ───────────────────────────────────────────────────────────
+let reconnectTimer = null;
 function connect() {
+  clearTimeout(reconnectTimer);
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const ws = new WebSocket(`${proto}://${location.host}/ws?role=web`);
   state.ws = ws;
   ws.onopen = () => {
     state.backoff = 1000;
     $('conn').classList.add('on');
-    if (state.sess) send({ t: 'sess.load', sessionId: state.sess.sessionId });
+    // 重连成功:清掉"断线"提示,重放历史找回真实状态
+    if (state.sess) {
+      setWorking(null);
+      send({ t: 'sess.load', sessionId: state.sess.sessionId });
+    }
   };
   ws.onmessage = (e) => {
     let msg;
@@ -56,13 +62,44 @@ function connect() {
   };
   ws.onclose = () => {
     $('conn').classList.remove('on');
-    setTimeout(connect, state.backoff);
+    if (state.sess) setWorking('offline');
+    reconnectTimer = setTimeout(connect, state.backoff);
     state.backoff = Math.min(state.backoff * 2, 15000);
   };
 }
+// 手机切后台浏览器会掐 WS;回到前台立刻重连,不等退避计时
+document.addEventListener('visibilitychange', () => {
+  if (
+    !document.hidden &&
+    state.ws &&
+    state.ws.readyState !== WebSocket.OPEN &&
+    state.ws.readyState !== WebSocket.CONNECTING
+  ) {
+    state.backoff = 1000;
+    connect();
+  }
+});
 function send(msg) {
   if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify(msg));
-  else toast('连接断开，正在重连…');
+  else {
+    toast('连接断开，正在重连…');
+    if (state.sess) setWorking('offline');
+  }
+}
+
+// ── 会话状态条(发送后"在干嘛"一目了然) ──────────────────────────────────
+const WORKING_TEXT = {
+  sent: '已发送，等待设备响应…',
+  run: '正在执行…',
+  perm: '等待你批准（见上方卡片）',
+  offline: '连接断开，重连中…',
+};
+function setWorking(mode) {
+  const el = $('working');
+  if (!mode) return el.classList.remove('show', 'warn');
+  $('working-text').textContent = WORKING_TEXT[mode];
+  el.classList.add('show');
+  el.classList.toggle('warn', mode === 'offline' || mode === 'perm');
 }
 
 function handle(msg) {
@@ -70,6 +107,11 @@ function handle(msg) {
     case 'snapshot':
       state.devices = msg.devices;
       renderDevices();
+      // 会话页开着时,用快照里的权威状态校准状态条(防事件丢失导致的悬挂)
+      if (state.sess) {
+        const s = msg.devices.flatMap((d) => d.sessions).find((s) => s.sessionId === state.sess.sessionId);
+        if (s) setWorking(s.status === 'running' ? 'run' : s.status === 'waiting' ? 'perm' : null);
+      }
       break;
     case 'sess.event':
       if (state.sess && msg.sessionId === state.sess.sessionId) appendEvent(msg.event);
@@ -171,6 +213,7 @@ $('task-form').addEventListener('submit', (e) => {
   $('task-layer').classList.remove('show');
   $('task-prompt').value = '';
   openSession({ sessionId, deviceId: state.taskDevice.id, cwd, title: prompt.slice(0, 80) });
+  setWorking('sent');
 });
 
 // ── 预览 ────────────────────────────────────────────────────────────────
@@ -192,6 +235,7 @@ function openSession(s) {
   $('sess-title').textContent = s.title || '(会话)';
   $('sess-sub').textContent = `${deviceName(s.deviceId)} · ${shortPath(s.cwd)}`;
   $('feed').innerHTML = '';
+  setWorking(null);
   $('sess-layer').classList.add('show');
   send({ t: 'sess.load', sessionId: s.sessionId });
 }
@@ -199,6 +243,11 @@ const deviceName = (id) => state.devices.find((d) => d.id === id)?.name ?? id;
 
 function appendEvent(ev) {
   const feed = $('feed');
+  // 状态条跟着事件走:user/tool/decision → 执行中;permission → 等批准;result/终态 → 收起
+  if (ev.kind === 'user' || ev.kind === 'tool' || ev.kind === 'decision') setWorking('run');
+  else if (ev.kind === 'permission') setWorking('perm');
+  else if (ev.kind === 'result') setWorking(null);
+  else if (ev.kind === 'status') setWorking(ev.status === 'running' ? 'run' : null);
   let el;
   switch (ev.kind) {
     case 'user':
@@ -270,8 +319,23 @@ function sendMsg() {
   const text = $('msg-input').value.trim();
   if (!text || !state.sess) return;
   send({ t: 'task.msg', deviceId: state.sess.deviceId, sessionId: state.sess.sessionId, prompt: text });
-  $('msg-input').value = '';
+  const input = $('msg-input');
+  input.value = '';
+  input.style.height = '';
+  setWorking('sent');
 }
+
+// ── 输入框自适应高度(超过一行自动长高,上限见 CSS max-height) ──────────────
+function autosize(el) {
+  const grow = () => {
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  };
+  el.addEventListener('input', grow);
+  return grow;
+}
+autosize($('msg-input'));
+autosize($('task-prompt'));
 $('sess-stop').onclick = () => {
   if (state.sess) send({ t: 'task.stop', deviceId: state.sess.deviceId, sessionId: state.sess.sessionId });
 };

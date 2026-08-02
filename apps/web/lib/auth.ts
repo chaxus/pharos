@@ -7,7 +7,7 @@
  * ⚠️ 用 **id_token** 作为调中转的凭据，不是 access_token：
  *   id_token 在 OIDC 规范里**必然**是 JWT 且 `aud` = client id，任何标准 IdP 都一致；
  *   access_token 的格式是**厂商自定**（可能是不透明串），那样中转就没法本地验签，
- *   "IdP 不在热路径"这条设计就塌了（见 changelog/0005 §5）。
+ *   "IdP 不在热路径"这条设计就塌了（见 changelog/2026-08-01-deployment-and-idp §5）。
  *   代价：id_token 语义上是"给客户端看的身份证明"而非"访问凭据"。单应用场景下可接受。
  *
  * 存储：token 放 localStorage（刷新页面不掉线）；PKCE verifier/state 放 sessionStorage
