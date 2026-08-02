@@ -284,8 +284,22 @@ function connect(): void {
     const msg = parseMessage<RelayToCli>(raw.toString());
     if (msg) void handle(msg);
   });
+  // A rejected key is a configuration mistake, not a blip. Retrying it forever would
+  // never succeed, would hide the real problem behind "disconnected, retrying…", and —
+  // if the URL belongs to somebody else's deployment — would quietly hammer a stranger's
+  // relay every 30 seconds for as long as the machine is on.
+  let rejected = false;
+  sock.on('unexpected-response', (_req, res) => {
+    if (res.statusCode !== 401 && res.statusCode !== 403) return;
+    rejected = true;
+    console.error(`The relay at ${config.url} rejected this access key (HTTP ${res.statusCode}). Not retrying.`);
+    console.error(`  Check "key" in ${CONFIG_PATH} against the AGENTS_KEY that relay was deployed with.`);
+    console.error(`  If that URL is not your own deployment, deploy your own — every user runs their own relay.`);
+  });
+
   sock.on('close', (code) => {
     if (heartbeat) clearInterval(heartbeat);
+    if (rejected) return;
     if (code === 1012) console.log('Replaced by a newer connection (same device started twice?); not reconnecting');
     else {
       console.warn(`Disconnected from the relay; retrying in ${backoff}ms…`);
@@ -293,7 +307,11 @@ function connect(): void {
       backoff = Math.min(backoff * 2, 30_000);
     }
   });
-  sock.on('error', (e) => console.error('Connection error:', e.message));
+  // The handshake failure is reported by 'unexpected-response' above; this would only
+  // repeat it as a bare "Unexpected server response: 401".
+  sock.on('error', (e) => {
+    if (!rejected) console.error('Connection error:', e.message);
+  });
 }
 
 async function handle(msg: RelayToCli): Promise<void> {
