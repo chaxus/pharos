@@ -42,6 +42,15 @@ interface StoredSessionRow extends Record<string, SqlStorageValue> {
   pending: string | null;
 }
 
+/**
+ * Outcome of a failed sign-in.
+ *
+ * `justBlocked` is separated from `blocked` so a notification can fire on the *transition*
+ * only. Alerting on every attempt past the threshold would hand an unauthenticated caller
+ * an amplifier: one request in, one chat message out, indefinitely.
+ */
+export type LoginFailure = 'ok' | 'justBlocked' | 'blocked';
+
 /** Result of a history read: events plus whether older ones were dropped. */
 export interface History {
   events: SessionEvent[];
@@ -260,13 +269,13 @@ export class HubStorage {
    * writes are actually for — the session history. Past the threshold every further guess is
    * a read, and the answer is 429 either way.
    */
-  noteLoginFailure(): boolean {
+  noteLoginFailure(): LoginFailure {
     const now = Date.now();
     this.sql.exec(`DELETE FROM login_fails WHERE ts < ?`, now - LOGIN_WINDOW_MS);
     const fails = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fails`).one().n;
-    if (fails >= LOGIN_MAX_FAILS) return true;
+    if (fails >= LOGIN_MAX_FAILS) return 'blocked';
     this.sql.exec(`INSERT INTO login_fails (ts) VALUES (?)`, now);
-    return fails + 1 >= LOGIN_MAX_FAILS;
+    return fails + 1 >= LOGIN_MAX_FAILS ? 'justBlocked' : 'ok';
   }
 }
 
