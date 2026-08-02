@@ -1,6 +1,8 @@
 /** 客户端启动入口 (约定同 apps/web/views/client.ts)。 */
 import 'ranui/theme-switch'; // 注册 <r-theme-switch>
 import 'ranui/button'; // 注册 <r-button>
+import 'ranui/icon'; // 注册 <r-icon>(导航栏 GitHub 图标)
+import 'ranui/message'; // 注册 <r-message>
 import { initTheme } from 'ranui/theme';
 import './style.css';
 import { mountApp } from './app.ts';
