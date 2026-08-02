@@ -23,6 +23,33 @@ export interface PermissionRequest {
 }
 
 /**
+ * Which agent produced a session or a usage figure.
+ *
+ * Only 'claude' is hosted today. The field exists so that adding another backend
+ * does not change the shape of anything stored or rendered — token accounting,
+ * transcripts and the stats screen are all keyed by it already.
+ */
+export type AgentKind = 'claude';
+
+/**
+ * Token accounting for one turn, per model.
+ *
+ * Cache reads and cache writes are kept apart on purpose: they are priced very
+ * differently, and on a long session the cache-read column is usually the one
+ * that explains the bill.
+ */
+export interface UsageRecord {
+  agent: AgentKind;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  /** Absent when the source is a transcript on disk, which records tokens but not price. */
+  costUsd?: number;
+}
+
+/**
  * One event inside a session. Both the unit of live fan-out and the unit of
  * storage (the relay appends them by seq so a page can replay the whole thing).
  */
@@ -36,6 +63,8 @@ export type SessionEvent =
   | { kind: 'permission'; req: PermissionRequest; ts: number }
   | { kind: 'decision'; requestId: string; allow: boolean; ts: number }
   | { kind: 'status'; status: SessionStatus; detail?: string; ts: number }
+  // Token spend for the turn that just ended, one entry per model it touched
+  | { kind: 'usage'; usage: UsageRecord[]; ts: number }
   | { kind: 'result'; ok: boolean; summary: string; costUsd?: number; durationMs?: number; ts: number };
 
 export interface SessionSummary {
@@ -59,11 +88,66 @@ export interface DeviceSummary {
   sessions: SessionSummary[];
 }
 
+// ── Device queries: logs and token stats ────────────────────────────────────
+/**
+ * These read what is already on the device rather than what the relay kept.
+ *
+ * The relay's copy of a session is deliberately lossy — it trims to a per-session
+ * event cap and truncates long tool output, because a Durable Object has to stay
+ * inside a 1 MiB frame. The agent's own transcripts under `~/.claude/projects`
+ * are complete, are the same files the `claude` CLI and the VS Code extension
+ * write, and cost nothing to keep. So exports and token accounting are sourced
+ * from the device, and the relay only forwards.
+ */
+export interface TranscriptEntry {
+  /** The agent's session id, which is also the transcript's file name. */
+  id: string;
+  agent: AgentKind;
+  /** Working directory the session ran in, read from the transcript itself. */
+  cwd: string;
+  /** Opaque handle for `log.read`; never build one on the browser side. */
+  path: string;
+  bytes: number;
+  modifiedAt: number;
+  /** First user prompt, truncated — enough to recognise the session in a list. */
+  title: string;
+  /** True when this session was started through tether rather than locally. */
+  viaTether: boolean;
+}
+
+/** One row of the token report: a day × model bucket. */
+export interface UsageRow {
+  /** Local-time `YYYY-MM-DD` on the device. */
+  day: string;
+  agent: AgentKind;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+  /** Distinct sessions that contributed to this bucket. */
+  sessions: number;
+}
+
+export type DeviceRequest =
+  | { k: 'log.index'; limit?: number }
+  // Transcripts run to megabytes, so they come back in byte ranges
+  | { k: 'log.read'; path: string; cursor?: number }
+  | { k: 'usage.stats'; sinceDays?: number };
+
+export type DeviceResponse =
+  | { k: 'log.index'; entries: TranscriptEntry[] }
+  | { k: 'log.read'; chunk: string; nextCursor: number | null; totalBytes: number }
+  // `truncated` means the scan hit its own budget, not that the data is wrong
+  | { k: 'usage.stats'; rows: UsageRow[]; scannedSessions: number; truncated: boolean }
+  | { k: 'error'; message: string };
+
 // ── Device CLI → relay ──────────────────────────────────────────────────────
 export type CliToRelay =
   | { t: 'cli.hello'; name: string; projects: string[]; v: number }
   | { t: 'sess.event'; sessionId: string; cwd: string; event: SessionEvent }
   | { t: 'http.res'; reqId: string; status: number; headers: Record<string, string>; bodyB64: string }
+  | { t: 'dev.res'; reqId: string; res: DeviceResponse }
   | { t: 'pong' };
 
 // ── Relay → device CLI ──────────────────────────────────────────────────────
@@ -81,6 +165,7 @@ export type RelayToCli =
       headers: Record<string, string>;
       bodyB64?: string;
     }
+  | { t: 'dev.req'; reqId: string; req: DeviceRequest }
   | { t: 'ping' };
 
 // ── Browser → relay ─────────────────────────────────────────────────────────
@@ -92,6 +177,8 @@ export type WebToRelayCtl =
   | { t: 'task.stop'; deviceId: string; sessionId: string }
   | { t: 'perm.decision'; deviceId: string; sessionId: string; requestId: string; allow: boolean }
   | { t: 'sess.load'; sessionId: string }
+  // reqId is minted by the browser so several queries can be in flight at once
+  | { t: 'dev.req'; deviceId: string; reqId: string; req: DeviceRequest }
   | { t: 'ping' };
 
 // ── Relay → browser ─────────────────────────────────────────────────────────
@@ -100,5 +187,6 @@ export type RelayToWebCtl =
   | { t: 'sess.event'; deviceId: string; sessionId: string; cwd: string; event: SessionEvent }
   // truncated = history was too long, only the tail was sent
   | { t: 'sess.history'; sessionId: string; events: SessionEvent[]; truncated?: boolean }
+  | { t: 'dev.res'; reqId: string; res: DeviceResponse }
   | { t: 'error'; message: string }
   | { t: 'pong' };
