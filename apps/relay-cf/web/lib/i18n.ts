@@ -160,7 +160,6 @@ const zhCN: Record<MsgKey, string> = {
   'voice.error': '语音识别出错:{error}',
 };
 
-
 /**
  * 默认英文;浏览器语言是中文时自动切到中文简体;用户手动切过则以持久化的选择为准
  * (优先级:持久化 > 浏览器语言 > locale 默认值)。
