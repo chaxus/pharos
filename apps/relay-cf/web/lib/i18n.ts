@@ -8,8 +8,86 @@
 import { signal } from 'ranui/builder';
 import { createI18n } from 'ranui/i18n';
 
-/** 中文简体是基准字典 (键即中文场景下的完整文案),英文按同一批键翻译。 */
-const zhCN = {
+/**
+ * 英文是**基准字典**:本项目默认英文,键名与文案结构以它为准。
+ * 其它语言(目前只有中文简体)按同一批键翻译,缺键时回落到英文。
+ */
+const en = {
+  // 顶栏 / 通用
+  'app.name': 'tether',
+  'nav.github': 'GitHub repository',
+  'nav.language': 'Switch language',
+  'action.back': '‹ Back',
+  'action.stop': 'Stop',
+  'action.send': 'Send',
+  'action.preview': 'Preview',
+  'action.newTask': 'New task',
+  'action.allow': 'Allow',
+  'action.deny': 'Deny',
+  'action.voice': '🎤 Voice input',
+
+  // 登录
+  'login.label': 'Access key (the TETHER_KEY you set when deploying)',
+  'login.placeholder': 'Key',
+  'login.submit': 'Enter',
+  'login.wrongKey': 'Wrong key',
+
+  // 看板
+  'board.noDevice': 'No devices yet. Run the CLI once on each machine to connect it.',
+  'board.noSession': 'No sessions',
+  'board.needApproval': 'Needs approval',
+  'session.untitled': '(session)',
+
+  // 会话状态
+  'status.running': 'Running',
+  'status.waiting': 'Awaiting approval',
+  'status.done': 'Done',
+  'status.error': 'Error',
+  'status.interrupted': 'Stopped',
+
+  // 状态条
+  'working.sent': 'Sent, waiting for the device…',
+  'working.run': 'Working…',
+  'working.perm': 'Waiting for your approval (see the card above)',
+  'working.offline': 'Disconnected, reconnecting…',
+
+  // 会话流
+  'feed.permRequest': 'Wants to use {tool}',
+  'feed.permAllowed': '✓ Allowed',
+  'feed.permDenied': '✕ Denied',
+  'feed.stopped': 'Stopped',
+  'feed.failed': 'Error: {detail}',
+  'feed.done': '✓ Done',
+  'feed.resultFailed': '✕ Failed',
+  'composer.placeholder': 'Continue the conversation…',
+
+  // 新任务
+  'task.title': 'New task',
+  'task.dirLabel': 'Project directory',
+  'task.dirManual': '(type manually)',
+  'task.dirPlaceholder': 'Or type an absolute path, e.g. /Users/me/dev/xxx',
+  'task.promptLabel': 'What to do',
+  'task.promptPlaceholder': 'Describe the task…',
+  'task.submit': 'Dispatch',
+  'task.needDir': 'Pick or type a project directory first',
+  'task.needPrompt': 'Say something first',
+
+  // 预览
+  'preview.title': 'Page preview',
+  'preview.portLabel': 'Local port (which port the dev server runs on)',
+  'preview.open': 'Open preview',
+  'preview.hint': 'Opens /p/device/port/ in a new tab; HMR does not work, just refresh manually.',
+  'preview.badPort': 'Invalid port',
+
+  // 连接 / 语音
+  'conn.reconnecting': 'Disconnected, reconnecting…',
+  'voice.denied': 'Microphone permission denied',
+  'voice.error': 'Speech recognition error: {error}',
+};
+
+export type MsgKey = keyof typeof en;
+
+const zhCN: Record<MsgKey, string> = {
   // 顶栏 / 通用
   'app.name': 'tether',
   'nav.github': 'GitHub 仓库',
@@ -82,77 +160,15 @@ const zhCN = {
   'voice.error': '语音识别出错:{error}',
 };
 
-const en: Record<keyof typeof zhCN, string> = {
-  'app.name': 'tether',
-  'nav.github': 'GitHub repository',
-  'nav.language': 'Switch language',
-  'action.back': '‹ Back',
-  'action.stop': 'Stop',
-  'action.send': 'Send',
-  'action.preview': 'Preview',
-  'action.newTask': 'New task',
-  'action.allow': 'Allow',
-  'action.deny': 'Deny',
-  'action.voice': '🎤 Voice input',
 
-  'login.label': 'Access key (the TETHER_KEY you set when deploying)',
-  'login.placeholder': 'Key',
-  'login.submit': 'Enter',
-  'login.wrongKey': 'Wrong key',
-
-  'board.noDevice': 'No devices yet. Run the CLI once on each machine to connect it.',
-  'board.noSession': 'No sessions',
-  'board.needApproval': 'Needs approval',
-  'session.untitled': '(session)',
-
-  'status.running': 'Running',
-  'status.waiting': 'Awaiting approval',
-  'status.done': 'Done',
-  'status.error': 'Error',
-  'status.interrupted': 'Stopped',
-
-  'working.sent': 'Sent, waiting for the device…',
-  'working.run': 'Working…',
-  'working.perm': 'Waiting for your approval (see the card above)',
-  'working.offline': 'Disconnected, reconnecting…',
-
-  'feed.permRequest': 'Wants to use {tool}',
-  'feed.permAllowed': '✓ Allowed',
-  'feed.permDenied': '✕ Denied',
-  'feed.stopped': 'Stopped',
-  'feed.failed': 'Error: {detail}',
-  'feed.done': '✓ Done',
-  'feed.resultFailed': '✕ Failed',
-  'composer.placeholder': 'Continue the conversation…',
-
-  'task.title': 'New task',
-  'task.dirLabel': 'Project directory',
-  'task.dirManual': '(type manually)',
-  'task.dirPlaceholder': 'Or type an absolute path, e.g. /Users/me/dev/xxx',
-  'task.promptLabel': 'What to do',
-  'task.promptPlaceholder': 'Describe the task…',
-  'task.submit': 'Dispatch',
-  'task.needDir': 'Pick or type a project directory first',
-  'task.needPrompt': 'Say something first',
-
-  'preview.title': 'Page preview',
-  'preview.portLabel': 'Local port (which port the dev server runs on)',
-  'preview.open': 'Open preview',
-  'preview.hint': 'Opens /p/device/port/ in a new tab; HMR does not work, just refresh manually.',
-  'preview.badPort': 'Invalid port',
-
-  'conn.reconnecting': 'Disconnected, reconnecting…',
-  'voice.denied': 'Microphone permission denied',
-  'voice.error': 'Speech recognition error: {error}',
-};
-
-export type MsgKey = keyof typeof zhCN;
-
-/** 浏览器语言里带 zh 就用中文，否则英文;用户手动切过则以持久化的选择为准。 */
+/**
+ * 默认英文;浏览器语言是中文时自动切到中文简体;用户手动切过则以持久化的选择为准
+ * (优先级:持久化 > 浏览器语言 > locale 默认值)。
+ */
 const i18n = createI18n<Record<MsgKey, string>>({
   locale: 'en',
   fallbackLocale: 'en',
-  messages: { 'zh-CN': zhCN, en },
+  messages: { en, 'zh-CN': zhCN },
   persist: true,
   storageKey: 'tether-locale',
   detectNavigator: true,
@@ -172,6 +188,23 @@ export function t(key: MsgKey, params?: Record<string, string | number>): string
 }
 
 export const currentLocale = (): string => localeSignal();
+
+/**
+ * 界面语言 → 语音识别语种。
+ *
+ * Web Speech API 要的是完整 BCP 47 标签:光给 `en` 有的浏览器会拒识或退回系统默认,
+ * 所以这里把界面用的短标签补成带地区的。加语言时在这里补一行。
+ */
+const SPEECH_LANG: Record<string, string> = {
+  en: 'en-US',
+  'zh-CN': 'zh-CN',
+};
+
+/** 语音识别用的语种,跟随当前界面语言。 */
+export const speechLang = (): string => {
+  const l = localeSignal();
+  return SPEECH_LANG[l] ?? (l.includes('-') ? l : `${l}-${l.toUpperCase()}`);
+};
 
 /** 两种语言来回切 (导航栏那颗按钮)。 */
 export function toggleLocale(): void {
