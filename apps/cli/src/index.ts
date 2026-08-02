@@ -34,8 +34,6 @@ import {
   PLIST_PATH,
   LOG_PATH,
 } from './cli.ts';
-/** Read-only tools run unattended; writes and execution (Bash, Edit, Write…) go to the web for approval. */
-const DEFAULT_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task'];
 const TUNNEL_BODY_LIMIT = 8 * 1024 * 1024;
 
 interface Config {
@@ -43,6 +41,10 @@ interface Config {
   key: string;
   name?: string;
   projects?: string[];
+  /**
+   * Opt-in list of tools to auto-approve, bypassing this machine's permission rules.
+   * Unset — the default — means remote sessions obey exactly the same rules as local ones.
+   */
   allowedTools?: string[];
   /** Unset = follow the machine's own claude settings; 'default' forces every tool through the web. */
   permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
@@ -215,7 +217,7 @@ function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string):
   const host = new SessionHost({
     sessionId,
     cwd,
-    allowedTools: config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
+    allowedTools: config.allowedTools,
     perm,
     initialSdkSessionId,
     emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
