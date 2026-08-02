@@ -36,12 +36,12 @@ dev-server previews. Consumed only from TypeScript — there is no Rust mirror.
 
 Four unions, one per direction:
 
-| Type            | Direction        | Messages                                                                    |
-| --------------- | ---------------- | --------------------------------------------------------------------------- |
-| `WebToRelayCtl` | browser → relay  | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `sess.load` / `dev.req` / `ping` |
-| `RelayToWebCtl` | relay → browser  | `snapshot` / `sess.event` / `sess.history` / `dev.res` / `error` / `pong`   |
-| `CliToRelay`    | device → relay   | `cli.hello` / `sess.event` / `http.res` / `dev.res` / `pong`                |
-| `RelayToCli`    | relay → device   | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `http.req` / `dev.req` / `ping` |
+| Type            | Direction       | Messages                                                                                   |
+| --------------- | --------------- | ------------------------------------------------------------------------------------------ |
+| `WebToRelayCtl` | browser → relay | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `sess.load` / `dev.req` / `ping` |
+| `RelayToWebCtl` | relay → browser | `snapshot` / `sess.event` / `sess.history` / `dev.res` / `error` / `pong`                  |
+| `CliToRelay`    | device → relay  | `cli.hello` / `sess.event` / `http.res` / `dev.res` / `pong`                               |
+| `RelayToCli`    | relay → device  | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `http.req` / `dev.req` / `ping`  |
 
 **`SessionEvent`** is both the unit of live fan-out and the unit of storage — the relay appends
 events by sequence number so a page that joins late can replay the whole session:
@@ -81,12 +81,12 @@ xterm web app. Not extended.
 browser (web) <--WSS--> relay <--WSS, outbound--> device agent <--> local ttyd
 ```
 
-| Type           | Direction      | Messages                                                                   |
-| -------------- | -------------- | -------------------------------------------------------------------------- |
-| `WebToRelay`   | web → relay    | `web.hello` / `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping` |
-| `RelayToWeb`   | relay → web    | `web.ready` / `devices` / `pty.data` / `pty.exit` / `error` / `pong`        |
-| `AgentToRelay` | agent → relay  | `agent.hello` / `pty.data` / `pty.exit` / `pong`                            |
-| `RelayToAgent` | relay → agent  | `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping`              |
+| Type           | Direction     | Messages                                                                     |
+| -------------- | ------------- | ---------------------------------------------------------------------------- |
+| `WebToRelay`   | web → relay   | `web.hello` / `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping` |
+| `RelayToWeb`   | relay → web   | `web.ready` / `devices` / `pty.data` / `pty.exit` / `error` / `pong`         |
+| `AgentToRelay` | agent → relay | `agent.hello` / `pty.data` / `pty.exit` / `pong`                             |
+| `RelayToAgent` | relay → agent | `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping`               |
 
 `deviceId` routes `pty.open` to the target agent; `sid` identifies one terminal session, and the
 relay forwards every later frame in both directions by it. Either side ends it with `pty.close`

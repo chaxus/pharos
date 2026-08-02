@@ -80,11 +80,11 @@ tether version
 
 ## 怎么选权限模式
 
-| 你想要的                                             | 配置                                    |
-| ---------------------------------------------------- | --------------------------------------- |
-| 和你在本地敲 `claude` 完全一致（推荐）               | 不设 `permissionMode`                   |
-| 每一步都要在手机上批准                               | `"permissionMode": "default"`           |
-| 远程放行一切（**拿到密钥的人就能执行任何东西**）     | `"permissionMode": "bypassPermissions"` |
+| 你想要的                                         | 配置                                    |
+| ------------------------------------------------ | --------------------------------------- |
+| 和你在本地敲 `claude` 完全一致（推荐）           | 不设 `permissionMode`                   |
+| 每一步都要在手机上批准                           | `"permissionMode": "default"`           |
+| 远程放行一切（**拿到密钥的人就能执行任何东西**） | `"permissionMode": "bypassPermissions"` |
 
 会话开始时 CLI 会打印实际生效的模式及其来源，例如
 `permission mode bypassPermissions (from user)`——拿不准就看日志。
