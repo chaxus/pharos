@@ -1,4 +1,4 @@
-// agents 中转 —— Cloudflare Worker + Durable Object(见 changelog 的 CF 转向篇)。
+// 中转 —— Cloudflare Worker + Durable Object(见 changelog 的 CF 转向篇)。
 //
 // 这是**通用**配置(MIT 开源,不含任何个人域名/账号信息):
 //   - 部署后走 CF 分配的 <name>.<你的子域>.workers.dev,开箱即用

@@ -114,13 +114,14 @@
 
 ## 测试与联调
 
-- `pnpm test`(仓库根) 跑全部 119 项：
+- `pnpm test`(仓库根) 跑全部 124 项：
   - `apps/relay-cf`(72 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
     鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)、slash 补全过滤、
     设备查询路由 (回包只回发问方、离线立刻回 error)、导出格式 (围栏宽度/CSV 转义)。
     注意 0.20 起是 Vite 插件 `cloudflareTest()`,不再有 `defineWorkersConfig`。
-  - `apps/cli`(47 项，vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时、
-    transcript 索引与分块导出 (路径穿越必须被拒、UTF-8 跨块还原)、token 按天×模型分桶。
+  - `apps/cli`(52 项，vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时、
+    transcript 索引与分块导出 (路径穿越必须被拒、UTF-8 跨块还原)、token 按天×模型分桶、
+    **远程=本机的三条选项**(系统提示词是预设、不传 settingSources、没配时不出现 allowedTools)。
 - **改了鉴权、限流、权限解析、会话生命周期，必须跑一遍**——这几处失效时都是**静默的**
   (页面空白、状态卡住、限流形同虚设),线上不会报错给你看。
 - 写测试时两条硬约束 (都被真实挂过):测试不能依赖 `.dev.vars` 或本机

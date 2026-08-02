@@ -15,7 +15,7 @@
 
 ## 0. 目标架构（一句话）
 
-一台小云 VPS 上：**Caddy(443 反代) + Dex(IdP,127.0.0.1:5556) + agents 中转(WS,127.0.0.1:8787)**。
+一台小云 VPS 上：**Caddy(443 反代) + Dex(IdP,127.0.0.1:5556) + 中转(WS,127.0.0.1:8787)**。
 Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex(转发 GitHub)登录拿 JWT，连 `wss://term.example.com` 带 `?token=`，中转拉 Dex 的 JWKS 验签。**wall/VPN 不放这台**（按量 egress 贵），留在含流量套餐的机器。
 
 ```
@@ -52,7 +52,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 | Docker                             | ✅          | 装好、开机自启（Dex 用 Docker 跑，因官方无 linux 二进制发布）                                |
 | GitHub OAuth App                   | ✅          | 已建，回调 `https://auth.example.com/callback`，client id 有了、secret 作者留存              |
 | **Dex**                            | ☐ **未起**  | 卡在 `docker pull`（sudo 老毛病）。配置未写、容器未跑                                        |
-| agents 中转部署                    | ☐           | 未开始（要先 OIDC 返工 + 编译 linux 二进制）                                                 |
+| 中转部署                    | ☐           | 未开始（要先 OIDC 返工 + 编译 linux 二进制）                                                 |
 | 切橙云 + Origin 证书 + 防火墙锁 CF | ☐           | 证书通后做，拿 DDoS 防护                                                                     |
 | 网页前端托管                       | ☐           | CF Pages 或中转顺带托管，未定                                                                |
 

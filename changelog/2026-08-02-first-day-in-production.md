@@ -215,11 +215,46 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
 usage 按天×模型分桶且按会话去重、`dev.res` 只回给发问的那个网页而不广播
 (日志里有路径和花费)。
 
-## 12. 仍然欠着的
+## 12. 「远程 = 本机」补齐最后两处
+
+上一节说"配置一致性已经是对的"。**只对了一半**——把标准从"memory 读得到"提高到
+"体验完全一致"之后,又量出两处真实差异,而且第一处的方向和我自己写的注释正好相反。
+
+**① `allowedTools` 不是限制,是覆盖。** 代码里那行注释写着"只读工具无人值守跑,写和执行推到网页",
+读起来像是收紧。实际语义是 SDK 警告里说的:
+
+> Bare allowedTools entries auto-approve the whole tool **before the callback is consulted**.
+
+也就是说那 7 个工具会被**无条件放行**,连你 `settings.json` 里的 deny 规则都盖掉——
+tether 在**擅自放宽并覆盖用户配置**。同一次实测还确认:项目自己的 `permissions.allow`
+规则本来就是生效的(`Bash(echo:*)` 直接放行,没走手机)。所以删掉默认值不是"为了方便放松安全",
+而是**修掉一处越权**。现在只有在 `~/.tether.json` 里显式配了才传。
+
+**② 省略 `systemPrompt` 不等于 CLI 的提示词。** 文档没写默认值,用 token 数量量出来:
+**23590 vs 27164**——省略时比 `{ type: 'preset', preset: 'claude_code' }` 少约 3.6k token。
+差的那部分正是让 agent 记笔记、用 memory、守项目约定的那些指引。现在显式传预设。
+
+关于 memory 的结论:auto-memory 由设置里的 `autoMemoryEnabled` 控制,而**设置是共用的**,
+tether 不需要为它做任何事;探针里 agent 把经验写进了项目的 `CLAUDE.md`——那也是本机上的文件,
+和本地会话的做法一致。
+
+> 方法论上值得记一笔:第一版探针**没禁工具**,agent 直接去读文件把暗号找出来了,
+> 差点得出"memory 正常"的假阳性。**要证明某个信息来自上下文,就得先切断它自己去取的路。**
+
+一致性这三条错了都是**静默的**(界面照常、任务照跑,只是配置被绕开),所以钉进了单测:
+系统提示词必须是预设、`settingSources` 必须不在选项里、没配 `allowedTools` 时
+这个键**根本不能出现**。测试 119 → 124。
+
+同轮把 ranuts 升到 `0.4.0-alpha.2`,`web/lib/format.ts` 从内联实现塌缩成一行 re-export,
+`lib/voice.ts` 和 `lib/autosize.ts` 整个删掉,换成 ranuts 的 `createSpeechRecognizer` /
+`autosizeTextarea`。清空输入框后要 `dispatchEvent(new Event('input'))` 通知 autosize 收缩,
+直接改 `style.height` 是绕过它。
+
+## 13. 仍然欠着的
 
 - 预览隧道不支持 WebSocket / HMR
 - Mac mini 尚未接入;npm 包名已就位(`@alixex/agents-cli`)但尚未发布
-- **离线归档**(IndexedDB)未做:计划用 ranuts 的 `WebDB`,但已发布的
-  `ranuts@0.4.0-alpha.1` 还没有它,要等 `0.4.0-alpha.2` 发布。
-  同理 `web/lib/format.ts` 里内联了 ranuts 的 `formatRelative`/`truncate`,
-  签名完全一致,发布后整个文件可以换成一行 re-export。
+- **离线归档**(IndexedDB)未做:ranuts 的 `WebDB` 现在已经可用(0.4.0-alpha.2 已发布并接上),
+  只是这一轮没做——导出走的是设备上的原始 transcript,不依赖它。
+- **SECURITY.md 还停留在上一代栈**(OIDC / ttyd / 每设备令牌),而当前栈是单一共享密钥。
+  README 指着它当威胁模型,内容却对不上,需要重写。

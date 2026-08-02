@@ -168,4 +168,4 @@ function safeClose(ws?: WebSocket): void {
 }
 
 connect();
-console.log('agents agent started as', DEVICE_ID, '→ local', TTYD_URL);
+console.log('agents CLI started as', DEVICE_ID, '→ local', TTYD_URL);
