@@ -26,17 +26,18 @@
  * canonical link. The console at /app is noindex on every deployment, always.
  */
 import { Hub, type Env } from './hub.ts';
+import { notifySignIn, notifyBlocked } from './notify.ts';
 export { Hub };
 
 const COOKIE = 'agents_key';
 const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!env.AGENTS_KEY) return new Response('AGENTS_KEY is not configured', { status: 500 });
     const url = new URL(request.url);
 
-    if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env);
+    if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
     if (url.pathname === '/api/me') return authed(request, env) ? new Response(null, { status: 204 }) : deny();
 
     if (url.pathname === '/ws') return ws(request, env, url);
@@ -170,7 +171,7 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function login(request: Request, env: Env): Promise<Response> {
+async function login(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { key?: string } | null;
   // A correct key always gets in. Rate limiting must not lock the owner out:
   // the first version checked the limit first and locked me out for ten minutes.
@@ -178,10 +179,16 @@ async function login(request: Request, env: Env): Promise<Response> {
     // One round trip, not two: this path is unauthenticated, so it is the one a flood
     // would target, and it should not cost more than it has to. Past the threshold,
     // answer 429 so automated guessing backs off.
-    const blocked = await hub(env).noteLoginFailure();
-    if (blocked) return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
+    const outcome = await hub(env).noteLoginFailure();
+    // Only the moment the limit is crossed is worth a message. Alerting on every attempt
+    // past it would turn an unauthenticated endpoint into a chat-flooding amplifier.
+    if (outcome === 'justBlocked') ctx.waitUntil(notifyBlocked(env, request));
+    if (outcome !== 'ok') return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
     return deny();
   }
+  // waitUntil, not await: the webhook is a side channel and must not sit between the
+  // user and their session, nor fail the sign-in when Lark is having a bad day.
+  ctx.waitUntil(notifySignIn(env, request));
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
   return new Response(null, {
     status: 204,

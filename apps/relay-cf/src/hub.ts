@@ -23,7 +23,7 @@ import {
   type SessionStatus,
 } from '@alixex/agents-protocol';
 import { deferred, withTimeout } from 'ranuts/utils';
-import { HubStorage } from './storage.ts';
+import { HubStorage, type LoginFailure } from './storage.ts';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -31,10 +31,16 @@ export interface Env {
   AGENTS_KEY: string;
   /**
    * Public URL of this deployment, e.g. https://agents.example.com. Optional and
-   * unset by default: it only controls whether the landing page may be indexed
-   * (see the "Indexing" note in index.ts). Nothing else reads it.
+   * unset by default: it controls whether the landing page may be indexed (see the
+   * "Indexing" note in index.ts), and labels sign-in notifications.
    */
   PUBLIC_SITE_URL?: string;
+  /**
+   * Optional Lark / Feishu webhook for sign-in notifications. Unset — the default —
+   * disables them entirely. Both are secrets: `wrangler secret put`, never the repo.
+   */
+  LARK_WEBHOOK_URL?: string;
+  LARK_WEBHOOK_SECRET?: string;
 }
 
 interface WsAttachment {
@@ -321,7 +327,7 @@ export class Hub extends DurableObject<Env> {
    * guess cost two Durable Object requests: the rate limiter was amplifying the cost of the
    * abuse it exists to discourage.
    */
-  async noteLoginFailure(): Promise<boolean> {
+  async noteLoginFailure(): Promise<LoginFailure> {
     return this.store.noteLoginFailure();
   }
 
