@@ -174,8 +174,26 @@ Two facts decide the answer, and they are worth knowing before designing around 
 
 So if you expect to be a target, put a rate limiting rule in front of it — which needs a
 **custom domain** (a `workers.dev` subdomain is not your zone, so WAF rules do not apply to
-it). A reasonable starting rule: same IP, more than ~60 requests to `/api/login` per minute →
-block.
+it, which is also why `wrangler.jsonc` tells you to turn `workers_dev` off once a domain is
+bound). There is a script for it:
+
+```bash
+cd apps/relay-cf
+CLOUDFLARE_API_TOKEN=... bin/protect.sh    # hostname read from wrangler.local.jsonc
+```
+
+The token needs exactly one permission — **Zone / Rate Limiting Rules / Edit** — on the zone
+holding your hostname; create it under
+[API Tokens](https://dash.cloudflare.com/profile/api-tokens) → Create Token → Custom token.
+Your `wrangler login` credentials are not enough on purpose: they carry `zone (read)` only.
+
+The rule it installs blocks an IP for 10 seconds after 20 requests to `/api/login` in 10
+seconds — the free plan's ceiling (one rule, 10s window, 10s block, Block-only). It refuses to
+overwrite rules you already have unless you pass `--force`. Paid plans allow longer windows;
+raise them there.
+
+Set expectations honestly: that stops a single-source flood. A distributed one needs Managed
+Challenge or Under Attack mode, neither of which this script touches.
 
 Inside the app, the unauthenticated login path is kept as cheap as it can be: one Durable
 Object round trip per attempt rather than two. That detail matters more than it sounds — the

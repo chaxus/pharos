@@ -150,8 +150,24 @@ fork 的流量算在 fork 头上。谁的用量都落不到别人账单上，数
   被它们拦掉的请求**不计入** Worker 请求数。
 
 所以如果你预期会被针对，就在前面加一条速率限制规则——这需要**自定义域名**
-(`workers.dev` 子域不是你的 zone，WAF 规则对它不生效)。一条合理的起步规则：
-同一 IP 每分钟对 `/api/login` 超过约 60 次 → 拦截。
+(`workers.dev` 子域不是你的 zone，WAF 规则对它不生效；这也是 `wrangler.jsonc` 让你
+绑了域名之后关掉 `workers_dev` 的原因)。有现成脚本：
+
+```bash
+cd apps/relay-cf
+CLOUDFLARE_API_TOKEN=... bin/protect.sh    # 域名从 wrangler.local.jsonc 里读
+```
+
+token 只需要**一个**权限——**Zone / Rate Limiting Rules / Edit**，作用域是你域名所在的 zone；
+在 [API Tokens](https://dash.cloudflare.com/profile/api-tokens) → Create Token → Custom token 里建。
+`wrangler login` 的凭据不够用，这是刻意的：它只有 `zone (read)`。
+
+装上的规则是：同一 IP 在 10 秒内对 `/api/login` 超过 20 次 → 封 10 秒。
+这已经是免费版的上限（一条规则、10 秒窗口、10 秒封禁、只能 Block）。
+已有规则时它会拒绝覆盖，除非你加 `--force`。付费版窗口能更长，到那时再调。
+
+预期要摆正：这挡的是**单一来源**的爆破。分布式的得上 Managed Challenge 或
+Under Attack 模式，这个脚本不碰那些。
 
 应用内部则把这条免鉴权路径压到最省：每次尝试**一个** Durable Object 往返，而不是两个。
 这个细节比听起来重要——限流原本每猜错一次要两个 DO 请求，
