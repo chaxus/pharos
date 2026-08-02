@@ -83,7 +83,10 @@ function decodePayload(jwt: string): Record<string, unknown> | null {
   const part = jwt.split('.')[1];
   if (!part) return null;
   try {
-    const b64 = part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=');
+    const b64 = part
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(part.length / 4) * 4, '=');
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
   } catch {
@@ -158,7 +161,9 @@ export async function completeLoginIfCallback(): Promise<boolean> {
   const err = params.get('error');
   if (err) {
     stripQuery();
-    throw new Error(`IdP 拒绝登录：${err}${params.get('error_description') ? ` — ${params.get('error_description')}` : ''}`);
+    throw new Error(
+      `IdP 拒绝登录：${err}${params.get('error_description') ? ` — ${params.get('error_description')}` : ''}`,
+    );
   }
   const code = params.get('code');
   if (!code) return false;
