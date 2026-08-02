@@ -68,8 +68,9 @@ let heartbeat: ReturnType<typeof setInterval> | null = null;
 
 function connect(): void {
   const base = config.url.replace(/^http/, 'ws').replace(/\/$/, '');
-  const q = new URLSearchParams({ role: 'cli', key: config.key, device: DEVICE_ID, name: DEVICE_NAME });
-  const sock = new WebSocket(`${base}/ws?${q}`);
+  // 密钥走 header 不走查询串:URL 会进中转侧请求日志
+  const q = new URLSearchParams({ role: 'cli', device: DEVICE_ID, name: DEVICE_NAME });
+  const sock = new WebSocket(`${base}/ws?${q}`, { headers: { 'x-tether-key': config.key } });
   ws = sock;
 
   sock.on('open', () => {
