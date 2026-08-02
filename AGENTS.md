@@ -26,7 +26,7 @@ pnpm install                     # Node >= 22 at the root, >= 23 for the CLI
 pnpm typecheck                   # every package
 pnpm lint                        # oxlint
 pnpm format                      # prettier --write
-pnpm test                        # 85 tests: relay (real workerd) + CLI
+pnpm test                        # 117 tests: relay (real workerd) + CLI
 
 pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
 pnpm --filter @agents/relay-cf dev:web  # console with hot reload
