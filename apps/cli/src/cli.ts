@@ -140,6 +140,12 @@ export interface StatusReport {
 export interface StatusSources {
   env: NodeJS.ProcessEnv;
   configPath: string;
+  /**
+   * Pre-rename config location, read when the current one is absent. Overridable for the
+   * same reason as the rest: left hardcoded it reaches into the real home directory, and a
+   * developer who still has the old file gets a green "nothing is configured" test.
+   */
+  legacyConfigPath: string;
   sessionStorePath: string;
   plistPath: string;
 }
@@ -152,6 +158,7 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
   const {
     env = process.env,
     configPath = CONFIG_PATH,
+    legacyConfigPath = LEGACY_PATHS.config,
     sessionStorePath = SESSION_STORE_PATH,
     plistPath = PLIST_PATH,
   } = sources;
@@ -159,7 +166,7 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
   // Read the current location, falling back to the pre-rename one so `status`
   // tells the truth on a machine that has not been restarted since the rename.
   let file: Record<string, unknown> = {};
-  for (const p of [configPath, LEGACY_PATHS.config]) {
+  for (const p of [configPath, legacyConfigPath]) {
     try {
       file = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>;
       break;

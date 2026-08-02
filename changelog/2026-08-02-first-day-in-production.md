@@ -180,8 +180,8 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
 这样能答上暗号就只可能来自注入的上下文——第一版探针没禁工具,agent 直接去读了文件,
 差点得出假阳性的结论。
 
-> 唯一与本机不一致的地方是**故意的**:默认只放行只读工具(`DEFAULT_ALLOWED_TOOLS`),
-> 写和执行推到手机批准。可用 `~/.config/agents/config.json` 的 `allowedTools` 覆盖。
+> 当时以为"唯一与本机不一致的地方是**故意的**——默认只放行只读工具"。
+> **这句话是错的**,见下面 §12:那个白名单不是收紧,是覆盖。
 
 第二个发现改变了整个设计:**完整日志早就在设备上了**。SDK 写的就是
 `~/.claude/projects/<slug>/<sessionId>.jsonl`,和 claude CLI、VS Code 插件**同一份、未截断**,
