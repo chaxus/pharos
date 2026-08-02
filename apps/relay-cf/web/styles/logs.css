@@ -1,0 +1,126 @@
+/* Logs and token usage: tab strip, the token table, and the session list. */
+
+.tabs {
+  display: flex;
+  gap: var(--ran-space-1);
+  padding: 0 var(--ran-space-4);
+  border-bottom: 1px solid var(--ran-color-border);
+}
+.tab {
+  padding: var(--ran-space-3) var(--ran-space-3);
+  color: var(--ran-color-text-secondary);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  background: none;
+}
+.tab.on {
+  color: var(--ran-color-text);
+  border-bottom-color: var(--ran-color-primary);
+  font-weight: 600;
+}
+
+.usage,
+.logs {
+  padding: var(--ran-space-4);
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Window picker */
+.chips {
+  display: flex;
+  gap: var(--ran-space-2);
+  margin-bottom: var(--ran-space-4);
+}
+.chip {
+  padding: var(--ran-space-1) var(--ran-space-3);
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-full, 999px);
+  background: none;
+  color: var(--ran-color-text-secondary);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+.chip.on {
+  background: var(--ran-color-primary);
+  color: var(--ran-color-primary-text);
+  border-color: var(--ran-color-primary);
+}
+
+/* Headline totals */
+.totals {
+  display: flex;
+  gap: var(--ran-space-2);
+  margin-bottom: var(--ran-space-4);
+}
+.total {
+  flex: 1;
+  min-width: 0;
+  background: var(--ran-color-bg-subtle);
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-md);
+  padding: var(--ran-space-3);
+  text-align: center;
+}
+.total .n {
+  /* Tabular figures so the three columns line up instead of jittering. */
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.total .l {
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
+}
+
+/* One row per day × model, and one per transcript */
+.urow,
+.lrow {
+  display: flex;
+  align-items: center;
+  gap: var(--ran-space-2);
+  padding: var(--ran-space-3) var(--ran-space-1);
+  border-top: 1px solid var(--ran-color-border);
+}
+.urow .t,
+.lrow .t {
+  flex: 1;
+  min-width: 0;
+}
+.urow .title,
+.lrow .title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.urow .sub,
+.lrow .sub {
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.urow .nums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.urow .n.dim {
+  color: var(--ran-color-text-secondary);
+}
+.lrow .acts {
+  display: flex;
+  gap: var(--ran-space-1);
+  flex: none;
+}
+
+.hint.warn {
+  color: var(--ran-amber-1000);
+}
