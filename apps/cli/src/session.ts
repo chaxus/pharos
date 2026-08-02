@@ -36,6 +36,10 @@ export interface SessionHostOptions {
    */
   permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
   emit: (event: SessionEvent) => void;
+  /** 复活旧会话时传入之前记下的 SDK session id,首轮即 resume。 */
+  initialSdkSessionId?: string;
+  /** 拿到/更新 SDK session id 时回调(CLI 侧落盘,支撑跨重启续聊)。 */
+  onSdkSession?: (sdkSessionId: string) => void;
 }
 
 export class SessionHost {
@@ -44,6 +48,7 @@ export class SessionHost {
   private readonly allowedTools: string[];
   private readonly permissionMode: SessionHostOptions['permissionMode'];
   private readonly emit: (event: SessionEvent) => void;
+  private readonly onSdkSession: ((sdkSessionId: string) => void) | undefined;
   private sdkSessionId: string | undefined;
   private active: ActiveQuery | null = null;
   private chain: Promise<void> = Promise.resolve();
@@ -56,6 +61,8 @@ export class SessionHost {
     this.allowedTools = opts.allowedTools;
     this.permissionMode = opts.permissionMode;
     this.emit = opts.emit;
+    this.onSdkSession = opts.onSdkSession;
+    this.sdkSessionId = opts.initialSdkSessionId;
   }
 
   /** 追加一轮(首轮或后续消息)。串行排队,立即返回。 */
@@ -119,7 +126,7 @@ export class SessionHost {
 
       for await (const msg of q) {
         if (msg.type === 'system' && msg.subtype === 'init' && msg.session_id) {
-          this.sdkSessionId = msg.session_id;
+          this.setSdkSession(msg.session_id);
         } else if (msg.type === 'assistant') {
           for (const block of msg.message?.content ?? []) {
             if (block.type === 'text' && block.text?.trim()) {
@@ -134,7 +141,7 @@ export class SessionHost {
             }
           }
         } else if (msg.type === 'result') {
-          if (msg.session_id) this.sdkSessionId = msg.session_id;
+          if (msg.session_id) this.setSdkSession(msg.session_id);
           this.emit({
             kind: 'result',
             ok: msg.subtype === 'success',
@@ -156,6 +163,13 @@ export class SessionHost {
       }
     } finally {
       this.active = null;
+    }
+  }
+
+  private setSdkSession(id: string): void {
+    if (this.sdkSessionId !== id) {
+      this.sdkSessionId = id;
+      this.onSdkSession?.(id);
     }
   }
 }
