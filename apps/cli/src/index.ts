@@ -11,8 +11,10 @@
  * 首次运行交互式创建;TETHER_URL / TETHER_KEY 环境变量可覆盖。
  */
 import { homedir, hostname } from 'node:os';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import WebSocket from 'ws';
 import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@tether/protocol';
@@ -59,10 +61,133 @@ async function loadConfig(): Promise<Config> {
   return cfg as Config;
 }
 
+// ── 常驻服务(launchd):tether install / uninstall ─────────────────────────
+// 在外只有手机时,设备端必须永远在线:开机自启 + 崩溃自动拉起,与终端/会话无关。
+const LAUNCHD_LABEL = 'com.tether.agent';
+const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
+
+function installDaemon(): void {
+  const cliDir = dirname(dirname(fileURLToPath(import.meta.url))); // src/.. = apps/cli
+  const logPath = join(homedir(), 'Library/Logs/tether.log');
+  // 两个教训换来的写法(都在 launchd 环境下踩的):
+  // 1. 不用 npx/tsx:launchd 下 stdin 是 /dev/null,npx 一要询问/联网解析就永远卡住。
+  //    安装时把**当前 node 的绝对路径**写死进去(Node>=23 原生跑 TS),零 PATH 依赖。
+  // 2. 经 tee 管道而不是 StandardOutPath:Node 对文件是块缓冲,日志会一直空着;对管道则实时写出。
+  const nodeBin = process.execPath;
+  const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>${LAUNCHD_LABEL}</string>
+  <key>ProgramArguments</key><array>
+    <string>/bin/zsh</string><string>-c</string>
+    <string>cd "${cliDir}" &amp;&amp; "${nodeBin}" src/index.ts 2&gt;&amp;1 | tee -a "${logPath}"</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+`;
+  mkdirSync(dirname(PLIST_PATH), { recursive: true });
+  writeFileSync(PLIST_PATH, plist);
+  const uid = process.getuid?.() ?? 501;
+  try {
+    execSync(`launchctl bootout gui/${uid}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
+  } catch {
+    /* 之前没装过,正常 */
+  }
+  execSync(`launchctl bootstrap gui/${uid} ${PLIST_PATH}`, { stdio: 'inherit' });
+  console.log(`已安装常驻服务 ${LAUNCHD_LABEL}(开机自启,崩溃自动拉起)`);
+  console.log(`日志:${logPath}`);
+  console.log(`卸载:tether uninstall;重启服务:launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
+}
+
+function uninstallDaemon(): void {
+  const uid = process.getuid?.() ?? 501;
+  try {
+    execSync(`launchctl bootout gui/${uid}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
+  } catch {
+    /* 没在跑 */
+  }
+  try {
+    execSync(`rm -f ${PLIST_PATH}`);
+  } catch {
+    /* ignore */
+  }
+  console.log('常驻服务已卸载');
+}
+
+if (process.argv[2] === 'install') {
+  installDaemon();
+  process.exit(0);
+}
+if (process.argv[2] === 'uninstall') {
+  uninstallDaemon();
+  process.exit(0);
+}
+
 const config = await loadConfig();
 const DEVICE_ID = hostname();
 const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
 const sessions = new Map<string, SessionHost>();
+
+// ── 会话映射落盘:tether 会话 → SDK session,CLI 重启后旧会话能续聊 ──────────
+// (对话内容本身由 Claude Code 持久化在 ~/.claude 下,这里只需要记 resume 的钥匙。)
+const SESS_STORE_PATH = join(homedir(), '.tether-sessions.json');
+const SESS_STORE_LIMIT = 200;
+
+interface StoredSession {
+  cwd: string;
+  sdkSessionId?: string;
+  updatedAt: number;
+}
+
+const sessStore: Record<string, StoredSession> = (() => {
+  try {
+    const raw = JSON.parse(readFileSync(SESS_STORE_PATH, 'utf8')) as Record<string, StoredSession>;
+    // 只留最近的,防无限膨胀
+    const entries = Object.entries(raw)
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      .slice(0, SESS_STORE_LIMIT);
+    return Object.fromEntries(entries);
+  } catch {
+    return {};
+  }
+})();
+
+function saveSessStore(): void {
+  try {
+    writeFileSync(SESS_STORE_PATH, JSON.stringify(sessStore, null, 2) + '\n');
+  } catch (e) {
+    console.warn('会话映射写盘失败:', e instanceof Error ? e.message : e);
+  }
+}
+
+/** 建会话托管;新会话和复活旧会话都走这里。 */
+function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string): SessionHost {
+  const host = new SessionHost({
+    sessionId,
+    cwd,
+    allowedTools: config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
+    permissionMode: config.permissionMode,
+    initialSdkSessionId,
+    emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
+    onSdkSession: (sdkSessionId) => {
+      sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now() };
+      saveSessStore();
+    },
+  });
+  sessions.set(sessionId, host);
+  return host;
+}
+
+/** 内存里没有就查落盘映射复活;真没有返回 null。 */
+function findHost(sessionId: string): SessionHost | null {
+  const live = sessions.get(sessionId);
+  if (live) return live;
+  const stored = sessStore[sessionId];
+  if (!stored) return null;
+  console.log(`复活会话 [${sessionId.slice(0, 8)}] ${stored.cwd}(resume ${stored.sdkSessionId?.slice(0, 8) ?? '无'})`);
+  return makeHost(sessionId, stored.cwd, stored.sdkSessionId);
+}
 
 let ws: WebSocket | null = null;
 let backoff = 1000;
@@ -101,25 +226,30 @@ function connect(): void {
 async function handle(msg: RelayToCli): Promise<void> {
   switch (msg.t) {
     case 'task.new': {
-      const host = new SessionHost({
-        sessionId: msg.sessionId,
-        cwd: msg.cwd,
-        allowedTools: config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
-        permissionMode: config.permissionMode,
-        emit: (event) => up({ t: 'sess.event', sessionId: msg.sessionId, cwd: msg.cwd, event }),
-      });
-      sessions.set(msg.sessionId, host);
+      sessStore[msg.sessionId] = { cwd: msg.cwd, updatedAt: Date.now() };
+      saveSessStore();
+      const host = makeHost(msg.sessionId, msg.cwd);
       console.log(`新任务 [${msg.sessionId.slice(0, 8)}] ${msg.cwd}:${msg.prompt.slice(0, 60)}`);
       host.enqueue(msg.prompt);
       break;
     }
-    case 'task.msg':
-      sessions.get(msg.sessionId)?.enqueue(msg.prompt);
+    case 'task.msg': {
+      const host = findHost(msg.sessionId);
+      if (host) host.enqueue(msg.prompt);
+      else
+        up({
+          t: 'sess.event',
+          sessionId: msg.sessionId,
+          cwd: '',
+          event: { kind: 'status', status: 'error', detail: '此会话在设备上已失联,请开新任务', ts: Date.now() },
+        });
       break;
+    }
     case 'task.stop':
       await sessions.get(msg.sessionId)?.stop();
       break;
     case 'perm.decision':
+      // 不复活:权限请求本来就活在内存,重启后已不存在
       sessions.get(msg.sessionId)?.decide(msg.requestId, msg.allow);
       break;
     case 'http.req':
