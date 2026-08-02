@@ -97,6 +97,12 @@ importers:
       '@tether/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      ranui:
+        specifier: 0.4.2-alpha.2
+        version: 0.4.2-alpha.2
+      ranuts:
+        specifier: 0.4.0-alpha.1
+        version: 0.4.0-alpha.1
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^5.20260801.1
@@ -104,6 +110,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+      vite:
+        specifier: 'catalog:'
+        version: 6.4.3(@types/node@22.20.1)(tsx@4.23.1)
       wrangler:
         specifier: ^4.118.0
         version: 4.118.0(@cloudflare/workers-types@5.20260801.1)

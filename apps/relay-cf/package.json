@@ -5,15 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit"
+    "deploy": "bin/deploy.sh",
+    "typecheck": "tsc --noEmit && tsc -p web --noEmit",
+    "dev:web": "vite",
+    "build": "vite build"
   },
   "dependencies": {
-    "@tether/protocol": "workspace:*"
+    "@tether/protocol": "workspace:*",
+    "ranui": "0.4.2-alpha.2",
+    "ranuts": "0.4.0-alpha.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260801.1",
     "typescript": "catalog:",
-    "wrangler": "^4.118.0"
+    "wrangler": "^4.118.0",
+    "vite": "catalog:"
   }
 }

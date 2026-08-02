@@ -25,3 +25,5 @@ target/
 .dev.vars
 .wrangler/
 .tether-key.local
+wrangler.local.jsonc
+apps/relay-cf/public/
