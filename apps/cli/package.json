@@ -1,0 +1,28 @@
+{
+  "name": "tether-agent",
+  "version": "0.1.0",
+  "description": "tether 设备端 CLI:一条命令把这台机器接入你的 tether 中转，远程派活给 Claude Code",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "tether": "./bin/tether.js"
+  },
+  "engines": {
+    "node": ">=23"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.220",
+    "@tether/protocol": "workspace:*",
+    "ws": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/ws": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  }
+}
