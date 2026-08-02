@@ -126,8 +126,8 @@
 
 ## 测试与联调
 
-- `pnpm test`(仓库根) 跑全部 109 项：
-  - `apps/relay-cf`(72 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
+- `pnpm test`(仓库根) 跑全部 110 项：
+  - `apps/relay-cf`(73 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
     鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)、slash 补全过滤、
     设备查询路由 (回包只回发问方、离线立刻回 error)、导出格式 (围栏宽度/CSV 转义)。
     注意 0.20 起是 Vite 插件 `cloudflareTest()`,不再有 `defineWorkersConfig`。
