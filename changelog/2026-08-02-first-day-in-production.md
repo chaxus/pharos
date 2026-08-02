@@ -87,11 +87,47 @@ launchd 启动的进程 **stdin 是 `/dev/null`**。`npx` 一旦要解析/询问
 缺键回落英文。语音识别语种跟着界面语言走，并映射成完整 BCP 47 标签
 (`en` → `en-US`：只给 `en` 有的浏览器会拒识)。
 
-## 7. 仍然欠着的
+## 7. 第二轮反馈:两个真 bug 和一个反直觉的限流
 
-- **新栈零自动化测试**——最大缺口
-- `sess.load` 事件超 1MiB 会静默空白；events 表无裁剪
-- 权限请求挂起无超时；预览隧道不支持 WebSocket / HMR
-- `/api/login` 无速率限制
+**① 点停止后再发消息,永远停在"运行中"。**
+`stop()` 把 `stopped` 永久置真,之后每一轮 `runTurn` 开头就 `return` 掉;
+而中转那边已经按 `task.msg` 记了 user 事件、把状态标成 running——两边各自"正确",
+合起来就是会话假死。改成 generation 计数:stop 只作废*此刻排队中*的轮次,新消息照常开新一代。
+
+> **教训**:布尔标志表达"临时中断"几乎总是错的。中断有生命周期,布尔没有。
+
+**② 本机设了 `bypassPermissions`,远程还在反复问。**
+查 SDK 类型定义才找到根因,有两层:
+- SDK 会**过滤掉**来自设置文件的提权模式(`filterEscalatingDefaultMode`)
+- `bypassPermissions` 不配 `allowDangerouslySkipPermissions: true` 会**静默回落**成 `default`
+
+所以"不传 permissionMode = 跟随本机配置"这个假设是错的。现在显式读本机 settings 再传回去,
+信任分层照抄 CLI:`local > project > user`,其中 **project 层只认收紧、不认提权**——
+那个文件会被提交进仓库,克隆一个仓库不该就此获得在你机器上免批准执行的权限。
+
+**③ 限流:两次都是先写错再被自测打脸。**
+
+第一版把失败计数放内存里,注释还写着"DO 被驱逐等于计数清零,而那本身就需要时间"。
+实测连发 12 次错误密钥**全部放行**——因为开了 WebSocket Hibernation,DO 空闲就休眠,
+内存变量随之清零。改存 SQLite 才生效。
+
+第二版逻辑是"先查限流,再验密钥"。生效了,然后**把自己锁在外面 10 分钟**——
+这意味着任何人只要狂发错误请求,就能 DoS 掉唯一的合法用户。改成:
+密钥正确永远放行,只有失败路径才计数和拦截。
+
+> **共同点**:两次都是"写完觉得对",跑一下才发现反了。
+> 安全相关的代码尤其不能只靠推演——**它失效的时候是静默的**。
+
+## 8. 手机上的 slash 命令
+
+用户问"想看 `/model` 和 `/usage`,手机上有没有更方便的方式"。
+实测 Agent SDK 直接处理 prompt 里的斜杠命令(返回真实用量报告),
+于是在会话页输入框上方加了一排 chip:`/usage` `/model` `/context` `/compact`,点一下就发。
+要带参数(`/model opus`)在输入框里自己打。
+
+## 9. 仍然欠着的
+
+- **新栈零自动化测试**——最大缺口,而 §7 那三条全是"跑一下才发现反了"的类型
+- 预览隧道不支持 WebSocket / HMR
 - feed 不显示 tool_result(只显示 tool_use)
-- Mac mini 尚未接入；`tether-agent` 尚未发 npm(目前要 clone 仓库)
+- Mac mini 尚未接入;npm 包名已就位(`@alixex/tether-agent`)但尚未发布
