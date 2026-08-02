@@ -1,0 +1,172 @@
+/**
+ * Turning a session into a file you can keep.
+ *
+ * Two formats, because they answer different questions. The raw `.jsonl` is exactly what
+ * the agent wrote — every field, replayable, and the one to keep if the export might ever
+ * be fed back into tooling. The Markdown is for reading: prompts, replies, and which tools
+ * ran, with the machinery left out.
+ *
+ * Both are built from the device's transcript rather than the relay's copy of the feed,
+ * so an export is complete even where the board's history was trimmed.
+ */
+import { formatDate } from 'ranuts/utils';
+
+/** The subset of a transcript line this module renders. */
+interface TranscriptLine {
+  type?: string;
+  timestamp?: string;
+  cwd?: string;
+  message?: {
+    role?: string;
+    model?: string;
+    content?: unknown;
+    usage?: {
+      input_tokens?: number;
+      output_tokens?: number;
+      cache_read_input_tokens?: number;
+      cache_creation_input_tokens?: number;
+    };
+  };
+}
+
+interface Block {
+  type?: string;
+  text?: string;
+  name?: string;
+  input?: unknown;
+  content?: unknown;
+  is_error?: boolean;
+}
+
+const asBlocks = (content: unknown): Block[] => {
+  if (typeof content === 'string') return [{ type: 'text', text: content }];
+  return Array.isArray(content) ? (content as Block[]) : [];
+};
+
+/** A tool call in one line: the command, the path, whatever identifies it. */
+const toolLine = (block: Block): string => {
+  const input = (block.input ?? {}) as Record<string, unknown>;
+  for (const key of ['command', 'file_path', 'pattern', 'url']) {
+    if (typeof input[key] === 'string') return input[key];
+  }
+  const json = JSON.stringify(input);
+  return json.length > 160 ? json.slice(0, 160) + '…' : json;
+};
+
+/** Fenced code block, with a fence long enough to survive backticks in the content. */
+const fence = (body: string, lang = ''): string => {
+  const longest = [...body.matchAll(/`+/g)].reduce((n, m) => Math.max(n, m[0].length), 0);
+  const ticks = '`'.repeat(Math.max(3, longest + 1));
+  return `${ticks}${lang}\n${body}\n${ticks}`;
+};
+
+export interface TranscriptSummary {
+  markdown: string;
+  /** Totals across the session, for the export dialog to show before downloading. */
+  totals: { inputTokens: number; outputTokens: number; cacheReadTokens: number; messages: number };
+}
+
+/**
+ * Render a raw transcript as Markdown.
+ *
+ * Unparseable lines are skipped rather than aborting: a transcript being written to right
+ * now can end mid-line, and half a session is a far better export than an error.
+ */
+export function transcriptToMarkdown(raw: string, title: string): TranscriptSummary {
+  const totals = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, messages: 0 };
+  const out: string[] = [];
+  let cwd = '';
+  let firstStamp = '';
+
+  for (const line of raw.split('\n')) {
+    if (!line.trim()) continue;
+    let row: TranscriptLine;
+    try {
+      row = JSON.parse(line) as TranscriptLine;
+    } catch {
+      continue;
+    }
+    if (!cwd && row.cwd) cwd = row.cwd;
+    if (!firstStamp && row.timestamp) firstStamp = row.timestamp;
+
+    const usage = row.message?.usage;
+    if (usage) {
+      totals.inputTokens += usage.input_tokens ?? 0;
+      totals.outputTokens += usage.output_tokens ?? 0;
+      totals.cacheReadTokens += usage.cache_read_input_tokens ?? 0;
+    }
+
+    const stamp = row.timestamp ? formatDate(row.timestamp, 'HH:mm:ss') : '';
+    if (row.type === 'user') {
+      const blocks = asBlocks(row.message?.content);
+      const text = blocks
+        .filter((b) => b.type === 'text')
+        .map((b) => b.text ?? '')
+        .join('\n')
+        .trim();
+      // A "user" line with only tool_result blocks is the harness reporting back, not a person.
+      if (!text) continue;
+      totals.messages++;
+      out.push(`## 🧑 ${stamp}\n\n${text}\n`);
+    } else if (row.type === 'assistant') {
+      const parts: string[] = [];
+      for (const block of asBlocks(row.message?.content)) {
+        if (block.type === 'text' && block.text?.trim()) parts.push(block.text.trim());
+        else if (block.type === 'tool_use' && block.name) parts.push(`> 🔧 **${block.name}** — ${toolLine(block)}`);
+      }
+      if (!parts.length) continue;
+      totals.messages++;
+      const model = row.message?.model ? ` · ${row.message.model}` : '';
+      out.push(`## 🤖 ${stamp}${model}\n\n${parts.join('\n\n')}\n`);
+    }
+  }
+
+  const header = [
+    `# ${title || '(session)'}`,
+    '',
+    cwd ? `- Directory: \`${cwd}\`` : '',
+    firstStamp ? `- Started: ${formatDate(firstStamp)}` : '',
+    `- Messages: ${totals.messages}`,
+    `- Tokens: ${totals.inputTokens.toLocaleString()} in · ${totals.outputTokens.toLocaleString()} out · ${totals.cacheReadTokens.toLocaleString()} cache read`,
+    '',
+    '---',
+    '',
+  ]
+    .filter((l) => l !== '')
+    .join('\n');
+
+  return { markdown: `${header}\n${out.join('\n')}`, totals };
+}
+
+/** Token report as CSV, for dropping into a spreadsheet. */
+export function usageToCsv(rows: Array<Record<string, string | number>>): string {
+  if (!rows.length) return '';
+  const columns = Object.keys(rows[0]);
+  const escape = (value: string | number): string => {
+    const text = String(value);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return [columns.join(','), ...rows.map((row) => columns.map((c) => escape(row[c] ?? '')).join(','))].join('\n');
+}
+
+/** Hand a string to the browser as a file download. */
+export function download(filename: string, content: string, mime: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: `${mime};charset=utf-8` }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  // Revoking immediately can cancel the download in Safari; one turn of the loop is enough.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** `tether-2026-08-02-my-session.md` — sortable, and safe on every filesystem. */
+export function exportFilename(title: string, extension: string): string {
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'session';
+  return `tether-${formatDate(Date.now(), 'YYYY-MM-DD')}-${slug}.${extension}`;
+}

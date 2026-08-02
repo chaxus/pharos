@@ -51,6 +51,8 @@ export interface TunnelResponse {
 }
 
 const TUNNEL_TIMEOUT_MS = 20_000;
+/** Ceiling on parked log/usage queries; an export chunks serially, so this is generous. */
+const MAX_PENDING_DEV = 64;
 /** CLI reconnect backoff tops out at 30s; wait twice that before declaring sessions dead. */
 const OFFLINE_GRACE_MS = 75_000;
 
@@ -58,6 +60,12 @@ export class Hub extends DurableObject<Env> {
   private readonly store: HubStorage;
   /** In-flight preview requests. Memory-only: an in-flight request keeps the DO awake, and losing one just times out. */
   private pendingHttp = new Map<string, (r: TunnelResponse) => void>();
+  /**
+   * In-flight log/usage queries, mapped to the browser socket that asked. Memory-only
+   * for the same reason as pendingHttp — and bounded, because a device that accepts a
+   * query and never answers would otherwise leave an entry behind every time.
+   */
+  private pendingDev = new Map<string, WebSocket>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -175,6 +183,16 @@ export class Hub extends DurableObject<Env> {
         }
         break;
       }
+      case 'dev.res': {
+        // Back to whichever browser asked. Nothing is stored: logs and token counts
+        // live on the device, and a stale copy here would only be a worse answer.
+        const asker = this.pendingDev.get(msg.reqId);
+        if (asker) {
+          this.pendingDev.delete(msg.reqId);
+          this.sendWeb(asker, { t: 'dev.res', reqId: msg.reqId, res: msg.res });
+        }
+        break;
+      }
       case 'pong':
         break;
     }
@@ -241,10 +259,33 @@ export class Hub extends DurableObject<Env> {
         this.sendWeb(ws, { t: 'sess.history', sessionId: msg.sessionId, events, truncated });
         break;
       }
+      case 'dev.req': {
+        const cli = this.cliSocket(msg.deviceId);
+        if (!cli) {
+          this.sendWeb(ws, { t: 'dev.res', reqId: msg.reqId, res: { k: 'error', message: 'device offline' } });
+          return;
+        }
+        this.rememberDevRequest(msg.reqId, ws);
+        this.sendCli(cli, { t: 'dev.req', reqId: msg.reqId, req: msg.req });
+        break;
+      }
       case 'ping':
         this.sendWeb(ws, { t: 'pong' });
         break;
     }
+  }
+
+  /**
+   * Park a device query against the socket that asked for it, dropping the oldest if the
+   * map has grown past what any real user could have in flight. Map iteration is insertion
+   * ordered, so the first key is the oldest.
+   */
+  private rememberDevRequest(reqId: string, ws: WebSocket): void {
+    if (this.pendingDev.size >= MAX_PENDING_DEV) {
+      const oldest = this.pendingDev.keys().next().value;
+      if (oldest !== undefined) this.pendingDev.delete(oldest);
+    }
+    this.pendingDev.set(reqId, ws);
   }
 
   // ── Preview tunnel (called over RPC by the Worker) ─────────────────────

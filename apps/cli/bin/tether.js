@@ -1,3 +1,3 @@
 #!/usr/bin/env node
-// Node >= 23 原生支持运行 .ts(type stripping),所以入口不需要构建产物。
+// Node >= 23 runs .ts natively (type stripping), so this entry point needs no build step.
 import('../src/index.ts');

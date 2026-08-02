@@ -60,6 +60,16 @@ export function feedItem(store: Store, item: FeedItem) {
       return Div()
         .class('ev meta')
         .text(() => (ev.status === 'interrupted' ? t('feed.stopped') : t('feed.failed', { detail: ev.detail ?? '' })));
+    case 'usage': {
+      // One line per model the turn touched: input / output / cache read.
+      const line = ev.usage
+        .map(
+          (u) =>
+            `${u.model} ↑${u.inputTokens.toLocaleString()} ↓${u.outputTokens.toLocaleString()} ⟳${u.cacheReadTokens.toLocaleString()}`,
+        )
+        .join('  ·  ');
+      return Div().class('ev meta dim').text(line);
+    }
     case 'result': {
       const cost = ev.costUsd != null ? ` · $${ev.costUsd.toFixed(3)}` : '';
       const dur = ev.durationMs != null ? ` · ${Math.round(ev.durationMs / 1000)}s` : '';

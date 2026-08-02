@@ -1,5 +1,7 @@
 # @alixex/tether-agent — the device CLI
 
+[简体中文](./README.zh-CN.md)
+
 The only thing you install on a machine. It dials **out** to your
 [tether](https://github.com/chaxus/tether) relay, and when a task arrives it hosts the session
 locally through the Claude Agent SDK: messages stream back to the web console, tool calls that
@@ -8,25 +10,40 @@ carries the dev-server preview tunnel.
 
 No public IP, no open port, no VPN, no tunnel software.
 
-**Prerequisite:** `claude` is installed and signed in on this machine. The SDK reuses that
-login — **no API key needed** (verified in practice).
+**Requirements:** Node ≥ 23 (the CLI ships TypeScript and runs it through native type stripping),
+and `claude` installed and signed in on this machine. The SDK reuses that login — **no API key
+needed** (verified in practice).
 
-## Usage
+## Install
 
 ```bash
-# from a checkout of the repo
-pnpm --filter tether-agent start
-# the first run asks for the relay URL and key, saves ~/.tether.json, then connects
+# try it once
+npx @alixex/tether-agent@beta
 
-# keep it running (recommended — the machine has to stay online while you are out):
-cd apps/cli && npx tsx src/index.ts install
-# a launchd service: starts at login, restarts on crash, independent of any terminal.
-# log: ~/Library/Logs/tether.log · remove it with `... uninstall`
+# or install for real — needed if you want the background service
+npm i -g @alixex/tether-agent@beta
+tether
 ```
 
-Implementation note for the service: the plist runs the absolute path of the node that
-installed it, executing TypeScript directly (Node ≥ 23). Never `npx` — under launchd stdin is
-`/dev/null`, so the first time npx wants to ask anything it hangs forever.
+The first run asks for the relay URL and access key, saves them to `~/.tether.json`, then
+connects and waits for tasks.
+
+To keep it running — the machine has to stay online while you are out:
+
+```bash
+tether install     # launchd service (macOS): starts at login, restarts on crash,
+                   # independent of any terminal. Remove it with `tether uninstall`.
+```
+
+Log: `~/Library/Logs/tether.log`.
+
+Install globally before `tether install`. The generated plist points at the directory the CLI
+was launched from, and an `npx` run lives in a cache directory that npm may prune — the service
+would then silently stop coming back. Two more implementation details of that plist, both
+learned the hard way: it runs the **absolute path** of the node that installed it (never `npx` —
+under launchd stdin is `/dev/null`, so the first prompt hangs forever), and it pipes through
+`tee` rather than using `StandardOutPath`, because Node block-buffers into a file and the log
+would stay empty.
 
 ## Commands
 
@@ -46,14 +63,6 @@ from, remembered sessions, service state) and never prints the access key.
 Set `TETHER_URL` and `TETHER_KEY` in the environment to configure without prompting. When
 stdin is not a terminal — a service, a CI job, another agent — those two are required: the CLI
 exits with code 2 and an explanation rather than waiting for an answer nobody can give.
-
-## Session persistence
-
-- Event history lives in the relay's SQLite, independent of the device, replayable at any time.
-- The tether-session → SDK-session map is stored in `~/.tether-sessions.json` (most recent 200).
-  After a CLI restart, a message for an old session **revives and resumes it** with its context.
-- Permission requests do not survive a restart: anything pending is dropped, and sending the
-  message again re-triggers it.
 
 ## Configuration — `~/.tether.json`
 
@@ -91,6 +100,20 @@ exits with code 2 and an explanation rather than waiting for an answer nobody ca
 
 At session start the CLI prints the mode actually in effect and where it came from, e.g.
 `permission mode bypassPermissions (from user)` — check the log when in doubt.
+
+## Session persistence
+
+- Event history lives in the relay's SQLite, independent of the device, replayable at any time.
+- The tether-session → SDK-session map is stored in `~/.tether-sessions.json` (most recent 200).
+  After a CLI restart, a message for an old session **revives and resumes it** with its context.
+- Permission requests do not survive a restart: anything pending is dropped, and sending the
+  message again re-triggers it.
+
+## Security
+
+This CLI lets a remote agent run commands and edit files on your machine. Deploy it with the
+same care you would an exposed SSH port — see
+[SECURITY.md](https://github.com/chaxus/tether/blob/main/SECURITY.md).
 
 ## License
 
