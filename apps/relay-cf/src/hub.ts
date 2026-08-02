@@ -22,6 +22,7 @@ import {
   type PermissionRequest,
   type SessionStatus,
 } from '@alixex/tether-protocol';
+import { deferred, withTimeout } from 'ranuts/utils';
 import { HubStorage } from './storage.ts';
 
 export interface Env {
@@ -161,11 +162,10 @@ export class Hub extends DurableObject<Env> {
         this.recordEvent(deviceId, msg.sessionId, msg.cwd, msg.event);
         break;
       case 'http.res': {
-        const pending = this.pendingHttp.get(msg.reqId);
-        if (pending) {
+        const resolve = this.pendingHttp.get(msg.reqId);
+        if (resolve) {
           this.pendingHttp.delete(msg.reqId);
-          clearTimeout(pending.timer);
-          pending.resolve({ status: msg.status, headers: msg.headers, bodyB64: msg.bodyB64 });
+          resolve({ status: msg.status, headers: msg.headers, bodyB64: msg.bodyB64 });
         }
         break;
       }
@@ -254,15 +254,15 @@ export class Hub extends DurableObject<Env> {
     if (!cli) return { status: 502, headers: { 'content-type': 'text/plain' }, bodyB64: btoa('device offline') };
 
     const reqId = crypto.randomUUID();
-    const result = new Promise<TunnelResponse>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingHttp.delete(reqId);
-        reject(new Error('tunnel timeout'));
-      }, TUNNEL_TIMEOUT_MS) as unknown as number;
-      this.pendingHttp.set(reqId, { resolve, reject, timer });
-    });
+    const pending = deferred<TunnelResponse>();
+    this.pendingHttp.set(reqId, pending.resolve);
     this.sendCli(cli, { t: 'http.req', reqId, port, method, path, headers, bodyB64 });
-    return result;
+    // withTimeout always clears its timer, including when the response wins the
+    // race — the hand-rolled version leaked one per request.
+    return withTimeout(pending.promise, TUNNEL_TIMEOUT_MS, {
+      message: 'tunnel timeout',
+      onTimeout: () => this.pendingHttp.delete(reqId),
+    });
   }
 
   // ── Login rate limit (called over RPC by the Worker) ───────────────────

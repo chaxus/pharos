@@ -9,6 +9,7 @@
  * the turn stays parked until someone on the web decides.
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
+import { deferred, withTimeoutFallback } from 'ranuts/utils';
 import type { SessionEvent } from '@alixex/tether-protocol';
 import type { ResolvedPermission } from './claude-settings.ts';
 
@@ -152,15 +153,11 @@ export class SessionHost {
             });
             // Time it out: without this the turn hangs forever, the board shows
             // "awaiting approval" indefinitely, and the SDK subprocess stays pinned.
-            const allow = await new Promise<boolean>((resolve) => {
-              const timer = setTimeout(() => {
-                if (this.pendingPerms.delete(requestId)) resolve(false);
-              }, PERMISSION_TIMEOUT_MS);
-              this.pendingPerms.set(requestId, (v) => {
-                clearTimeout(timer);
-                resolve(v);
-              });
-            });
+            const pending = deferred<boolean>();
+            this.pendingPerms.set(requestId, pending.resolve);
+            const allow = await withTimeoutFallback(pending.promise, PERMISSION_TIMEOUT_MS, false, () =>
+              this.pendingPerms.delete(requestId),
+            );
             this.emit({ kind: 'decision', requestId, allow, ts: Date.now() });
             return allow
               ? { behavior: 'allow' as const, updatedInput: input as Record<string, unknown> }

@@ -1,22 +1,9 @@
-// 生成 tether PWA 图标(纯 node,零依赖 PNG 编码)
-// 图形:深底圆角方 + 两个节点被一条线相连(tether = 拴绳)
+// Generates the tether PWA icons: a rounded dark square with two nodes joined
+// by a line (tether = a line between two things). PNG is encoded by hand — the
+// only dependency is ranuts for crc32.
 import { deflateSync } from 'node:zlib';
+import { crc32 } from 'ranuts/utils';
 import { writeFileSync } from 'node:fs';
-
-function crc32(buf) {
-  let table = crc32.table;
-  if (!table) {
-    table = crc32.table = new Int32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      table[n] = c;
-    }
-  }
-  let c = 0xffffffff;
-  for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function chunk(type, data) {
   const len = Buffer.alloc(4);
