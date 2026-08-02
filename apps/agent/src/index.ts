@@ -10,7 +10,7 @@
 
 import { hostname } from 'node:os';
 import WebSocket from 'ws';
-import { PROTOCOL_VERSION, parseMessage, type AgentToRelay, type RelayToAgent } from '@tether/protocol';
+import { PROTOCOL_VERSION, parseMessage, type AgentToRelay, type RelayToAgent } from '@alixex/tether-protocol';
 
 const RELAY_URL = requireEnv('RELAY_URL');
 // 多租户：每台设备一枚独立可吊销令牌（DEVICE_TOKEN）。deviceId/name 由中转按令牌查库确定，

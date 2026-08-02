@@ -22,7 +22,7 @@ import {
   type DeviceSummary,
   type PermissionRequest,
   type SessionStatus,
-} from '@tether/protocol';
+} from '@alixex/tether-protocol';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -44,6 +44,19 @@ interface PendingHttp {
 }
 
 const SNAPSHOT_SESSION_LIMIT = 50;
+/**
+ * 一次 sess.load 最多回多少字节的事件。
+ * DO 的 WebSocket 单帧上限是 1 MiB,超了会**静默丢帧**——网页那边表现为一片空白,
+ * 没有任何报错。所以宁可少回一些:从最新往回取,取到接近上限就停,前面的省略。
+ */
+const HISTORY_BYTE_BUDGET = 700_000;
+/** 单条事件超过这个长度就截断(一条超长 tool 输出不该挤掉整段历史)。 */
+const EVENT_TEXT_CAP = 20_000;
+/** 每个会话保留的事件条数上限,超出的从最旧开始删,防止 DO 存储无限膨胀。 */
+const EVENTS_PER_SESSION_CAP = 1500;
+/** 登录限流:同一窗口内失败这么多次就拒绝再试。 */
+const LOGIN_WINDOW_MS = 10 * 60_000;
+const LOGIN_MAX_FAILS = 10;
 const TUNNEL_TIMEOUT_MS = 20_000;
 /** 设备掉线宽限期:CLI 重连退避最长 30s,超过它两倍还没回来才把会话判死。 */
 const OFFLINE_GRACE_MS = 75_000;
@@ -78,6 +91,7 @@ export class Hub extends DurableObject<Env> {
           json TEXT NOT NULL,
           PRIMARY KEY (session_id, seq)
         );
+        CREATE TABLE IF NOT EXISTS login_fails (ts INTEGER NOT NULL);
       `);
       // 已上线的库缺新列时补上(SQLite 没有 ADD COLUMN IF NOT EXISTS)
       try {
@@ -229,8 +243,9 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** 落库一条会话事件,维护会话行状态,并扇出给所有网页。 */
-  private recordEvent(deviceId: string, sessionId: string, cwd: string, event: SessionEvent): void {
+  private recordEvent(deviceId: string, sessionId: string, cwd: string, rawEvent: SessionEvent): void {
     const now = Date.now();
+    const event = capEvent(rawEvent);
     const seqRow = this.ctx.storage.sql
       .exec<{ next: number }>(`SELECT COALESCE(MAX(seq), -1) + 1 AS next FROM events WHERE session_id = ?`, sessionId)
       .one();
@@ -240,6 +255,14 @@ export class Hub extends DurableObject<Env> {
       seqRow.next,
       JSON.stringify(event),
     );
+    // 滚动裁剪:长会话不该把 DO 存储撑爆。删最旧的,保留最近 EVENTS_PER_SESSION_CAP 条。
+    if (seqRow.next >= EVENTS_PER_SESSION_CAP) {
+      this.ctx.storage.sql.exec(
+        `DELETE FROM events WHERE session_id = ? AND seq <= ?`,
+        sessionId,
+        seqRow.next - EVENTS_PER_SESSION_CAP,
+      );
+    }
 
     // 会话行可能还不存在(CLI 侧主动上报的会话,如 task.new 前的兜底)
     const title = event.kind === 'user' ? event.text.slice(0, 80) : '';
@@ -358,11 +381,21 @@ export class Hub extends DurableObject<Env> {
         break;
       }
       case 'sess.load': {
-        const events = this.ctx.storage.sql
-          .exec<{ json: string }>(`SELECT json FROM events WHERE session_id = ? ORDER BY seq`, msg.sessionId)
-          .toArray()
-          .map((r) => JSON.parse(r.json) as SessionEvent);
-        this.sendTo(ws, { t: 'sess.history', sessionId: msg.sessionId, events });
+        // 从**最新**往回取,累到字节预算就停——超过 DO 的 1 MiB 单帧上限会静默丢帧,
+        // 网页表现为整页空白且无任何报错(踩过)。宁可少给早期历史。
+        const rows = this.ctx.storage.sql
+          .exec<{ json: string }>(`SELECT json FROM events WHERE session_id = ? ORDER BY seq DESC`, msg.sessionId)
+          .toArray();
+        const picked: SessionEvent[] = [];
+        let bytes = 0;
+        for (const r of rows) {
+          bytes += r.json.length;
+          if (bytes > HISTORY_BYTE_BUDGET) break;
+          picked.push(JSON.parse(r.json) as SessionEvent);
+        }
+        picked.reverse(); // 取的时候是倒序,回给网页要按时间正序
+        const truncated = picked.length < rows.length;
+        this.sendTo(ws, { t: 'sess.history', sessionId: msg.sessionId, events: picked, truncated });
         break;
       }
       case 'ping':
@@ -475,5 +508,42 @@ export class Hub extends DurableObject<Env> {
     } catch {
       /* ignore */
     }
+  }
+
+  // ── 登录限流(Worker 经 RPC 调用) ────────────────────────────────────
+  /**
+   * 记一次登录失败。
+   *
+   * **必须落库、不能只放内存**:开了 WebSocket Hibernation 之后,DO 空闲就会休眠,
+   * 内存变量随之清零,构造函数重新跑——放内存里的计数器几乎每次都是 0,
+   * 限流形同虚设(实测:连发 12 次错误密钥依然全部放行)。
+   */
+  async noteLoginFailure(): Promise<void> {
+    const now = Date.now();
+    this.ctx.storage.sql.exec(`DELETE FROM login_fails WHERE ts < ?`, now - LOGIN_WINDOW_MS);
+    this.ctx.storage.sql.exec(`INSERT INTO login_fails (ts) VALUES (?)`, now);
+  }
+
+  async isLoginBlocked(): Promise<boolean> {
+    const now = Date.now();
+    this.ctx.storage.sql.exec(`DELETE FROM login_fails WHERE ts < ?`, now - LOGIN_WINDOW_MS);
+    const n = this.ctx.storage.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fails`).one().n;
+    return n >= LOGIN_MAX_FAILS;
+  }
+}
+
+/** 超长文本落库前截断:一条巨大的工具输出不该挤掉整段可回放的历史。 */
+function capEvent(e: SessionEvent): SessionEvent {
+  const cut = (s: string) => (s.length > EVENT_TEXT_CAP ? s.slice(0, EVENT_TEXT_CAP) + '…[已截断]' : s);
+  switch (e.kind) {
+    case 'user':
+    case 'text':
+      return e.text.length > EVENT_TEXT_CAP ? { ...e, text: cut(e.text) } : e;
+    case 'tool':
+      return e.summary.length > EVENT_TEXT_CAP ? { ...e, summary: cut(e.summary) } : e;
+    case 'result':
+      return e.summary.length > EVENT_TEXT_CAP ? { ...e, summary: cut(e.summary) } : e;
+    default:
+      return e;
   }
 }

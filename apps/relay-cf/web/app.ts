@@ -18,10 +18,17 @@ import type {
   PermissionRequest,
   RelayToWebCtl,
   WebToRelayCtl,
-} from '@tether/protocol';
+} from '@alixex/tether-protocol';
 
 /** 本仓库地址 (导航栏 GitHub 入口)。 */
 const REPO_URL = 'https://github.com/chaxus/tether';
+
+/**
+ * 会话里的斜杠命令快捷键。Agent SDK 会把 prompt 里的 slash command 当命令处理
+ * (实测 /usage /model 都能拿到真实输出),所以手机上不用打字也能查这些。
+ * 想带参数(如 `/model opus`)在输入框里自己打即可。
+ */
+const SLASH_CHIPS = ['/usage', '/model', '/context', '/compact'] as const;
 
 interface ActiveSess {
   sessionId: string;
@@ -144,6 +151,10 @@ export function mountApp(): void {
           if (sess()?.sessionId === msg.sessionId) {
             setFeed([]);
             setDecided({});
+            // 历史被字节预算截断时明说,免得用户以为前面的消息丢了
+            if (msg.truncated) {
+              setFeed([{ k: feedKey++, ev: { kind: 'status', status: 'error', detail: t('feed.truncated'), ts: 0 } }]);
+            }
             msg.events.forEach(appendEvent);
           }
           break;
@@ -227,6 +238,14 @@ export function mountApp(): void {
       send({ t: 'task.msg', deviceId: cur.deviceId, sessionId: cur.sessionId, prompt: text });
       input.value = '';
       input.style.height = '';
+      setWorking('sent');
+    }
+
+    /** 斜杠命令直接发出去(手机上少打一次字);要带参数就在输入框里自己写。 */
+    function sendSlash(cmd: string): void {
+      const cur = sess();
+      if (!cur) return;
+      send({ t: 'task.msg', deviceId: cur.deviceId, sessionId: cur.sessionId, prompt: cmd });
       setWorking('sent');
     }
 
@@ -482,6 +501,17 @@ export function mountApp(): void {
                   const w = working();
                   return w ? t(WORKING_KEY[w]) : '';
                 }),
+              ),
+            // 斜杠命令快捷条:手机上查用量/模型不用打字
+            Div()
+              .class('slash-bar')
+              .children(
+                ...SLASH_CHIPS.map((c) =>
+                  View('button')
+                    .class('chip')
+                    .text(c)
+                    .on('click', () => sendSlash(c)),
+                ),
               ),
             Div()
               .class('composer')

@@ -1,7 +1,6 @@
 {
-  "name": "@tether/protocol",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@alixex/tether-protocol",
+  "version": "0.1.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,5 +10,18 @@
   },
   "devDependencies": {
     "typescript": "catalog:"
-  }
+  },
+  "license": "MIT",
+  "description": "tether wire protocol types — single source of truth shared by relay, CLI and web.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chaxus/tether.git",
+    "directory": "packages/protocol"
+  },
+  "files": [
+    "src"
+  ]
 }

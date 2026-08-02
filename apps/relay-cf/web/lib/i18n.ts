@@ -60,6 +60,7 @@ const en = {
   'feed.done': '✓ Done',
   'feed.resultFailed': '✕ Failed',
   'composer.placeholder': 'Continue the conversation…',
+  'feed.truncated': 'Earlier messages omitted (history too long)',
 
   // 新任务
   'task.title': 'New task',
@@ -135,6 +136,7 @@ const zhCN: Record<MsgKey, string> = {
   'feed.done': '✓ 完成',
   'feed.resultFailed': '✕ 失败',
   'composer.placeholder': '继续对话…',
+  'feed.truncated': '更早的消息已省略(历史过长)',
 
   // 新任务
   'task.title': '新任务',

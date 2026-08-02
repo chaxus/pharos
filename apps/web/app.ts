@@ -6,7 +6,7 @@
  */
 
 import { createRoot, signal, Div, View, For, Show } from 'ranui/builder';
-import type { DeviceInfo } from '@tether/protocol';
+import type { DeviceInfo } from '@alixex/tether-protocol';
 import { RelayClient, type ConnStatus } from '@/lib/relay';
 import { mountTerminal, type MountedTerminal } from '@/lib/terminal';
 import { config, relayApi } from '@/lib/config';

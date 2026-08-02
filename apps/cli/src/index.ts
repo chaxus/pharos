@@ -17,8 +17,9 @@ import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import WebSocket from 'ws';
-import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@tether/protocol';
+import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/tether-protocol';
 import { SessionHost } from './session.ts';
+import { resolvePermissionMode } from './claude-settings.ts';
 
 const CONFIG_PATH = join(homedir(), '.tether.json');
 /** 只读类工具免批准;写/执行类(Bash、Edit、Write…)一律走网页批准。 */
@@ -163,11 +164,14 @@ function saveSessStore(): void {
 
 /** 建会话托管;新会话和复活旧会话都走这里。 */
 function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string): SessionHost {
+  // 每个会话按它自己的 cwd 解析一次(项目里的 .claude/settings.local.json 可能不同)
+  const perm = resolvePermissionMode(config.permissionMode, cwd);
+  console.log(`  权限模式 ${perm.mode}(来自 ${perm.source})`);
   const host = new SessionHost({
     sessionId,
     cwd,
     allowedTools: config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
-    permissionMode: config.permissionMode,
+    perm,
     initialSdkSessionId,
     emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
     onSdkSession: (sdkSessionId) => {
