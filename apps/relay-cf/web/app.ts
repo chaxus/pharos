@@ -577,13 +577,13 @@ export function mountApp(): void {
                   return w ? t(WORKING_KEY[w]) : '';
                 }),
               ),
-            // 整个输入区。菜单要浮在它上方,所以由它当定位基准——
-            // 菜单**不能**塞进 .slash-bar:那个有 overflow-x:auto,会把浮出去的部分裁掉
-            // (第一版就是这么写的,菜单渲染出来了却看不见)。
+            // 整个输入区。菜单要浮在它上方，所以由它当定位基准——
+            // 菜单**不能**塞进 .slash-bar:那个有 overflow-x:auto，会把浮出去的部分裁掉
+            // (第一版就是这么写的，菜单渲染出来了却看不见)。
             Div()
               .class('composer-area')
               .children(
-                // 输入 `/` 时的命令补全(和 Claude Code / Codex 的输入框一个路子)
+                // 输入 `/` 时的命令补全 (和 Claude Code / Codex 的输入框一个路子)
                 Div()
                   .class(() => (menu().length ? 'slash-menu show' : 'slash-menu'))
                   .children(
@@ -593,7 +593,7 @@ export function mountApp(): void {
                       render: (c) =>
                         Div()
                           .class(() => (menu()[menuIdx()]?.name === c.name ? 'slash-item active' : 'slash-item'))
-                          // mousedown 而不是 click:click 之前 textarea 会先失焦,菜单就被关掉了
+                          // mousedown 而不是 click:click 之前 textarea 会先失焦，菜单就被关掉了
                           .on('mousedown', (e) => {
                             e.preventDefault();
                             pickCommand(c);
@@ -606,7 +606,7 @@ export function mountApp(): void {
                           ),
                     }),
                   ),
-                // 斜杠命令快捷条:手机上查用量/模型不用打字
+                // 斜杠命令快捷条：手机上查用量/模型不用打字
                 Div()
                   .class('slash-bar')
                   .children(
