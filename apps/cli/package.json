@@ -1,5 +1,5 @@
 {
-  "name": "tether-agent",
+  "name": "@alixex/tether-agent",
   "version": "0.1.0",
   "description": "tether 设备端 CLI:一条命令把这台机器接入你的 tether 中转，远程派活给 Claude Code",
   "license": "MIT",
@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.220",
-    "@tether/protocol": "workspace:*",
+    "@alixex/tether-protocol": "workspace:*",
     "ws": "catalog:"
   },
   "devDependencies": {
@@ -24,5 +24,26 @@
     "@types/ws": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:"
-  }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chaxus/tether.git",
+    "directory": "apps/cli"
+  },
+  "keywords": [
+    "claude",
+    "claude-code",
+    "agent",
+    "remote",
+    "mobile",
+    "cli"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ]
 }

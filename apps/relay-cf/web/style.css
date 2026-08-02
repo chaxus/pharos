@@ -382,6 +382,31 @@ textarea {
   background: var(--ran-amber-600);
 }
 
+/* 斜杠命令快捷条:横向可滚,手机上一屏放不下也不挤压输入区 */
+.slash-bar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.slash-bar::-webkit-scrollbar {
+  display: none;
+}
+.slash-bar .chip {
+  flex: none;
+  font-size: 13px;
+  font-family: ui-monospace, monospace;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  color: var(--ran-gray-900);
+  transition: background 0.15s;
+}
+.slash-bar .chip:hover {
+  background: var(--ran-gray-alpha-200);
+}
+
 .composer {
   display: flex;
   gap: 8px;

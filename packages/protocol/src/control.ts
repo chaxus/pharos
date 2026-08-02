@@ -93,6 +93,7 @@ export type WebToRelayCtl =
 export type RelayToWebCtl =
   | { t: 'snapshot'; devices: DeviceSummary[] }
   | { t: 'sess.event'; deviceId: string; sessionId: string; cwd: string; event: SessionEvent }
-  | { t: 'sess.history'; sessionId: string; events: SessionEvent[] }
+  // truncated = 历史太长,只回了靠后的一段(早期事件被省略)
+  | { t: 'sess.history'; sessionId: string; events: SessionEvent[]; truncated?: boolean }
   | { t: 'error'; message: string }
   | { t: 'pong' };

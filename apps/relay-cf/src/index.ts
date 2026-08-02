@@ -67,7 +67,16 @@ function safeEqual(a: string, b: string): boolean {
 
 async function login(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { key?: string } | null;
-  if (!body?.key || !safeEqual(body.key, env.TETHER_KEY)) return deny();
+  // 密钥对就放行,**限流不拦正确密钥**:否则谁都能靠狂发错误请求把主人锁在门外
+  // (第一版就是先查限流再验密钥,自测时把自己锁了 10 分钟,是真的 DoS 面)。
+  if (!body?.key || !safeEqual(body.key, env.TETHER_KEY)) {
+    await hub(env).noteLoginFailure();
+    // 失败且已超阈值:回 429,让自动化爆破工具退避
+    if (await hub(env).isLoginBlocked()) {
+      return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
+    }
+    return deny();
+  }
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
   return new Response(null, {
     status: 204,

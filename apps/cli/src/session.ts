@@ -6,7 +6,8 @@
  * 权限:canUseTool 回调挂起 → 上报 permission 事件 → 等网页上的人拍板 → 放行/拒绝。
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { SessionEvent } from '@tether/protocol';
+import type { SessionEvent } from '@alixex/tether-protocol';
+import type { ResolvedPermission } from './claude-settings.ts';
 
 /** SDK 消息的最小结构视图(只取我们要用的字段,避免绑死具体版本的类型导出)。 */
 interface SdkMessage {
@@ -24,17 +25,16 @@ interface ActiveQuery {
   [Symbol.asyncIterator](): AsyncIterator<SdkMessage>;
 }
 
+/** 权限请求挂多久没人管就自动拒绝(人在外面,可能看到通知又走开了)。 */
+const PERMISSION_TIMEOUT_MS = 30 * 60_000;
+
 export interface SessionHostOptions {
   sessionId: string;
   cwd: string;
   /** 无需批准即可放行的工具(只读类默认全开,写/执行类走网页批准)。 */
   allowedTools: string[];
-  /**
-   * 不设 = 跟随设备本地 Claude 配置(SDK 默认加载 user/project/local settings,
-   * 本机 permissions.defaultMode / allow 规则原样生效——本机免批的远程也免批)。
-   * 设了则强制覆盖,如 'default' = 所有未放行工具都推到网页批准。
-   */
-  permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
+  /** 已解析好的权限模式(来源见 claude-settings.ts:tether 配置 > 本机 local > 本机 user)。 */
+  perm: ResolvedPermission;
   emit: (event: SessionEvent) => void;
   /** 复活旧会话时传入之前记下的 SDK session id,首轮即 resume。 */
   initialSdkSessionId?: string;
@@ -46,28 +46,36 @@ export class SessionHost {
   readonly sessionId: string;
   readonly cwd: string;
   private readonly allowedTools: string[];
-  private readonly permissionMode: SessionHostOptions['permissionMode'];
+  private readonly perm: ResolvedPermission;
   private readonly emit: (event: SessionEvent) => void;
   private readonly onSdkSession: ((sdkSessionId: string) => void) | undefined;
   private sdkSessionId: string | undefined;
   private active: ActiveQuery | null = null;
   private chain: Promise<void> = Promise.resolve();
   private readonly pendingPerms = new Map<string, (allow: boolean) => void>();
-  private stopped = false;
+  /** 轮次代号:每次 enqueue/stop 都 +1,用来作废"停止那一刻还排在队里"的轮次。 */
+  private generation = 0;
 
   constructor(opts: SessionHostOptions) {
     this.sessionId = opts.sessionId;
     this.cwd = opts.cwd;
     this.allowedTools = opts.allowedTools;
-    this.permissionMode = opts.permissionMode;
+    this.perm = opts.perm;
     this.emit = opts.emit;
     this.onSdkSession = opts.onSdkSession;
     this.sdkSessionId = opts.initialSdkSessionId;
   }
 
-  /** 追加一轮(首轮或后续消息)。串行排队,立即返回。 */
+  /**
+   * 追加一轮(首轮或后续消息)。串行排队,立即返回。
+   *
+   * 新消息**总是**开启新一代:点过停止之后再发消息要能正常跑
+   * (之前 stop 把 stopped 永久置真,后续消息全被 runTurn 开头吞掉,
+   *  而网页那边因为 user 事件已记录,状态卡在"运行中"——真实踩过)。
+   */
   enqueue(prompt: string): void {
-    this.chain = this.chain.then(() => this.runTurn(prompt)).catch(() => {});
+    const gen = ++this.generation;
+    this.chain = this.chain.then(() => this.runTurn(prompt, gen)).catch(() => {});
   }
 
   decide(requestId: string, allow: boolean): void {
@@ -78,8 +86,9 @@ export class SessionHost {
     }
   }
 
+  /** 中断当前轮次,并作废此刻还排在队里的旧轮次;之后新发的消息不受影响。 */
   async stop(): Promise<void> {
-    this.stopped = true;
+    this.generation++;
     // 挂着的权限请求按"拒绝"落地,否则 SDK 轮次永远悬着
     for (const [id, resolve] of this.pendingPerms) {
       this.pendingPerms.delete(id);
@@ -93,8 +102,12 @@ export class SessionHost {
     this.emit({ kind: 'status', status: 'interrupted', ts: Date.now() });
   }
 
-  private async runTurn(prompt: string): Promise<void> {
-    if (this.stopped) return;
+  private async runTurn(prompt: string, gen: number): Promise<void> {
+    // 排队期间被 stop 掉了:丢弃,并把状态收敛掉,免得网页一直转圈
+    if (gen !== this.generation) {
+      this.emit({ kind: 'status', status: 'interrupted', ts: Date.now() });
+      return;
+    }
     this.emit({ kind: 'status', status: 'running', ts: Date.now() });
     const started = Date.now();
     try {
@@ -104,9 +117,12 @@ export class SessionHost {
           cwd: this.cwd,
           resume: this.sdkSessionId,
           allowedTools: this.allowedTools,
-          // 不传 permissionMode = 尊重本机 claude 配置(见 SessionHostOptions 注释);
-          // canUseTool 只兜"本机配置仍会询问"的那部分,推到网页批准
-          ...(this.permissionMode ? { permissionMode: this.permissionMode } : {}),
+          // 显式传本机解析出来的权限模式:光靠 SDK 自己读 settings 是不够的——
+          // 提权模式(bypassPermissions 等)会被 SDK 的信任过滤丢掉,
+          // 且 bypassPermissions 不配 allowDangerouslySkipPermissions 会静默回落成 default,
+          // 症状就是"本机明明免批准,远程还一直问"。详见 claude-settings.ts。
+          permissionMode: this.perm.mode,
+          ...(this.perm.allowDangerouslySkipPermissions ? { allowDangerouslySkipPermissions: true } : {}),
           canUseTool: async (toolName: string, input: unknown) => {
             const requestId = crypto.randomUUID();
             this.emit({
@@ -114,7 +130,17 @@ export class SessionHost {
               req: { requestId, tool: toolName, summary: summarize(toolName, input) },
               ts: Date.now(),
             });
-            const allow = await new Promise<boolean>((resolve) => this.pendingPerms.set(requestId, resolve));
+            // 加超时:人可能看完手机就忘了批,没有超时的话这一轮会永远悬着,
+            // 会话在看板上永远停在"等批准",而且 SDK 侧的子进程也一直占着。
+            const allow = await new Promise<boolean>((resolve) => {
+              const timer = setTimeout(() => {
+                if (this.pendingPerms.delete(requestId)) resolve(false);
+              }, PERMISSION_TIMEOUT_MS);
+              this.pendingPerms.set(requestId, (v) => {
+                clearTimeout(timer);
+                resolve(v);
+              });
+            });
             this.emit({ kind: 'decision', requestId, allow, ts: Date.now() });
             return allow
               ? { behavior: 'allow' as const, updatedInput: input as Record<string, unknown> }
@@ -153,7 +179,8 @@ export class SessionHost {
         }
       }
     } catch (e) {
-      if (!this.stopped) {
+      // 被 stop 打断时 SDK 也会抛,那是预期内的,别报成错误
+      if (gen === this.generation) {
         this.emit({
           kind: 'status',
           status: 'error',

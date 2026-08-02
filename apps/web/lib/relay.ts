@@ -10,7 +10,7 @@ import {
   type DeviceInfo,
   type RelayToWeb,
   type WebToRelay,
-} from '@tether/protocol';
+} from '@alixex/tether-protocol';
 
 export type ConnStatus = 'connecting' | 'open' | 'closed';
 
