@@ -8,7 +8,7 @@
  * Created once inside `createRoot` (see app.ts) rather than at module scope,
  * so signals are owned by a reactive root and get disposed with it.
  */
-import { signal, createRef, type Ref } from 'ranui/builder';
+import { signal, createRef } from 'ranui/builder';
 import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
 import { matchCommands, type SlashCommand } from './lib/commands.ts';
@@ -375,6 +375,3 @@ export function createStore() {
     deviceName,
   };
 }
-
-/** Ref holder type re-exported so views can type their props. */
-export type { Ref };

@@ -1,7 +1,7 @@
 /* Session feed: message bubbles, tool disclosure, meta lines. */
 
 /* ── Session feed ── */
-#feed {
+.feed {
   flex: 1;
   overflow-y: auto;
   padding: 14px;
