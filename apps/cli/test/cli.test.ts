@@ -44,8 +44,12 @@ describe('help', () => {
 
 describe('statusReport', () => {
   /** Point every read at a directory that does not exist, so the real home is never involved. */
+  // Every path must point nowhere, the legacy one included: leaving it at its real default
+  // made "nothing is configured" pass or fail depending on whether the developer still had
+  // a pre-rename ~/.tether.json lying around.
   const nowhere = {
     configPath: '/nonexistent/agents/.agents.json',
+    legacyConfigPath: '/nonexistent/agents/.tether.json',
     sessionStorePath: '/nonexistent/agents/.agents-sessions.json',
     plistPath: '/nonexistent/agents/com.chaxus.agents.plist',
   };
