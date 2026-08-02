@@ -247,19 +247,26 @@ export class HubStorage {
 
   // ── Login rate limit ──────────────────────────────────────────────────
   /**
-   * Must be persisted, not held in memory: with WebSocket hibernation the DO
-   * sleeps whenever it's idle and in-memory counters reset, which made an
-   * earlier version wave through a dozen wrong keys in a row.
+   * Record a failed login and report whether the limit is now reached.
+   *
+   * Persisted, not held in memory: with WebSocket hibernation the DO sleeps whenever it is
+   * idle and in-memory counters reset, which made an earlier version wave through a dozen
+   * wrong keys in a row.
+   *
+   * **It stops writing once blocked**, which is the difference between a nuisance and an
+   * outage. This is the only unauthenticated path that touches storage, so a flood of wrong
+   * keys lands here; row writes are the scarcest daily quota (100k on the free plan), and an
+   * unbounded one-write-per-guess would let a stranger exhaust it and take out the thing the
+   * writes are actually for — the session history. Past the threshold every further guess is
+   * a read, and the answer is 429 either way.
    */
-  noteLoginFailure(): void {
+  noteLoginFailure(): boolean {
     const now = Date.now();
     this.sql.exec(`DELETE FROM login_fails WHERE ts < ?`, now - LOGIN_WINDOW_MS);
+    const fails = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fails`).one().n;
+    if (fails >= LOGIN_MAX_FAILS) return true;
     this.sql.exec(`INSERT INTO login_fails (ts) VALUES (?)`, now);
-  }
-
-  isLoginBlocked(): boolean {
-    this.sql.exec(`DELETE FROM login_fails WHERE ts < ?`, Date.now() - LOGIN_WINDOW_MS);
-    return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fails`).one().n >= LOGIN_MAX_FAILS;
+    return fails + 1 >= LOGIN_MAX_FAILS;
   }
 }
 

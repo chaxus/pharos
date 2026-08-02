@@ -13,6 +13,11 @@
 // 在 wrangler.local.jsonc 里加
 //   "vars": { "PUBLIC_SITE_URL": "https://agents.你的域名" }
 // 它只影响 robots.txt / sitemap.xml / canonical 三处;控制台 `/app` 任何情况下都 noindex。
+//
+// **绑了自定义域名之后,请在 wrangler.local.jsonc 里把 workers_dev 关掉。**
+// WAF 和速率限制规则是按 zone 生效的,`*.workers.dev` 不是你的 zone——留着它就等于
+// 留了一个绕过所有防护规则的入口,你在自定义域名上配的限流对它一概无效。
+// 见 README 的「有人一直爆破怎么办」。
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "agents",

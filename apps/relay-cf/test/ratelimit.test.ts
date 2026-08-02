@@ -71,6 +71,21 @@ describe('登录限流', () => {
     expect((await tryLogin('wrong')).status).toBe(429);
   });
 
+  it('**拦住之后不再写库** —— 否则陌生人能靠爆破耗光每天的写配额,把会话历史一起拖垮', async () => {
+    await exhaust();
+    const rows = async (): Promise<number> => {
+      let n = 0;
+      await runInDurableObject(env.HUB.getByName('hub'), async (_i: Hub, state) => {
+        n = state.storage.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fails`).one().n;
+      });
+      return n;
+    };
+    const before = await rows();
+    for (let i = 0; i < 25; i++) expect((await tryLogin('wrong')).status).toBe(429);
+    // 25 次继续爆破,一行都不该多写:每天的行写额度是最紧的那个,而这条路径不需要密钥。
+    expect(await rows()).toBe(before);
+  });
+
   it('窗口外的旧失败会被清掉', async () => {
     const stub = env.HUB.getByName('hub');
     // 塞 20 条 11 分钟前的失败:早于 10 分钟窗口,不该再拦人

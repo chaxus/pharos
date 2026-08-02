@@ -322,8 +322,7 @@ export class Hub extends DurableObject<Env> {
    * abuse it exists to discourage.
    */
   async noteLoginFailure(): Promise<boolean> {
-    this.store.noteLoginFailure();
-    return this.store.isLoginBlocked();
+    return this.store.noteLoginFailure();
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────
