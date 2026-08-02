@@ -36,12 +36,12 @@ was the part that made them not worth opening.
 
 English and Simplified Chinese, light and dark following the system.
 
-Sessions dispatched from your phone are ordinary local sessions: the CLI runs the Claude
-Agent SDK on your machine with your `CLAUDE.md`, your `~/.claude/settings.json`, your MCP
-servers and your slash commands, and writes to the same `~/.claude/projects` transcripts as
-the `claude` CLI and the VS Code extension. The one deliberate difference is that only
-read-only tools run unattended — writes and commands wait for your approval — which you can
-change with `allowedTools` in `~/.tether.json`.
+A session dispatched from your phone is an ordinary local session. The CLI runs the Claude
+Agent SDK on your machine with the same system prompt as the `claude` CLI, your `CLAUDE.md`,
+your `~/.claude/settings.json`, your permission rules, your MCP servers and your slash
+commands — and it writes to the same `~/.claude/projects` transcripts the CLI and the VS Code
+extension write. Nothing is tightened or loosened for being remote: where a local run would
+prompt you in the terminal, a remote one puts the same prompt on your phone.
 
 ## Quick start
 

@@ -96,8 +96,9 @@ Android Chrome「安装应用」可当原生 app 用。
 - 访问靠单一共享密钥 `TETHER_KEY`(自用场景刻意不上 OIDC)：网页登录换 HttpOnly cookie，设备 CLI 走 `x-tether-key` 头，比较用常数时间。
 - 设备只做**出站**连接：没有入站端口、不用公网 IP、不用隧道。
 - 密钥卫生：`.dev.vars`、`*.local.*`、`.tether-key.local`、`wrangler.local.jsonc` 均已 gitignore，**永不提交**。
-- 它能让远端 agent 在你机器上跑命令、改文件。默认只放行只读工具，其余一律推到网页等你批准；
-  可在 `~/.tether.json` 里用 `permissionMode` 调整。威胁模型见 [SECURITY.md](./SECURITY.md)。
+- 它能让远端 agent 在你机器上跑命令、改文件。**权限完全按这台机器自己的 claude 配置来**——
+  远程不额外收紧也不额外放宽：本地会在终端问你的，远程就把同一个问题送到手机上。
+  可在 `~/.tether.json` 里用 `permissionMode` 覆盖。威胁模型见 [SECURITY.md](./SECURITY.md)。
 
 ## 复盘记录
 
