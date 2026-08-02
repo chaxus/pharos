@@ -1,7 +1,8 @@
 {
   "name": "tether",
   "short_name": "tether",
-  "description": "多机 agent 管理:看状态、派任务、批准、预览",
+  "description": "Manage coding agents across your machines: status, dispatch, approvals, preview.",
+  "lang": "en",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#171717",
