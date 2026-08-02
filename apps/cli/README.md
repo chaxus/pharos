@@ -118,6 +118,21 @@ is treated as a denial, so a forgotten prompt cannot pin a session open forever.
 - Permission requests do not survive a restart: anything pending is dropped, and sending the
   message again re-triggers it.
 
+## You need your own relay
+
+There is no shared service to sign up for, and no relay URL is built into this package. Every
+user deploys their own — it takes about two minutes and runs on Cloudflare's free plan. See
+the [project README](https://github.com/chaxus/agents#setting-it-up).
+
+Pointing this CLI at somebody else's deployment does not work: the access key is that
+deployment's `AGENTS_KEY`, so the handshake comes back `401` and the CLI **stops rather than
+retrying**, and tells you so. (Retrying a key that will never be accepted only buries the real
+message and pesters a stranger's relay.)
+
+That single key is also the whole identity model, which cuts both ways: anyone holding it can
+see your machines and dispatch tasks to them. Treat it like an SSH private key — do not paste
+it into an issue, a screenshot or a shared config.
+
 ## Security
 
 This CLI lets a remote agent run commands and edit files on your machine. Deploy it with the
