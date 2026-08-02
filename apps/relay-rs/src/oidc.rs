@@ -1,7 +1,7 @@
 //! 外部 OIDC 身份验证 —— 中转 = 资源服务器，只验 token、不签 token。
 //!
 //! 身份由外部 IdP（Dex / Logto / 任何标准 OIDC）签发；中转拉一次 JWKS 缓存在内存，
-//! 之后每个请求都是**本地 RS256 验签**，终端热路径不碰 IdP（见 changelog/0005 §5）。
+//! 之后每个请求都是**本地 RS256 验签**，终端热路径不碰 IdP（见 changelog/2026-08-01-deployment-and-idp §5）。
 //!
 //! 配置驱动、不锁死某家 IdP：换 IdP 只改 `OIDC_ISSUER` / `OIDC_AUDIENCE`。
 //! 身份键 = `sub`（IdP 的稳定用户 id）；`email` 不在 access token 里是 OIDC 规范行为，

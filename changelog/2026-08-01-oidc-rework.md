@@ -1,13 +1,13 @@
-# 0006 · OIDC 返工落地（P2b）+ 补回归测试
+# 2026-08-01 · OIDC 返工落地（P2b）+ 补回归测试
 
-> 把 0005 定下的决策真正写进代码：中转从「自签 HS256 + 管理员密码」改成「验外部 OIDC」，
+> 把 2026-08-01-deployment-and-idp 定下的决策真正写进代码：中转从「自签 HS256 + 管理员密码」改成「验外部 OIDC」，
 > 网页补上 PKCE 登录，并把此前只做过一次性手工验证的鉴权/隔离固化成 `cargo test`。
 
 ## 1. 起因：实现落后于决策一整代
 
 盘点时发现三层脱节，且**文档比代码更乐观**：
 
-- 代码停在 0004（HS256 自签 + `/auth/admin-login` + bcrypt），而 0005 已判它作废。
+- 代码停在 2026-08-01-auth-cross-origin（HS256 自签 + `/auth/admin-login` + bcrypt），而 2026-08-01-deployment-and-idp 已判它作废。
 - 网页**根本没有任何身份实现**——`relay.ts` 连 `?role=web` 不带 token，`/me` 是硬编码相对路径。
   一旦中转不设 `TETHER_DEV_USER`，网页必然 401。生产端到端**跑不通**。
   （`docs/deployment-progress.md` 当时写的"web 已改 `?token=`/Bearer"只有 `/me` 那一半是真的。）
@@ -18,7 +18,7 @@
 ## 2. 中转：资源服务器化
 
 - **新增 `src/oidc.rs`**：RS256 + JWKS 缓存 + `iss`/`aud`/`exp` 校验。
-  - 启动拉一次 JWKS 缓存住 → 终端热路径不碰 IdP（0005 §5 的设计落地）。
+  - 启动拉一次 JWKS 缓存住 → 终端热路径不碰 IdP（2026-08-01-deployment-and-idp §5 的设计落地）。
   - 未知 `kid`（IdP 轮换密钥）才回源刷新，**带 60s 冷却**——否则伪造 kid 就能把 IdP 打爆。
   - `OIDC_JWKS_URL` 不设则走 `.well-known/openid-configuration` 发现；发现失败退回约定路径，
     进程照常起（拉不到 key 时验签一律失败，**不会误放行**）。

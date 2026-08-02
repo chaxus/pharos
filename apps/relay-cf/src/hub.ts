@@ -33,7 +33,7 @@ export interface Env {
 interface WsAttachment {
   role: 'web' | 'cli';
   deviceId?: string;
-  /** 每条 CLI 连接唯一,用于区分"被顶替的旧连接"和"设备真掉线"(hibernation 下引用比较不可靠,见 0002)。 */
+  /** 每条 CLI 连接唯一,用于区分"被顶替的旧连接"和"设备真掉线"(hibernation 下引用比较不可靠,见 2026-08-01-lessons)。 */
   connId?: string;
 }
 

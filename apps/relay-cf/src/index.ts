@@ -11,7 +11,7 @@
  *   其余                        静态资源;未命中且 Referer 来自 /p/ 时按预览隧道兜底
  *                               (dev server 页面里的绝对路径资源就是这样被接住的)
  *
- * 鉴权 = 单一共享密钥 TETHER_KEY(自用产品,见 changelog/0008 §2.3)。
+ * 鉴权 = 单一共享密钥 TETHER_KEY(自用产品,见 changelog/2026-08-02-pivot-to-cloudflare §2.3)。
  */
 import { Hub, type Env } from './hub.ts';
 export { Hub };

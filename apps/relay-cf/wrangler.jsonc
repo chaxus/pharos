@@ -1,4 +1,4 @@
-// tether 中转 —— Cloudflare Worker + Durable Object(见 changelog/0008)。
+// tether 中转 —— Cloudflare Worker + Durable Object(见 changelog/2026-08-02-pivot-to-cloudflare)。
 // 部署前:wrangler secret put TETHER_KEY(共享密钥,网页登录和设备 CLI 都用它)。
 // 本地开发:.dev.vars 里放 TETHER_KEY=...(已 gitignore)。
 {

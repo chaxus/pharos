@@ -360,8 +360,38 @@
       }
       #composer textarea {
         min-height: 44px;
-        max-height: 130px;
+        max-height: 40vh;
         flex: 1;
+        resize: none;
+        overflow-y: auto;
+      }
+
+      /* 会话状态条:正在执行 / 等待批准 / 连接断开,消除"发出去之后不知道在干嘛" */
+      #working {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        font-size: 13px;
+        color: var(--dim);
+        border-top: 1px solid var(--line);
+      }
+      #working.show {
+        display: flex;
+      }
+      #working .spin {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        animation: pulse 1s infinite;
+        flex: none;
+      }
+      #working.warn {
+        color: var(--warn);
+      }
+      #working.warn .spin {
+        background: var(--warn);
       }
       #composer button {
         background: var(--accent);
@@ -482,6 +512,7 @@
         <button class="stop" id="sess-stop">停止</button>
       </div>
       <div id="feed"></div>
+      <div id="working"><span class="spin"></span><span id="working-text"></span></div>
       <div id="composer">
         <textarea id="msg-input" placeholder="继续对话…" rows="1"></textarea>
         <button class="mic" type="button" id="msg-mic">🎤</button>

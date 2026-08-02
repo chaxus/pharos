@@ -4,8 +4,8 @@
 
 > ⚠️ **定位正在重估中**（2026-08）。下面这句"远程终端"是被复盘推翻的旧定位，
 > 保留是因为它准确描述了**当前代码**在做什么。新方向（多机 × 多项目 × 多 agent 的轻量状态看板）
-> 还在两周验证期内，**验证通过前不改这里** —— 避免重蹈"文档比代码乐观"的覆辙（见 0006 §1）。
-> 动手做任何新方向前，先读 [changelog/0007](changelog/0007-positioning-and-competitive-review.md)。
+> 还在两周验证期内，**验证通过前不改这里** —— 避免重蹈"文档比代码乐观"的覆辙（见 2026-08-01-oidc-rework §1）。
+> 动手做任何新方向前，先读 [changelog/2026-08-01-positioning-and-competitive-review](changelog/2026-08-01-positioning-and-competitive-review.md)。
 
 开源(MIT) 远程终端：一个网页管理多台设备。网页 ↔ 中转(relay) ↔ 多台设备 agent；设备主动出站注册 deviceId，中转按 deviceId/会话 sid 双向路由。agent 桥接到本地 ttyd（复用 ttyd+tmux，会话持久），不用 node-pty。加设备无需新域名。
 
