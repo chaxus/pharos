@@ -75,7 +75,7 @@
 pnpm install
 cd apps/relay-cf
 npx wrangler login
-pnpm deploy                          # 得到 https://agents.<你的子域>.workers.dev
+pnpm run deploy                          # 得到 https://agents.<你的子域>.workers.dev
 npx wrangler secret put AGENTS_KEY   # 访问密钥，建议 openssl rand -hex 16
 ```
 
@@ -85,7 +85,7 @@ npx wrangler secret put AGENTS_KEY   # 访问密钥，建议 openssl rand -hex 1
 "routes": [{ "pattern": "agents.你的域名", "custom_domain": true }],
 ```
 
-再 `pnpm deploy` 即可——DNS 和证书 Cloudflare 自动配。
+再 `pnpm run deploy` 即可——DNS 和证书 Cloudflare 自动配。
 
 **2. 接入每台设备**
 

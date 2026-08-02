@@ -90,7 +90,7 @@ signed in on each machine.
 pnpm install
 cd apps/relay-cf
 npx wrangler login
-pnpm deploy                          # → https://agents.<your-subdomain>.workers.dev
+pnpm run deploy                          # → https://agents.<your-subdomain>.workers.dev
 npx wrangler secret put AGENTS_KEY   # access key; openssl rand -hex 16 is a good one
 ```
 
@@ -100,7 +100,7 @@ To use your own domain, copy `wrangler.jsonc` to `wrangler.local.jsonc` (gitigno
 "routes": [{ "pattern": "agents.example.com", "custom_domain": true }],
 ```
 
-then `pnpm deploy` again — Cloudflare handles DNS and certificates.
+then `pnpm run deploy` again — Cloudflare handles DNS and certificates.
 
 **2. Connect each machine**
 

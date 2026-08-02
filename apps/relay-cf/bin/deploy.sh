@@ -4,8 +4,10 @@
 set -e
 cd "$(dirname "$0")/.."
 pnpm exec vite build
+# `pnpm exec`, not a bare `wrangler`: this script is also run directly (bin/deploy.sh),
+# and only `pnpm run` puts node_modules/.bin on PATH.
 if [ -f wrangler.local.jsonc ]; then
-  exec wrangler deploy -c wrangler.local.jsonc "$@"
+  exec pnpm exec wrangler deploy -c wrangler.local.jsonc "$@"
 else
-  exec wrangler deploy "$@"
+  exec pnpm exec wrangler deploy "$@"
 fi
