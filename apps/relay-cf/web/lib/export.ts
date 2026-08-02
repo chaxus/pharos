@@ -143,8 +143,12 @@ export function transcriptToMarkdown(raw: string, title: string): TranscriptSumm
 
 /** Token report as CSV, for dropping into a spreadsheet. */
 export function usageToCsv(rows: Array<Record<string, string | number>>): string {
-  if (!rows.length) return '';
-  const columns = Object.keys(rows[0]);
+  // Destructured rather than `rows[0]` after a length check: under
+  // noUncheckedIndexedAccess an index read is still `T | undefined`, and the
+  // check does not narrow it. This form does, and keeps the empty-input guard.
+  const [first] = rows;
+  if (!first) return '';
+  const columns = Object.keys(first);
   const escape = (value: string | number): string => {
     const text = String(value);
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;

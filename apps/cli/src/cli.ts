@@ -103,8 +103,10 @@ Configuration (${CONFIG_PATH}):
   key             The AGENTS_KEY the relay was deployed with
   name            Display name for this machine (default: hostname)
   projects        Directories offered when dispatching a task from the phone
-  allowedTools    Tools that may run unattended; everything else asks the phone
-  permissionMode  Unset follows this machine's own claude settings
+
+  Permissions, tools and memory are not configured here. A remote session is an
+  ordinary local session: it obeys this machine's own claude settings, and where
+  running claude in a terminal would prompt you, agents prompts you on the phone.
 
 Environment:
   AGENTS_URL      Overrides url — set this to configure without prompting

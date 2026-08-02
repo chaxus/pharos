@@ -228,7 +228,7 @@ usage 按天×模型分桶且按会话去重、`dev.res` 只回给发问的那�
 也就是说那 7 个工具会被**无条件放行**,连你 `settings.json` 里的 deny 规则都盖掉——
 tether 在**擅自放宽并覆盖用户配置**。同一次实测还确认:项目自己的 `permissions.allow`
 规则本来就是生效的(`Bash(echo:*)` 直接放行,没走手机)。所以删掉默认值不是"为了方便放松安全",
-而是**修掉一处越权**。现在只有在 `~/.tether.json` 里显式配了才传。
+而是**修掉一处越权**。(当时还留了个"显式配了才传"的开关,§13 里连那个也删了。)
 
 **② 省略 `systemPrompt` 不等于 CLI 的提示词。** 文档没写默认值,用 token 数量量出来:
 **23590 vs 27164**——省略时比 `{ type: 'preset', preset: 'claude_code' }` 少约 3.6k token。
@@ -250,7 +250,43 @@ tether 不需要为它做任何事;探针里 agent 把经验写进了项目的 `
 `autosizeTextarea`。清空输入框后要 `dispatchEvent(new Event('input'))` 通知 autosize 收缩,
 直接改 `style.height` 是绕过它。
 
-## 13. 仍然欠着的
+## 13. 把整个权限层删掉
+
+§12 修了两处不一致,但保留了 `permissionMode` 和 `allowedTools` 两个"可选覆盖"。
+用户的要求更彻底:
+
+> 项目不应该擅自加权限。使用 claude 或者 codex，就应该和本机是完全一致的才对。
+> 只有本机和项目一份配置，不然容易搞不清楚情况。
+
+这条比"修 bug"更根本:**两个真相来源本身就是 bug**,哪怕两边此刻碰巧一致。
+于是又做了一次实测,问题是"`claude-settings.ts` 到底在补什么"。
+
+答案:**什么都不补**。本机 `~/.claude/settings.json` 设成 `bypassPermissions` 时,
+`query()` 里**什么权限选项都不传**,`canUseTool` 根本不会被调用——
+SDK 自己完整读取并应用了本机的权限配置。那个模块当初的立论
+("SDK 会过滤设置文件里的提权模式,所以必须自己解析再传回")在 0.3.220 上不成立;
+更糟的是它还发明了一条**本机 claude 并没有的规则**:"project 层只能收紧不能提权"。
+那是替这台机器做决定。
+
+所以整个删掉:`claude-settings.ts` 及其 13 项测试、config 里的 `permissionMode` 和
+`allowedTools`、启动时打印的 "permission mode X (from Y)"。现在 `query()` 只传四个选项——
+`cwd`、`resume`、`systemPrompt`、`canUseTool`——并用 `Object.keys(options).sort()` 全等断言钉死,
+**以后多传一个都会红**。
+
+> 唯一保留的 agents 自有策略:批准 30 分钟无人应答按拒绝处理(否则会话被永久挂住)。
+> 它只会更保守,不会放宽。
+
+**探针踩的两个坑**,都属于"测出来的结论其实是环境给的":
+
+- 第一版把 fixture 放在临时项目里测 `bypassPermissions`,结果三组全"通过"——
+  因为**本机 user 级设置就是 bypassPermissions**,fixture 根本没参与。
+- 改用伪造 HOME 隔离,结果 claude **登录态也绑在 HOME 上**,四组全 "Not logged in"。
+  最后靠"本机恰好是 bypass"这个已知事实反过来做 A/B(传 vs 不传),才拿到干净结论。
+- 中途还怀疑是继承了 `CLAUDECODE` 等环境变量,`env -u` 全剥掉重跑,结论不变——排除掉了。
+
+> 一句话:**测之前先问"这台机器上有什么会替我回答这个问题"**。
+
+## 14. 仍然欠着的
 
 - 预览隧道不支持 WebSocket / HMR
 - Mac mini 尚未接入;npm 包名已就位(`@alixex/agents-cli`)但尚未发布
