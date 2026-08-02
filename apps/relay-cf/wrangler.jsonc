@@ -6,6 +6,10 @@
   "name": "tether",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-01",
+  // 自定义域名:zone chaxus.com 已在本账号,deploy 时 CF 自动配 DNS + 证书。
+  // workers_dev 同时保留:老地址上已有登录 cookie 和 PWA 安装,平滑过渡。
+  "routes": [{ "pattern": "tether.chaxus.com", "custom_domain": true }],
+  "workers_dev": true,
   "assets": {
     "directory": "public",
     "binding": "ASSETS",

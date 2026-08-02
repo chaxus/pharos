@@ -404,4 +404,9 @@ function toast(text) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+// PWA:注册 service worker(支持"添加到主屏幕"、断网打开壳)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 ensureAuth();
