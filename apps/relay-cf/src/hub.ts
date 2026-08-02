@@ -1,14 +1,14 @@
 /**
  * Hub —— 单实例 Durable Object,tether 的整个"内存路由 + 持久归属"。
  *
- * 连接两类(WebSocket Hibernation API,tag 区分):
- *   - 'web'            浏览器,可多开
- *   - 'cli:<deviceId>' 设备 CLI,每设备一条(新连接顶掉旧的)
+ * 连接两类 (WebSocket Hibernation API,tag 区分):
+ *   - 'web'            浏览器，可多开
+ *   - 'cli:<deviceId>' 设备 CLI，每设备一条 (新连接顶掉旧的)
  *
- * 持久化(DO 内置 SQLite):设备表 / 会话表 / 事件表。
- * 事件既实时扇出给所有 web,也按 seq 落库,网页随时能回放完整历史。
+ * 持久化 (DO 内置 SQLite):设备表 / 会话表 / 事件表。
+ * 事件既实时扇出给所有 web，也按 seq 落库，网页随时能回放完整历史。
  *
- * 单实例是刻意的:这是单用户产品(共享密钥即身份),没有跨用户扩展问题。
+ * 单实例是刻意的：这是单用户产品 (共享密钥即身份),没有跨用户扩展问题。
  */
 import { DurableObject } from 'cloudflare:workers';
 import {
@@ -33,7 +33,7 @@ export interface Env {
 interface WsAttachment {
   role: 'web' | 'cli';
   deviceId?: string;
-  /** 每条 CLI 连接唯一,用于区分"被顶替的旧连接"和"设备真掉线"(hibernation 下引用比较不可靠,见 2026-08-01-lessons)。 */
+  /** 每条 CLI 连接唯一，用于区分"被顶替的旧连接"和"设备真掉线"(hibernation 下引用比较不可靠，见 2026-08-01-lessons)。 */
   connId?: string;
 }
 
@@ -46,23 +46,23 @@ interface PendingHttp {
 const SNAPSHOT_SESSION_LIMIT = 50;
 /**
  * 一次 sess.load 最多回多少字节的事件。
- * DO 的 WebSocket 单帧上限是 1 MiB,超了会**静默丢帧**——网页那边表现为一片空白,
- * 没有任何报错。所以宁可少回一些:从最新往回取,取到接近上限就停,前面的省略。
+ * DO 的 WebSocket 单帧上限是 1 MiB，超了会**静默丢帧**——网页那边表现为一片空白，
+ * 没有任何报错。所以宁可少回一些：从最新往回取，取到接近上限就停，前面的省略。
  */
 const HISTORY_BYTE_BUDGET = 700_000;
-/** 单条事件超过这个长度就截断(一条超长 tool 输出不该挤掉整段历史)。 */
+/** 单条事件超过这个长度就截断 (一条超长 tool 输出不该挤掉整段历史)。 */
 const EVENT_TEXT_CAP = 20_000;
-/** 每个会话保留的事件条数上限,超出的从最旧开始删,防止 DO 存储无限膨胀。 */
+/** 每个会话保留的事件条数上限，超出的从最旧开始删，防止 DO 存储无限膨胀。 */
 const EVENTS_PER_SESSION_CAP = 1500;
-/** 登录限流:同一窗口内失败这么多次就拒绝再试。 */
+/** 登录限流：同一窗口内失败这么多次就拒绝再试。 */
 const LOGIN_WINDOW_MS = 10 * 60_000;
 const LOGIN_MAX_FAILS = 10;
 const TUNNEL_TIMEOUT_MS = 20_000;
-/** 设备掉线宽限期:CLI 重连退避最长 30s,超过它两倍还没回来才把会话判死。 */
+/** 设备掉线宽限期:CLI 重连退避最长 30s，超过它两倍还没回来才把会话判死。 */
 const OFFLINE_GRACE_MS = 75_000;
 
 export class Hub extends DurableObject<Env> {
-  /** 预览隧道在途请求。仅存内存:有在途请求时 DO 不会休眠,丢失即超时,可接受。 */
+  /** 预览隧道在途请求。仅存内存：有在途请求时 DO 不会休眠，丢失即超时，可接受。 */
   private pendingHttp = new Map<string, PendingHttp>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -93,7 +93,7 @@ export class Hub extends DurableObject<Env> {
         );
         CREATE TABLE IF NOT EXISTS login_fails (ts INTEGER NOT NULL);
       `);
-      // 已上线的库缺新列时补上(SQLite 没有 ADD COLUMN IF NOT EXISTS)
+      // 已上线的库缺新列时补上 (SQLite 没有 ADD COLUMN IF NOT EXISTS)
       try {
         this.ctx.storage.sql.exec(`ALTER TABLE devices ADD COLUMN disconnected_at INTEGER`);
       } catch {
@@ -102,7 +102,7 @@ export class Hub extends DurableObject<Env> {
     });
   }
 
-  // ── WS 接入(Worker 已验过密钥) ──────────────────────────────────────────
+  // ── WS 接入 (Worker 已验过密钥) ──────────────────────────────────────────
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     const role = request.headers.get('x-tether-role');
@@ -112,7 +112,7 @@ export class Hub extends DurableObject<Env> {
     if (role === 'cli') {
       const deviceId = request.headers.get('x-tether-device') || 'unknown';
       const name = decodeURIComponent(request.headers.get('x-tether-name') || deviceId);
-      // 同设备重连:先关旧连接,避免双活
+      // 同设备重连：先关旧连接，避免双活
       for (const old of this.ctx.getWebSockets(`cli:${deviceId}`)) old.close(1012, 'replaced');
       this.ctx.acceptWebSocket(server, ['cli', `cli:${deviceId}`]);
       server.serializeAttachment({ role: 'cli', deviceId, connId: crypto.randomUUID() } satisfies WsAttachment);
@@ -127,7 +127,7 @@ export class Hub extends DurableObject<Env> {
     } else {
       this.ctx.acceptWebSocket(server, ['web']);
       server.serializeAttachment({ role: 'web' } satisfies WsAttachment);
-      // 连上即推全量快照(hibernation 唤醒后也走这条路)
+      // 连上即推全量快照 (hibernation 唤醒后也走这条路)
       this.sendTo(server, { t: 'snapshot', devices: this.buildSnapshot() });
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -150,11 +150,11 @@ export class Hub extends DurableObject<Env> {
   }
 
   /**
-   * 一条 CLI 连接消失(close 和 error 都走这)。两个坑,都踩过才有这段:
-   * 1. 被新连接顶替(1012)时,旧 socket 的 close 回调会**晚于**新连接建立——
-   *    此时同 tag 下已有别的 connId,设备并没有离线,直接标 error 会把活跃会话全误伤。
-   * 2. 网络抖动重连(CLI 退避最长 30s)不该立刻判死会话——会话还在设备上跑着。
-   *    只记 disconnected_at,交给 alarm 宽限期后仍未回来才标 error。
+   * 一条 CLI 连接消失 (close 和 error 都走这)。两个坑，都踩过才有这段：
+   * 1. 被新连接顶替 (1012) 时，旧 socket 的 close 回调会**晚于**新连接建立——
+   *    此时同 tag 下已有别的 connId，设备并没有离线，直接标 error 会把活跃会话全误伤。
+   * 2. 网络抖动重连 (CLI 退避最长 30s) 不该立刻判死会话——会话还在设备上跑着。
+   *    只记 disconnected_at，交给 alarm 宽限期后仍未回来才标 error。
    */
   private async cliGone(ws: WebSocket): Promise<void> {
     const att = ws.deserializeAttachment() as WsAttachment | null;
@@ -176,7 +176,7 @@ export class Hub extends DurableObject<Env> {
     this.broadcastSnapshot();
   }
 
-  /** 宽限期到:仍没回来的设备,把跑着的会话标 error,免得网页上永远"运行中"。 */
+  /** 宽限期到：仍没回来的设备，把跑着的会话标 error，免得网页上永远"运行中"。 */
   override async alarm(): Promise<void> {
     const now = Date.now();
     const gone = this.ctx.storage.sql
@@ -188,7 +188,7 @@ export class Hub extends DurableObject<Env> {
     let next: number | null = null;
     for (const d of gone) {
       if (this.ctx.getWebSockets(`cli:${d.id}`).length > 0) {
-        // 已经回来了(fetch 时会清,这里兜底)
+        // 已经回来了 (fetch 时会清，这里兜底)
         this.ctx.storage.sql.exec(`UPDATE devices SET disconnected_at = NULL WHERE id = ?`, d.id);
         continue;
       }
@@ -242,7 +242,7 @@ export class Hub extends DurableObject<Env> {
     }
   }
 
-  /** 落库一条会话事件,维护会话行状态,并扇出给所有网页。 */
+  /** 落库一条会话事件，维护会话行状态，并扇出给所有网页。 */
   private recordEvent(deviceId: string, sessionId: string, cwd: string, rawEvent: SessionEvent): void {
     const now = Date.now();
     const event = capEvent(rawEvent);
@@ -255,7 +255,7 @@ export class Hub extends DurableObject<Env> {
       seqRow.next,
       JSON.stringify(event),
     );
-    // 滚动裁剪:长会话不该把 DO 存储撑爆。删最旧的,保留最近 EVENTS_PER_SESSION_CAP 条。
+    // 滚动裁剪：长会话不该把 DO 存储撑爆。删最旧的，保留最近 EVENTS_PER_SESSION_CAP 条。
     if (seqRow.next >= EVENTS_PER_SESSION_CAP) {
       this.ctx.storage.sql.exec(
         `DELETE FROM events WHERE session_id = ? AND seq <= ?`,
@@ -264,7 +264,7 @@ export class Hub extends DurableObject<Env> {
       );
     }
 
-    // 会话行可能还不存在(CLI 侧主动上报的会话,如 task.new 前的兜底)
+    // 会话行可能还不存在 (CLI 侧主动上报的会话，如 task.new 前的兜底)
     const title = event.kind === 'user' ? event.text.slice(0, 80) : '';
     this.ctx.storage.sql.exec(
       `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending)
@@ -318,7 +318,7 @@ export class Hub extends DurableObject<Env> {
       this.ctx.storage.sql.exec(`UPDATE sessions SET updated_at = ? WHERE session_id = ?`, now, sessionId);
     }
     if (event.kind === 'user') {
-      // 首条 user 消息兜底成标题(task.new 已设过则不覆盖空)
+      // 首条 user 消息兜底成标题 (task.new 已设过则不覆盖空)
       this.ctx.storage.sql.exec(
         `UPDATE sessions SET title = ? WHERE session_id = ? AND (title = '' OR title = '(会话)')`,
         event.text.slice(0, 80),
@@ -327,7 +327,7 @@ export class Hub extends DurableObject<Env> {
     }
 
     this.broadcastWeb({ t: 'sess.event', deviceId, sessionId, cwd, event });
-    // 状态类事件顺带刷快照(列表页的色标靠它)
+    // 状态类事件顺带刷快照 (列表页的色标靠它)
     if (status !== null) this.broadcastSnapshot();
   }
 
@@ -381,8 +381,8 @@ export class Hub extends DurableObject<Env> {
         break;
       }
       case 'sess.load': {
-        // 从**最新**往回取,累到字节预算就停——超过 DO 的 1 MiB 单帧上限会静默丢帧,
-        // 网页表现为整页空白且无任何报错(踩过)。宁可少给早期历史。
+        // 从**最新**往回取，累到字节预算就停——超过 DO 的 1 MiB 单帧上限会静默丢帧，
+        // 网页表现为整页空白且无任何报错 (踩过)。宁可少给早期历史。
         const rows = this.ctx.storage.sql
           .exec<{ json: string }>(`SELECT json FROM events WHERE session_id = ? ORDER BY seq DESC`, msg.sessionId)
           .toArray();
@@ -393,7 +393,7 @@ export class Hub extends DurableObject<Env> {
           if (bytes > HISTORY_BYTE_BUDGET) break;
           picked.push(JSON.parse(r.json) as SessionEvent);
         }
-        picked.reverse(); // 取的时候是倒序,回给网页要按时间正序
+        picked.reverse(); // 取的时候是倒序，回给网页要按时间正序
         const truncated = picked.length < rows.length;
         this.sendTo(ws, { t: 'sess.history', sessionId: msg.sessionId, events: picked, truncated });
         break;
@@ -489,7 +489,7 @@ export class Hub extends DurableObject<Env> {
       try {
         ws.send(raw);
       } catch {
-        /* 忽略,休眠/半关连接由运行时回收 */
+        /* 忽略，休眠/半关连接由运行时回收 */
       }
     }
   }
@@ -510,13 +510,13 @@ export class Hub extends DurableObject<Env> {
     }
   }
 
-  // ── 登录限流(Worker 经 RPC 调用) ────────────────────────────────────
+  // ── 登录限流 (Worker 经 RPC 调用) ────────────────────────────────────
   /**
    * 记一次登录失败。
    *
-   * **必须落库、不能只放内存**:开了 WebSocket Hibernation 之后,DO 空闲就会休眠,
-   * 内存变量随之清零,构造函数重新跑——放内存里的计数器几乎每次都是 0,
-   * 限流形同虚设(实测:连发 12 次错误密钥依然全部放行)。
+   * **必须落库、不能只放内存**:开了 WebSocket Hibernation 之后，DO 空闲就会休眠，
+   * 内存变量随之清零，构造函数重新跑——放内存里的计数器几乎每次都是 0,
+   * 限流形同虚设 (实测：连发 12 次错误密钥依然全部放行)。
    */
   async noteLoginFailure(): Promise<void> {
     const now = Date.now();
@@ -532,7 +532,7 @@ export class Hub extends DurableObject<Env> {
   }
 }
 
-/** 超长文本落库前截断:一条巨大的工具输出不该挤掉整段可回放的历史。 */
+/** 超长文本落库前截断：一条巨大的工具输出不该挤掉整段可回放的历史。 */
 function capEvent(e: SessionEvent): SessionEvent {
   const cut = (s: string) => (s.length > EVENT_TEXT_CAP ? s.slice(0, EVENT_TEXT_CAP) + '…[已截断]' : s);
   switch (e.kind) {

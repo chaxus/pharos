@@ -68,8 +68,8 @@ const en = {
   // 新任务
   'task.title': 'New task',
   'task.dirLabel': 'Project directory',
-  'task.dirManual': '(type manually)',
-  'task.dirPlaceholder': 'Or type an absolute path, e.g. /Users/me/dev/xxx',
+  'task.dirPick': 'Pick a directory',
+  'task.dirPlaceholder': 'Absolute path, e.g. /Users/me/dev/my-project',
   'task.promptLabel': 'What to do',
   'task.promptPlaceholder': 'Describe the task…',
   'task.submit': 'Dispatch',
@@ -158,8 +158,8 @@ const zhCN: Record<MsgKey, string> = {
   // 新任务
   'task.title': '新任务',
   'task.dirLabel': '项目目录',
-  'task.dirManual': '(手动输入)',
-  'task.dirPlaceholder': '或手动输入绝对路径，如 /Users/me/dev/xxx',
+  'task.dirPick': '选择目录',
+  'task.dirPlaceholder': '绝对路径，如 /Users/me/dev/my-project',
   'task.promptLabel': '要做什么',
   'task.promptPlaceholder': '描述任务…',
   'task.submit': '派活',
@@ -235,10 +235,15 @@ export const speechLang = (): string => {
   return SPEECH_LANG[l] ?? (l.includes('-') ? l : `${l}-${l.toUpperCase()}`);
 };
 
-/** 两种语言来回切 (导航栏那颗按钮)。 */
-export function toggleLocale(): void {
-  i18n.setLocale(i18n.locale.startsWith('zh') ? 'en' : 'zh-CN');
-}
+/**
+ * 可选语言。加一门语言就在这里加一项 + 补一份字典,界面(下拉框)自动跟着长出来。
+ * label 用该语言自己的说法,不随当前界面语言变——这是语言选择器的通行做法。
+ */
+export const LOCALES: readonly { value: string; label: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'zh-CN', label: '简体中文' },
+];
 
-/** 按钮上显示的是**将要切到**的语言，而不是当前语言。 */
-export const nextLocaleLabel = (): string => (localeSignal().startsWith('zh') ? 'EN' : '中');
+export function setLocale(locale: string): void {
+  i18n.setLocale(locale);
+}

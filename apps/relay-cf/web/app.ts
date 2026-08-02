@@ -10,7 +10,7 @@ import message from 'ranui/message';
 import { ago, shortPath } from './lib/format.ts';
 import { wireAutosize } from './lib/autosize.ts';
 import { wireVoice, type VoiceError } from './lib/voice.ts';
-import { t, speechLang, toggleLocale, nextLocaleLabel, type MsgKey } from './lib/i18n.ts';
+import { t, speechLang, setLocale, currentLocale, LOCALES, type MsgKey } from './lib/i18n.ts';
 import { matchCommands, type SlashCommand } from './lib/commands.ts';
 import type {
   DeviceSummary,
@@ -85,6 +85,8 @@ export function mountApp(): void {
     /** `/` 命令补全：候选列表 + 当前高亮项。 */
     const [menu, setMenu] = signal<SlashCommand[]>([]);
     const [menuIdx, setMenuIdx] = signal<number>(0);
+    /** 新任务里从下拉选中的目录(手填的优先级更高)。 */
+    const [pickedCwd, setPickedCwd] = signal<string>('');
     let feedKey = 0;
 
     // ── WebSocket ─────────────────────────────────────────────────────
@@ -229,10 +231,10 @@ export function mountApp(): void {
     function submitTask(): void {
       const dev = taskFor();
       if (!dev) return;
-      const sel = document.getElementById('task-proj') as HTMLSelectElement;
       const cwdInput = document.getElementById('task-cwd') as HTMLInputElement;
       const promptEl = document.getElementById('task-prompt') as HTMLTextAreaElement;
-      const cwd = cwdInput.value.trim() || sel.value;
+      // 手填优先于下拉选中
+      const cwd = cwdInput.value.trim() || pickedCwd();
       const prompt = promptEl.value.trim();
       if (!cwd) return toast('task.needDir');
       if (!prompt) return toast('task.needPrompt');
@@ -466,13 +468,19 @@ export function mountApp(): void {
                 View('span').class('name').text('tether'),
               ),
             Div().class('spacer'),
-            // 语言：按钮上显示的是**将要切到**的语言
-            View('button')
-              .class('icon-btn lang')
+            // 语言用 select 而非 toggle 按钮:按钮只能在两门语言间来回切,
+            // 加第三门就得重做交互;下拉天然可扩展(选项来自 i18n 的 LOCALES)
+            View('r-select')
+              .id('lang-select')
+              .class('lang-select')
+              .attr('trigger', 'click')
               .attr('title', () => t('nav.language'))
               .attr('aria-label', () => t('nav.language'))
-              .text(nextLocaleLabel)
-              .on('click', toggleLocale),
+              .on('change', (e) => {
+                const v = (e as CustomEvent<{ value?: string }>).detail?.value;
+                if (v) setLocale(v);
+              })
+              .children(...LOCALES.map((l) => View('r-option').attr('value', l.value).text(l.label))),
             View('a')
               .class('icon-btn')
               .attr('href', REPO_URL)
@@ -661,21 +669,27 @@ export function mountApp(): void {
                 View('label')
                   .class('field-label')
                   .text(() => t('task.dirLabel')),
-                View('select')
-                  .id('task-proj')
-                  .children(
-                    For<string>({
-                      each: () => {
-                        const p = taskFor()?.projects ?? [];
-                        return [...p, ''];
-                      },
-                      key: (p) => p,
-                      render: (p) =>
-                        View('option')
-                          .attr('value', p)
-                          .text(() => (p ? shortPath(p) : t('task.dirManual'))),
-                    }),
-                  ),
+                // 只有设备自报了常用目录才显示下拉;没有就直接用下面的输入框,
+                // 不预设任何路径(路径含用户名等信息,该由使用者自己决定要不要给出来)
+                Show({
+                  when: () => (taskFor()?.projects.length ?? 0) > 0,
+                  children: () =>
+                    View('r-select')
+                      .id('task-proj')
+                      .attr('trigger', 'click')
+                      .attr('placeholder', () => t('task.dirPick'))
+                      .on('change', (e) => {
+                        const v = (e as CustomEvent<{ value?: string }>).detail?.value;
+                        setPickedCwd(v ?? '');
+                      })
+                      .children(
+                        For<string>({
+                          each: () => taskFor()?.projects ?? [],
+                          key: (p) => p,
+                          render: (p) => View('r-option').attr('value', p).text(shortPath(p)),
+                        }),
+                      ),
+                }),
                 View('input')
                   .id('task-cwd')
                   .attr('placeholder', () => t('task.dirPlaceholder')),
@@ -761,6 +775,18 @@ export function mountApp(): void {
     });
     // 失焦收起，但要等一拍——否则点菜单项时会先关掉再触发点击
     msgInput.addEventListener('blur', () => setTimeout(() => setMenu([]), 120));
+
+    // 语言下拉要显示当前语言,但**不能**因此触发 change(那会变成"每次刷新都设一次语言")
+    queueMicrotask(() => {
+      const sel = document.getElementById('lang-select') as
+        (HTMLElement & { selectOptionElement?: (el: Element | null, dispatch?: boolean) => void }) | null;
+      if (!sel) return;
+      const cur = currentLocale();
+      const opt = Array.from(sel.querySelectorAll('r-option')).find((o) => o.getAttribute('value') === cur);
+      sel.setAttribute('defaultValue', cur);
+      sel.setAttribute('value', cur);
+      sel.selectOptionElement?.(opt ?? null, false);
+    });
 
     // 启动：已有 cookie 直接进，没有露出登录门
     void fetch('/api/me').then((r) => {

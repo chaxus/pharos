@@ -39,7 +39,9 @@ cd apps/cli && npx tsx src/index.ts install
 }
 ```
 
-- `projects`:网页派活时的目录下拉项
+- `projects`(**可选,默认没有**):网页派活时的目录下拉项。
+  留空就只在网页上手输路径。注意这些路径会随 `cli.hello` 上报到中转并存在那边,
+  路径里通常含用户名——**要不要给出来由你决定**,别默认填。
 - `allowedTools`:免批准放行的工具(默认只读类);**不在列表里的(Bash/Edit/Write…)会推到网页等你批准**
 - `permissionMode`(可选):不设 = **跟随本机 claude 配置**,依次读
   `<项目>/.claude/settings.local.json` → `<项目>/.claude/settings.json` → `~/.claude/settings.json`
@@ -50,10 +52,10 @@ cd apps/cli && npx tsx src/index.ts install
 
 ## 权限模式怎么选
 
-| 你想要 | 配置 |
-|---|---|
-| 和本机敲 `claude` 完全一致(推荐) | 不设 `permissionMode` |
-| 远程每一步都要我点批准 | `"permissionMode": "default"` |
+| 你想要                                   | 配置                                    |
+| ---------------------------------------- | --------------------------------------- |
+| 和本机敲 `claude` 完全一致(推荐)         | 不设 `permissionMode`                   |
+| 远程每一步都要我点批准                   | `"permissionMode": "default"`           |
 | 远程全部放行(**拿到密钥的人可任意执行**) | `"permissionMode": "bypassPermissions"` |
 
 会话启动时 CLI 会打印实际生效的模式和它的来源,例如
