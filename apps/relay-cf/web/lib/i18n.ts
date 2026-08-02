@@ -61,6 +61,9 @@ const en = {
   'feed.resultFailed': '✕ Failed',
   'composer.placeholder': 'Continue the conversation…',
   'feed.truncated': 'Earlier messages omitted (history too long)',
+  'feed.toolRunning': 'Running…',
+  'feed.toolNoOutput': '(no output)',
+  'feed.toolFailed': 'Tool failed',
 
   // 新任务
   'task.title': 'New task',
@@ -81,6 +84,17 @@ const en = {
   'preview.badPort': 'Invalid port',
 
   // 连接 / 语音
+  'cmd.usage': 'Subscription usage and limits',
+  'cmd.context': 'Context window breakdown',
+  'cmd.model': 'Show or switch model',
+  'cmd.cost': 'Cost of this session',
+  'cmd.compact': 'Compact the conversation',
+  'cmd.status': 'Session and account status',
+  'cmd.review': 'Review the working changes',
+  'cmd.init': 'Generate a CLAUDE.md',
+  'cmd.clear': 'Clear the conversation',
+  'slash.hint': '↑↓ to select, Enter to pick',
+
   'conn.reconnecting': 'Disconnected, reconnecting…',
   'voice.denied': 'Microphone permission denied',
   'voice.error': 'Speech recognition error: {error}',
@@ -137,6 +151,9 @@ const zhCN: Record<MsgKey, string> = {
   'feed.resultFailed': '✕ 失败',
   'composer.placeholder': '继续对话…',
   'feed.truncated': '更早的消息已省略(历史过长)',
+  'feed.toolRunning': '执行中…',
+  'feed.toolNoOutput': '(无输出)',
+  'feed.toolFailed': '工具执行失败',
 
   // 新任务
   'task.title': '新任务',
@@ -157,6 +174,17 @@ const zhCN: Record<MsgKey, string> = {
   'preview.badPort': '端口不对',
 
   // 连接 / 语音
+  'cmd.usage': '订阅用量与额度',
+  'cmd.context': '上下文占用明细',
+  'cmd.model': '查看或切换模型',
+  'cmd.cost': '本次会话花费',
+  'cmd.compact': '压缩当前对话',
+  'cmd.status': '会话与账号状态',
+  'cmd.review': '审查当前改动',
+  'cmd.init': '生成 CLAUDE.md',
+  'cmd.clear': '清空对话',
+  'slash.hint': '↑↓ 选择,回车确认',
+
   'conn.reconnecting': '连接断开，正在重连…',
   'voice.denied': '麦克风权限被拒绝',
   'voice.error': '语音识别出错:{error}',
