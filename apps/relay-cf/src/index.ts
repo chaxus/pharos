@@ -5,7 +5,8 @@
  *   POST /api/login            {key} → HttpOnly cookie(网页登录一次,之后 WS/预览都靠它)
  *   GET  /api/me               已登录? 204 : 401
  *   GET  /ws?role=web          浏览器 WS(cookie 鉴权)
- *   GET  /ws?role=cli&key=...  设备 CLI WS(密钥在查询串;设备无浏览器没 cookie)
+ *   GET  /ws?role=cli          设备 CLI WS(密钥在 x-tether-key header;设备无浏览器没 cookie。
+ *                               不走查询串:URL 会进 CF 请求日志,header 不会)
  *   ANY  /p/:device/:port/*    dev server 预览隧道(cookie 鉴权)
  *   其余                        静态资源;未命中且 Referer 来自 /p/ 时按预览隧道兜底
  *                               (dev server 页面里的绝对路径资源就是这样被接住的)
@@ -81,7 +82,8 @@ function ws(request: Request, env: Env, url: URL): Response | Promise<Response> 
   const role = url.searchParams.get('role');
   const headers = new Headers(request.headers);
   if (role === 'cli') {
-    if (!safeEqual(url.searchParams.get('key') ?? '', env.TETHER_KEY)) return deny();
+    if (!safeEqual(request.headers.get('x-tether-key') ?? '', env.TETHER_KEY)) return deny();
+    headers.delete('x-tether-key'); // 验完就丢,不带进 DO
     headers.set('x-tether-role', 'cli');
     headers.set('x-tether-device', url.searchParams.get('device') ?? 'unknown');
     headers.set('x-tether-name', url.searchParams.get('name') ?? '');

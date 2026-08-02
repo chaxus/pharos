@@ -371,6 +371,29 @@
         flex: none;
       }
 
+      /* 语音输入(Web Speech API 不可用时按钮由 JS 隐藏) */
+      #composer button.mic,
+      button.mic {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--fg);
+        padding: 0 12px;
+        font-weight: 400;
+        font-size: 17px;
+        min-height: 44px;
+      }
+      #composer button.mic.rec,
+      button.mic.rec {
+        border-color: var(--err);
+        color: var(--err);
+        animation: micpulse 1.2s ease-in-out infinite;
+      }
+      @keyframes micpulse {
+        50% {
+          opacity: 0.4;
+        }
+      }
+
       #toast {
         position: fixed;
         left: 50%;
@@ -424,6 +447,7 @@
         <input id="task-cwd" placeholder="或手动输入绝对路径,如 /Users/me/dev/xxx" />
         <label>要做什么</label>
         <textarea id="task-prompt" placeholder="描述任务…"></textarea>
+        <button class="mic" type="button" id="task-mic">🎤 语音输入</button>
         <button class="primary" type="submit">派活</button>
       </form>
     </div>
@@ -460,6 +484,7 @@
       <div id="feed"></div>
       <div id="composer">
         <textarea id="msg-input" placeholder="继续对话…" rows="1"></textarea>
+        <button class="mic" type="button" id="msg-mic">🎤</button>
         <button id="msg-send">发送</button>
       </div>
     </div>

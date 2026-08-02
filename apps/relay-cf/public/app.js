@@ -276,6 +276,53 @@ $('sess-stop').onclick = () => {
   if (state.sess) send({ t: 'task.stop', deviceId: state.sess.deviceId, sessionId: state.sess.sessionId });
 };
 
+// ── 语音输入(Web Speech API;iOS Safari 14.5+ / Chrome 均可,不支持则隐藏按钮) ──
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function setupVoice(btnId, inputId) {
+  const btn = $(btnId);
+  const input = $(inputId);
+  if (!SR) {
+    btn.style.display = 'none';
+    return;
+  }
+  let rec = null;
+  btn.onclick = () => {
+    if (rec) {
+      rec.stop(); // 再点一次 = 结束,onend 里收尾
+      return;
+    }
+    rec = new SR();
+    rec.lang = navigator.language || 'zh-CN';
+    rec.continuous = true;
+    rec.interimResults = true;
+    // 追加而不是覆盖:识别期间已有内容保留在前面
+    const base = input.value ? input.value.replace(/\s*$/, '') + ' ' : '';
+    rec.onresult = (e) => {
+      let text = '';
+      for (const r of e.results) text += r[0].transcript;
+      input.value = base + text;
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('麦克风权限被拒绝');
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') toast(`语音识别出错:${e.error}`);
+    };
+    rec.onend = () => {
+      btn.classList.remove('rec');
+      rec = null;
+      input.focus();
+    };
+    btn.classList.add('rec');
+    try {
+      rec.start();
+    } catch {
+      btn.classList.remove('rec');
+      rec = null;
+    }
+  };
+}
+setupVoice('msg-mic', 'msg-input');
+setupVoice('task-mic', 'task-prompt');
+
 // 关闭层
 document.querySelectorAll('[data-close]').forEach((b) => {
   b.onclick = () => {

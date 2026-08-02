@@ -33,6 +33,8 @@ export interface Env {
 interface WsAttachment {
   role: 'web' | 'cli';
   deviceId?: string;
+  /** 每条 CLI 连接唯一,用于区分"被顶替的旧连接"和"设备真掉线"(hibernation 下引用比较不可靠,见 0002)。 */
+  connId?: string;
 }
 
 interface PendingHttp {
@@ -43,6 +45,8 @@ interface PendingHttp {
 
 const SNAPSHOT_SESSION_LIMIT = 50;
 const TUNNEL_TIMEOUT_MS = 20_000;
+/** 设备掉线宽限期:CLI 重连退避最长 30s,超过它两倍还没回来才把会话判死。 */
+const OFFLINE_GRACE_MS = 75_000;
 
 export class Hub extends DurableObject<Env> {
   /** 预览隧道在途请求。仅存内存:有在途请求时 DO 不会休眠,丢失即超时,可接受。 */
@@ -56,7 +60,8 @@ export class Hub extends DurableObject<Env> {
           id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
           projects TEXT NOT NULL DEFAULT '[]',
-          last_seen INTEGER NOT NULL
+          last_seen INTEGER NOT NULL,
+          disconnected_at INTEGER
         );
         CREATE TABLE IF NOT EXISTS sessions (
           session_id TEXT PRIMARY KEY,
@@ -74,6 +79,12 @@ export class Hub extends DurableObject<Env> {
           PRIMARY KEY (session_id, seq)
         );
       `);
+      // 已上线的库缺新列时补上(SQLite 没有 ADD COLUMN IF NOT EXISTS)
+      try {
+        this.ctx.storage.sql.exec(`ALTER TABLE devices ADD COLUMN disconnected_at INTEGER`);
+      } catch {
+        /* 列已存在 */
+      }
     });
   }
 
@@ -90,10 +101,10 @@ export class Hub extends DurableObject<Env> {
       // 同设备重连:先关旧连接,避免双活
       for (const old of this.ctx.getWebSockets(`cli:${deviceId}`)) old.close(1012, 'replaced');
       this.ctx.acceptWebSocket(server, ['cli', `cli:${deviceId}`]);
-      server.serializeAttachment({ role: 'cli', deviceId } satisfies WsAttachment);
+      server.serializeAttachment({ role: 'cli', deviceId, connId: crypto.randomUUID() } satisfies WsAttachment);
       this.ctx.storage.sql.exec(
-        `INSERT INTO devices (id, name, last_seen) VALUES (?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen`,
+        `INSERT INTO devices (id, name, last_seen, disconnected_at) VALUES (?, ?, ?, NULL)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen, disconnected_at = NULL`,
         deviceId,
         name,
         Date.now(),
@@ -117,18 +128,72 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
+    await this.cliGone(ws);
+  }
+
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    await this.cliGone(ws);
+  }
+
+  /**
+   * 一条 CLI 连接消失(close 和 error 都走这)。两个坑,都踩过才有这段:
+   * 1. 被新连接顶替(1012)时,旧 socket 的 close 回调会**晚于**新连接建立——
+   *    此时同 tag 下已有别的 connId,设备并没有离线,直接标 error 会把活跃会话全误伤。
+   * 2. 网络抖动重连(CLI 退避最长 30s)不该立刻判死会话——会话还在设备上跑着。
+   *    只记 disconnected_at,交给 alarm 宽限期后仍未回来才标 error。
+   */
+  private async cliGone(ws: WebSocket): Promise<void> {
     const att = ws.deserializeAttachment() as WsAttachment | null;
-    if (att?.role === 'cli') {
-      this.ctx.storage.sql.exec(`UPDATE devices SET last_seen = ? WHERE id = ?`, Date.now(), att.deviceId!);
-      // 设备掉线时,把它所有跑着的会话标为 error,免得网页上永远"运行中"
-      this.ctx.storage.sql.exec(
-        `UPDATE sessions SET status = 'error', pending = NULL, updated_at = ?
-         WHERE device_id = ? AND status IN ('running', 'waiting')`,
-        Date.now(),
-        att.deviceId!,
-      );
-      this.broadcastSnapshot();
+    if (att?.role !== 'cli') return;
+    const replaced = this.ctx
+      .getWebSockets(`cli:${att.deviceId}`)
+      .some((s) => (s.deserializeAttachment() as WsAttachment | null)?.connId !== att.connId);
+    if (replaced) return;
+    const now = Date.now();
+    this.ctx.storage.sql.exec(
+      `UPDATE devices SET last_seen = ?, disconnected_at = ? WHERE id = ?`,
+      now,
+      now,
+      att.deviceId!,
+    );
+    const cur = await this.ctx.storage.getAlarm();
+    const at = now + OFFLINE_GRACE_MS;
+    if (cur === null || cur > at) await this.ctx.storage.setAlarm(at);
+    this.broadcastSnapshot();
+  }
+
+  /** 宽限期到:仍没回来的设备,把跑着的会话标 error,免得网页上永远"运行中"。 */
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    const gone = this.ctx.storage.sql
+      .exec<{ id: string; disconnected_at: number }>(
+        `SELECT id, disconnected_at FROM devices WHERE disconnected_at IS NOT NULL`,
+      )
+      .toArray();
+    let changed = false;
+    let next: number | null = null;
+    for (const d of gone) {
+      if (this.ctx.getWebSockets(`cli:${d.id}`).length > 0) {
+        // 已经回来了(fetch 时会清,这里兜底)
+        this.ctx.storage.sql.exec(`UPDATE devices SET disconnected_at = NULL WHERE id = ?`, d.id);
+        continue;
+      }
+      const deadline = d.disconnected_at + OFFLINE_GRACE_MS;
+      if (deadline <= now) {
+        this.ctx.storage.sql.exec(
+          `UPDATE sessions SET status = 'error', pending = NULL, updated_at = ?
+           WHERE device_id = ? AND status IN ('running', 'waiting')`,
+          now,
+          d.id,
+        );
+        this.ctx.storage.sql.exec(`UPDATE devices SET disconnected_at = NULL WHERE id = ?`, d.id);
+        changed = true;
+      } else {
+        next = next === null ? deadline : Math.min(next, deadline);
+      }
     }
+    if (next !== null) await this.ctx.storage.setAlarm(next);
+    if (changed) this.broadcastSnapshot();
   }
 
   // ── 设备 CLI 消息 ──────────────────────────────────────────────────────
@@ -254,8 +319,10 @@ export class Hub extends DurableObject<Env> {
         const sessionId = msg.sessionId;
         const now = Date.now();
         this.ctx.storage.sql.exec(
+          // ON CONFLICT:网页重连后重发同一 sessionId 不该炸掉整条 WS
           `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending)
-           VALUES (?, ?, ?, ?, 'running', ?, NULL)`,
+           VALUES (?, ?, ?, ?, 'running', ?, NULL)
+           ON CONFLICT(session_id) DO NOTHING`,
           sessionId,
           msg.deviceId,
           msg.cwd,
