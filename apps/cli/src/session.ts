@@ -58,8 +58,15 @@ const PERMISSION_TIMEOUT_MS = 30 * 60_000;
 export interface SessionHostOptions {
   sessionId: string;
   cwd: string;
-  /** Tools allowed without asking (read-only by default; writes and execution go to the web). */
-  allowedTools: string[];
+  /**
+   * Tools to auto-approve without asking, bypassing this machine's own permission rules.
+   * Undefined — the default — means "follow the local claude configuration exactly".
+   *
+   * The name is the SDK's and it is easy to misread: these entries do not *restrict*
+   * anything, they auto-approve the whole tool *before* `canUseTool` is consulted, and
+   * they override deny rules in your settings files.
+   */
+  allowedTools?: string[];
   /** Already-resolved permission mode; see claude-settings.ts for the precedence. */
   perm: ResolvedPermission;
   emit: (event: SessionEvent) => void;
@@ -72,7 +79,7 @@ export interface SessionHostOptions {
 export class SessionHost {
   readonly sessionId: string;
   readonly cwd: string;
-  private readonly allowedTools: string[];
+  private readonly allowedTools: string[] | undefined;
   private readonly perm: ResolvedPermission;
   private readonly emit: (event: SessionEvent) => void;
   private readonly onSdkSession: ((sdkSessionId: string) => void) | undefined;
@@ -147,7 +154,15 @@ export class SessionHost {
         options: {
           cwd: this.cwd,
           resume: this.sdkSessionId,
-          allowedTools: this.allowedTools,
+          // Match the `claude` CLI exactly. Omitting this does *not* give you the CLI's
+          // prompt — measured, it is about 3.6k tokens smaller — and the difference
+          // includes the guidance that makes the agent keep notes, follow project
+          // conventions and use memory the way it does in a terminal. A session
+          // dispatched from a phone should behave like one started on the machine.
+          systemPrompt: { type: 'preset', preset: 'claude_code' },
+          // Only set when the user opted into an auto-approve list. Left undefined,
+          // permissions come entirely from this machine's own claude configuration.
+          ...(this.allowedTools ? { allowedTools: this.allowedTools } : {}),
           // Pass the resolved mode explicitly. Letting the SDK read settings on
           // its own is not enough: escalating modes are filtered out of settings
           // files, and bypassPermissions silently degrades to default unless

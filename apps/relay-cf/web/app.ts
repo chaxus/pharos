@@ -7,9 +7,8 @@
  */
 import { createRoot, Div, Show } from 'ranui/builder';
 import message from 'ranui/message';
+import { autosizeTextarea, createSpeechRecognizer, type SpeechError } from 'ranuts/utils';
 import { t, speechLang, currentLocale } from './lib/i18n.ts';
-import { wireAutosize } from './lib/autosize.ts';
-import { wireVoice, type VoiceError } from './lib/voice.ts';
 import { createStore, type Store } from './store.ts';
 import { appbarView } from './views/appbar.ts';
 import { loginView } from './views/login.ts';
@@ -24,20 +23,51 @@ interface SelectElement extends HTMLElement {
   selectOptionElement?: (el: Element | null, dispatch?: boolean) => void;
 }
 
+/**
+ * Dictation: a microphone button that fills a textarea.
+ *
+ * Text is appended rather than replacing what is already typed, and the button hides itself
+ * where the platform has no speech recognition. `noSpeech` and `aborted` are routine — a
+ * pause, or the second tap that ends the capture — so only real failures get a toast.
+ */
+function wireVoice(button: HTMLElement | null, input: HTMLTextAreaElement | null): void {
+  if (!button || !input) return;
+  let base = '';
+  const mic = createSpeechRecognizer({
+    lang: speechLang,
+    onStart: () => {
+      base = input.value ? input.value.replace(/\s*$/, '') + ' ' : '';
+      button.classList.add('rec');
+    },
+    onResult: (transcript) => {
+      input.value = base + transcript;
+      input.dispatchEvent(new Event('input')); // let autosize grow the box
+    },
+    onError: (e: SpeechError) => {
+      if (e.kind === 'denied') message?.error(t('voice.denied'));
+      else if (e.kind === 'failed') message?.error(t('voice.error', { error: e.detail }));
+    },
+    onEnd: () => {
+      button.classList.remove('rec');
+      input.focus();
+    },
+  });
+  if (!mic.supported) {
+    button.style.display = 'none';
+    return;
+  }
+  button.addEventListener('click', () => mic.toggle());
+}
+
 /** Things that can only be attached to real DOM nodes, after the tree is mounted. */
 function wireImperativeBits(store: Store): void {
   const { refs } = store;
 
-  wireAutosize(refs.msgInput.current);
-  wireAutosize(refs.taskPrompt.current);
+  if (refs.msgInput.current) autosizeTextarea(refs.msgInput.current);
+  if (refs.taskPrompt.current) autosizeTextarea(refs.taskPrompt.current);
 
-  const voiceOpts = {
-    onError: (e: VoiceError) =>
-      message?.error(e.kind === 'denied' ? t('voice.denied') : t('voice.error', { error: e.detail })),
-    lang: speechLang,
-  };
-  wireVoice(refs.msgMic.current, refs.msgInput.current, voiceOpts);
-  wireVoice(refs.taskMic.current, refs.taskPrompt.current, voiceOpts);
+  wireVoice(refs.msgMic.current, refs.msgInput.current);
+  wireVoice(refs.taskMic.current, refs.taskPrompt.current);
 
   const input = refs.msgInput.current;
   if (input) {

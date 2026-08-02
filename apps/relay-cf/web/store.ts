@@ -266,7 +266,8 @@ export function createStore() {
     if (!text || !cur || !input) return;
     send({ t: 'task.msg', deviceId: cur.deviceId, sessionId: cur.sessionId, prompt: text });
     input.value = '';
-    input.style.height = '';
+    // Let autosize shrink the box back; clearing `value` alone does not notify it.
+    input.dispatchEvent(new Event('input'));
     setMenu([]);
     setWorking('sent');
   }
@@ -314,7 +315,7 @@ export function createStore() {
       input.focus();
     } else {
       input.value = '';
-      input.style.height = '';
+      input.dispatchEvent(new Event('input'));
       sendSlash(c.name);
     }
   }

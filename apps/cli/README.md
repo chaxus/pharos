@@ -71,8 +71,7 @@ exits with code 2 and an explanation rather than waiting for an answer nobody ca
   "url": "https://tether.xxx.workers.dev",
   "key": "…",
   "name": "mac-mini",
-  "projects": ["/Users/me/dev/proj-a", "/Users/me/dev/proj-b"],
-  "allowedTools": ["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite", "Task"]
+  "projects": ["/Users/me/dev/proj-a", "/Users/me/dev/proj-b"]
 }
 ```
 

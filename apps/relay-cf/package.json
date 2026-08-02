@@ -14,7 +14,7 @@
   "dependencies": {
     "@alixex/tether-protocol": "workspace:*",
     "ranui": "0.4.2-alpha.2",
-    "ranuts": "0.4.0-alpha.1"
+    "ranuts": "0.4.0-alpha.2"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260801.1",
