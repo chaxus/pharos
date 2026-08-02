@@ -16,7 +16,8 @@
     "build:web": "pnpm --filter @tether/web build",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test": "pnpm -r --filter @tether/relay-cf --filter @alixex/tether-agent test"
   },
   "devDependencies": {
     "oxlint": "catalog:",

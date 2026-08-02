@@ -57,7 +57,16 @@
 
 ## 测试与联调
 
-- **当前栈目前零自动化测试**——这是已知缺口。改鉴权/路由/权限逻辑时至少手工跑一遍全链路。
+- `pnpm test`(仓库根)跑全部 54 项:
+  - `apps/relay-cf`(32 项,`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
+    鉴权矩阵、登录限流、DO 存储(历史字节预算/事件裁剪/掉线宽限期/派活路由)。
+    注意 0.20 起是 Vite 插件 `cloudflareTest()`,不再有 `defineWorkersConfig`。
+  - `apps/cli`(22 项,vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时。
+- **改了鉴权、限流、权限解析、会话生命周期,必须跑一遍**——这几处失效时都是**静默的**
+  (页面空白、状态卡住、限流形同虚设),线上不会报错给你看。
+- 写测试时两条硬约束(都被真实挂过):测试不能依赖 `.dev.vars` 或本机
+  `~/.claude/settings.json`(CLI 侧测试要隔离 `process.env.HOME`);同一测试文件内
+  DO 存储是共享的,涉及计数/累积的用例要在 `beforeEach` 里清表。
 - 本地起中转：`pnpm --filter @tether/relay-cf dev`(密钥在 `.dev.vars`)；网页热更新：`pnpm --filter @tether/relay-cf dev:web`。
 - 部署 + 浏览器验证：`pnpm --filter @tether/relay-cf deploy`，之后用 chrome-devtools MCP 打开真实站点核对。
 - 残留进程：CLI 是 `node src/index.ts`，`pkill -f "src/index.ts"`；launchd 服务用
