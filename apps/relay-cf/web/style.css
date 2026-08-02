@@ -1,0 +1,395 @@
+/* tether 网页样式 —— 全部走 ranui 设计 token(Geist 体系),明暗主题自动翻转。
+   状态色约定:蓝=进行中(blue-700) 绿=在线/完成(green-700) 琥珀=等批准(amber-600) 红=出错(red-700) */
+@import 'ranui/style';
+
+:root {
+  color-scheme: light dark;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  font-family: var(--ran-font-family, -apple-system, system-ui, sans-serif);
+  font-size: 15px;
+  line-height: 1.5715;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  color: var(--ran-color-text, var(--ran-gray-1000));
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+button {
+  font: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 8px;
+  padding: 10px 12px;
+  width: 100%;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--ran-blue-700);
+  outline-offset: 1px;
+}
+textarea {
+  resize: none;
+  min-height: 88px;
+}
+
+.spacer {
+  flex: 1;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ran-gray-600);
+  flex: none;
+}
+.dot.on {
+  background: var(--ran-green-700);
+}
+
+/* ── 顶栏 ── */
+.app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  border-bottom: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand .name {
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  font-size: 17px;
+}
+
+/* ── 登录门 ── */
+.gate {
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 48px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.field-label {
+  font-size: 13px;
+  color: var(--ran-gray-900);
+}
+
+/* ── 看板 ── */
+.board {
+  padding: 14px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.card {
+  background: var(--ran-color-bg-elevated, var(--ran-background-200));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.card-hd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.card-hd .name {
+  font-weight: 650;
+}
+.empty {
+  color: var(--ran-gray-800);
+  font-size: 13px;
+  padding: 10px 4px 4px;
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.empty.big {
+  border: 0;
+  text-align: center;
+  padding: 48px 20px;
+  font-size: 14px;
+}
+
+/* 会话行 */
+.sess {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 4px;
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  cursor: pointer;
+}
+.st {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.st.running {
+  background: var(--ran-blue-700);
+  animation: pulse 1.4s infinite;
+}
+.st.waiting {
+  background: var(--ran-amber-600);
+  animation: pulse 0.9s infinite;
+}
+.st.done {
+  background: var(--ran-green-700);
+}
+.st.error {
+  background: var(--ran-red-700);
+}
+.st.interrupted {
+  background: var(--ran-gray-600);
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.sess .t {
+  flex: 1;
+  min-width: 0;
+}
+.sess .title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sess .sub {
+  font-size: 12px;
+  color: var(--ran-gray-800);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge {
+  font-size: 12px;
+  color: var(--ran-amber-1000);
+  background: var(--ran-amber-400);
+  border-radius: 8px;
+  padding: 2px 8px;
+  flex: none;
+}
+
+/* ── 全屏层(会话/新任务/预览) ── */
+.layer {
+  position: fixed;
+  inset: 0;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  z-index: 10;
+  display: none;
+  flex-direction: column;
+}
+.layer .bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.layer .back {
+  color: var(--ran-blue-700);
+  padding: 6px 8px 6px 0;
+  font-size: 15px;
+  flex: none;
+}
+.layer .info {
+  min-width: 0;
+}
+.layer .info .title {
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layer .info .sub {
+  font-size: 12px;
+  color: var(--ran-gray-800);
+}
+.layer .form {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.hint {
+  color: var(--ran-gray-800);
+  font-size: 12px;
+}
+
+/* ── 会话 feed ── */
+#feed {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ev {
+  max-width: 92%;
+}
+.ev.user {
+  align-self: flex-end;
+  background: var(--ran-blue-700);
+  color: #fff;
+  border-radius: 14px 14px 4px 14px;
+  padding: 9px 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ev.text {
+  align-self: flex-start;
+  background: var(--ran-color-bg-elevated, var(--ran-background-200));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 14px 14px 14px 4px;
+  padding: 9px 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ev.tool {
+  align-self: flex-start;
+  color: var(--ran-gray-800);
+  font-size: 13px;
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.ev.meta {
+  align-self: center;
+  color: var(--ran-gray-800);
+  font-size: 12px;
+}
+.ev.perm {
+  align-self: stretch;
+  max-width: 100%;
+  background: var(--ran-amber-100);
+  border: 1px solid var(--ran-amber-600);
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--ran-gray-1000);
+}
+.ev.perm .q {
+  font-size: 13px;
+  color: var(--ran-amber-900);
+  margin-bottom: 6px;
+}
+.ev.perm .cmd {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin-bottom: 10px;
+}
+.ev.perm .btns {
+  display: flex;
+  gap: 10px;
+}
+.ev.perm .btns r-button {
+  flex: 1;
+}
+.ev.perm.decided {
+  opacity: 0.55;
+}
+.ev.perm.decided .btns {
+  display: none;
+}
+
+/* ── 状态条 + 输入区 ── */
+.working {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  color: var(--ran-gray-800);
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.working.show {
+  display: flex;
+}
+.working .spin {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ran-blue-700);
+  animation: pulse 1s infinite;
+  flex: none;
+}
+.working.warn {
+  color: var(--ran-amber-900);
+}
+.working.warn .spin {
+  background: var(--ran-amber-600);
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.composer textarea {
+  min-height: 44px;
+  max-height: 40vh;
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* 语音按钮 */
+.mic {
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 17px;
+  min-height: 44px;
+  flex: none;
+}
+.mic.rec {
+  border-color: var(--ran-red-700);
+  color: var(--ran-red-700);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.form .mic {
+  min-height: 40px;
+  font-size: 14px;
+}

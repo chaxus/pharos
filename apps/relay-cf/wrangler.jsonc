@@ -1,4 +1,11 @@
-// tether 中转 —— Cloudflare Worker + Durable Object(见 changelog/2026-08-02-pivot-to-cloudflare)。
+// tether 中转 —— Cloudflare Worker + Durable Object(见 changelog 的 CF 转向篇)。
+//
+// 这是**通用**配置(MIT 开源,不含任何个人域名/账号信息):
+//   - 部署后走 CF 分配的 <name>.<你的子域>.workers.dev,开箱即用
+//   - 要绑自己的域名:复制本文件为 wrangler.local.jsonc(已 gitignore),
+//     在里面加 "routes": [{ "pattern": "tether.你的域名", "custom_domain": true }],
+//     然后 pnpm deploy(脚本会优先用 local 配置)。
+//
 // 部署前:wrangler secret put TETHER_KEY(共享密钥,网页登录和设备 CLI 都用它)。
 // 本地开发:.dev.vars 里放 TETHER_KEY=...(已 gitignore)。
 {
@@ -6,9 +13,6 @@
   "name": "tether",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-01",
-  // 自定义域名:zone chaxus.com 已在本账号,deploy 时 CF 自动配 DNS + 证书。
-  // workers_dev 同时保留:老地址上已有登录 cookie 和 PWA 安装,平滑过渡。
-  "routes": [{ "pattern": "tether.chaxus.com", "custom_domain": true }],
   "workers_dev": true,
   "assets": {
     "directory": "public",
