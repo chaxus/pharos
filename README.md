@@ -147,15 +147,44 @@ Static assets are free and unlimited, and this repo's `run_worker_first` is scop
 console's own JS, CSS and icons stay on that free path rather than becoming billed Worker
 invocations.
 
-Two things worth knowing if you publish your URL:
+### Nobody else can use your deployment
 
-- **Only `/` is public.** Everything else — the console, the WebSocket, the preview tunnel —
-  returns 401 without the key. A stranger who finds your deployment gets a landing page and
-  nothing more, and failed logins are rate-limited.
-- **Your landing page is the one billable public surface.** One visit is one Worker request.
-  If a link ever gets popular, that is the number that moves. Deployments are private by
-  default (`noindex`, and `PUBLIC_SITE_URL` unset), so this only applies if you deliberately
-  opt into being indexed.
+Not "shouldn't" — **cannot**. The console, the WebSocket and the preview tunnel all return
+`401` without your `AGENTS_KEY`; a stranger who finds the URL gets the landing page and
+nothing else. This package ships no relay address, so a CLI has to be pointed at one
+deliberately, and pointing it at yours without the key fails the handshake — at which point
+the CLI **stops instead of reconnecting**, so a mistake does not turn into steady traffic.
+
+The flip side is that the key _is_ the identity: whoever holds it sees your machines and can
+dispatch to them. Generate it with `openssl rand -hex 16` and treat it like an SSH private
+key. At 128 bits it is not guessable, so guessing is not the threat — volume is.
+
+### If someone floods it
+
+Two facts decide the answer, and they are worth knowing before designing around it:
+
+- **On the free plan you cannot be charged.** Past 100,000 requests in a day Cloudflare stops
+  invoking the Worker and returns [Error 1027](https://developers.cloudflare.com/workers/platform/limits/).
+  That is an outage, not an invoice. Overage only becomes money on the paid plan.
+- **Blocking in the Worker does not save anything.** By the time your code answers `401`, the
+  request has already been billed. Rate limiting inside the app protects the _key_, not the
+  _bill_. Only Cloudflare's own layers help there: WAF custom rules and rate limiting rules run
+  [before Workers](https://developers.cloudflare.com/waf/feature-interoperability), and requests
+  they block are **not counted** as Worker requests.
+
+So if you expect to be a target, put a rate limiting rule in front of it — which needs a
+**custom domain** (a `workers.dev` subdomain is not your zone, so WAF rules do not apply to
+it). A reasonable starting rule: same IP, more than ~60 requests to `/api/login` per minute →
+block.
+
+Inside the app, the unauthenticated login path is kept as cheap as it can be: one Durable
+Object round trip per attempt rather than two. That detail matters more than it sounds — the
+rate limiter used to cost two DO requests per wrong guess, which meant it _amplified_ the cost
+of the abuse it exists to discourage.
+
+**Your landing page is the one billable public surface.** One visit is one Worker request.
+Deployments are private by default (`noindex`, `PUBLIC_SITE_URL` unset), so this only applies
+if you deliberately opt into being indexed.
 
 Where money genuinely gets spent is your Claude subscription or API usage — the agent runs on
 your machine, against your account, exactly as if you had typed the prompt there. The **Tokens**

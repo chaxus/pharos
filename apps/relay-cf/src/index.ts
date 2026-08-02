@@ -175,11 +175,11 @@ async function login(request: Request, env: Env): Promise<Response> {
   // A correct key always gets in. Rate limiting must not lock the owner out:
   // the first version checked the limit first and locked me out for ten minutes.
   if (!body?.key || !safeEqual(body.key, env.AGENTS_KEY)) {
-    await hub(env).noteLoginFailure();
-    // Past the threshold: answer 429 so automated guessing backs off
-    if (await hub(env).isLoginBlocked()) {
-      return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
-    }
+    // One round trip, not two: this path is unauthenticated, so it is the one a flood
+    // would target, and it should not cost more than it has to. Past the threshold,
+    // answer 429 so automated guessing backs off.
+    const blocked = await hub(env).noteLoginFailure();
+    if (blocked) return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
     return deny();
   }
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';

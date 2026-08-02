@@ -95,12 +95,12 @@ session: it reads your `~/.claude/settings.json`, the project's `.claude/setting
 
 So:
 
-| If your machine is set to…                          | A session dispatched from your phone…                     |
-| --------------------------------------------------- | ---------------------------------------------------------- |
-| prompt for permission (the default)                 | asks **on your phone** instead of in the terminal          |
-| `"permissions": { "defaultMode": "bypassPermissions" }` | runs unattended, same as local                          |
-| a `permissions.deny` rule                            | obeys it — agents cannot and does not override it          |
-| auto-memory enabled                                  | writes memory, same as local                               |
+| If your machine is set to…                              | A session dispatched from your phone…             |
+| ------------------------------------------------------- | ------------------------------------------------- |
+| prompt for permission (the default)                     | asks **on your phone** instead of in the terminal |
+| `"permissions": { "defaultMode": "bypassPermissions" }` | runs unattended, same as local                    |
+| a `permissions.deny` rule                               | obeys it — agents cannot and does not override it |
+| auto-memory enabled                                     | writes memory, same as local                      |
 
 Want remote to be more careful than local? Change the machine's claude settings. Adding a
 second place to configure this was tried and removed: two sources of truth meant nobody could
