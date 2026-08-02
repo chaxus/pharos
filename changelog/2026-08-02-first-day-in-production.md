@@ -170,7 +170,56 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
 > 前者提醒:**"元素存在"和"元素可见"是两件事**,调试时先量 `getBoundingClientRect()`。
 > 后者又一次说明:先写下期望的行为,比照着实现补断言更容易发现自己想岔了。
 
-## 11. 仍然欠着的
+## 11. 日志、导出与 token 统计
+
+先说一个被证据推翻的怀疑。"远程会不会和本机不一致"——我原以为根因是 Agent SDK 的
+`settingSources` 默认值。**实测三种配置对比后结论相反**:SDK 0.3.220 在省略该选项时
+"all sources are loaded (matches CLI defaults)",tether 现在的写法与显式传
+`['user','project','local']` 结果完全相同——CLAUDE.md 注入了、slash commands 和 MCP server
+都加载了;只有 `settingSources: []` 才会断开。探针的做法是**把所有工具都拒掉**,
+这样能答上暗号就只可能来自注入的上下文——第一版探针没禁工具,agent 直接去读了文件,
+差点得出假阳性的结论。
+
+> 唯一与本机不一致的地方是**故意的**:默认只放行只读工具(`DEFAULT_ALLOWED_TOOLS`),
+> 写和执行推到手机批准。可用 `~/.tether.json` 的 `allowedTools` 覆盖。
+
+第二个发现改变了整个设计:**完整日志早就在设备上了**。SDK 写的就是
+`~/.claude/projects/<slug>/<sessionId>.jsonl`,和 claude CLI、VS Code 插件**同一份、未截断**,
+每条消息带 `usage`。而中转 DO 里那份是**有损副本**(每会话 1500 条、单条 2 万字符、
+读取 700KB 预算)。所以日志和导出**不另起炉灶**,而是去索引已有的那份:
+
+- 协议加了一族 `dev.req` / `dev.res`(`log.index` / `log.read` / `usage.stats`),
+  中转只转发不存储——存一份陈旧的 token 数只会是更差的答案。
+- `usage.stats` 覆盖**这台机器上的全部会话**,包括你在终端和编辑器里直接跑的。
+  手机上想知道的是"这台机器烧了多少",不是"我派的活烧了多少"。
+- 只统计 token 不统计钱:transcript 记录 usage 但不记录价格,内置一张会过期的价目表
+  是在**静默地**编数字。花费只在 tether 托管的那轮从 SDK 的 `modelUsage` 里如实报。
+- 协议里的 `agent` 字段现在只有 `'claude'`,是留给以后接 codex 的扩展位。
+
+第三个:**token 数据每轮都回来了,只是被丢了**。result 消息上挂着 `modelUsage`
+(按模型分的 input/output/cache/cost),此前只取了 `total_cost_usd`。
+
+这一段的坑:
+
+- **`tsc --noEmit` 不检查 web/**。改了 `lib/format.ts` 的导出后 tsc 全绿,
+  真正报错的是 `vite build`。网页代码的检查以构建为准。
+- **变量动态 import 在 vite 下不可用**。测试想每次拿一份新模块,写了
+  `import(\`../src/transcripts.ts?t=${Math.random()}\`)` → "Unknown variable dynamic import"。
+  正确的修法不在测试里而在源码里:`~/.claude/projects` 改成**每次调用时**解析,
+  而不是模块加载时算一次——HOME 是环境状态,加载时定死本来就是错的。
+- 导出的 Markdown 里工具命令要**围栏**而非内联:Bash 命令可能含反引号和换行,
+  内联会破坏整篇文档;围栏长度还要长过命令里最长的反引号串。
+
+测试从 67 增至 119 项。新覆盖的都是**错了也不报错**的地方:路径穿越必须被拒
+(浏览器不是信任边界,共享密钥才是)、分块读取要能跨 UTF-8 边界还原、
+usage 按天×模型分桶且按会话去重、`dev.res` 只回给发问的那个网页而不广播
+(日志里有路径和花费)。
+
+## 12. 仍然欠着的
 
 - 预览隧道不支持 WebSocket / HMR
 - Mac mini 尚未接入;npm 包名已就位(`@alixex/tether-agent`)但尚未发布
+- **离线归档**(IndexedDB)未做:计划用 ranuts 的 `WebDB`,但已发布的
+  `ranuts@0.4.0-alpha.1` 还没有它,要等 `0.4.0-alpha.2` 发布。
+  同理 `web/lib/format.ts` 里内联了 ranuts 的 `formatRelative`/`truncate`,
+  签名完全一致,发布后整个文件可以换成一行 re-export。
