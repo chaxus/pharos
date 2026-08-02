@@ -24,7 +24,7 @@ const TTYD_CRED = process.env.TTYD_CRED || '';
 function requireEnv(name: string): string {
   const v = process.env[name];
   if (!v) {
-    console.error(`缺少环境变量 ${name}（复制 .env.example 为 .env）`);
+    console.error(`Missing environment variable ${name} (copy .env.example to .env)`);
     process.exit(1);
   }
   return v;
@@ -63,7 +63,7 @@ function connect(): void {
 
   sock.on('open', () => {
     backoff = 1000;
-    console.log('已连接中转', RELAY_URL, '设备', DEVICE_ID);
+    console.log('Connected to relay', RELAY_URL, 'as', DEVICE_ID);
     up({ t: 'agent.hello', deviceId: DEVICE_ID, name: DEVICE_NAME, token: DEVICE_TOKEN, v: PROTOCOL_VERSION });
   });
   sock.on('message', (raw: WebSocket.RawData) => {
@@ -74,11 +74,11 @@ function connect(): void {
     for (const ws of ptys.values()) safeClose(ws);
     ptys.clear();
     sizes.clear();
-    console.warn(`与中转断开，${backoff}ms 后重连…`);
+    console.warn(`Disconnected from the relay; retrying in ${backoff}ms…`);
     setTimeout(connect, backoff);
     backoff = Math.min(backoff * 2, 30_000);
   });
-  sock.on('error', (e: Error) => console.error('中转连接错误：', e.message));
+  sock.on('error', (e: Error) => console.error('Relay connection error:', e.message));
 }
 
 function handle(msg: RelayToAgent): void {
@@ -168,4 +168,4 @@ function safeClose(ws?: WebSocket): void {
 }
 
 connect();
-console.log('tether agent 启动，设备', DEVICE_ID, '→ 本地', TTYD_URL);
+console.log('tether agent started as', DEVICE_ID, '→ local', TTYD_URL);

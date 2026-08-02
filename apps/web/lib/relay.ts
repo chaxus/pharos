@@ -140,7 +140,7 @@ export class RelayClient {
       }
       case 'error':
         if (msg.sid) this.sessions.get(msg.sid)?.onExit?.(-1);
-        console.warn('中转错误：', msg.message);
+        console.warn('Relay error:', msg.message);
         break;
       case 'pong':
         break;
