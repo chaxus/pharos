@@ -42,6 +42,8 @@
   i18n 见 `web/lib/i18n.ts`:**英文是基准字典**。
 - `apps/cli` — 设备端 CLI：出站连中转、用 Agent SDK 托管会话 (`src/session.ts`)、权限请求转发到网页、
   预览隧道、launchd 常驻服务。配置 `~/.tether.json`。
+  `src/transcripts.ts` 读设备上 agent 自己的 transcript(日志索引 / 分块导出 / token 统计)——
+  **日志的权威副本在设备上,不在中转**,见下面「日志与 token」。
   命令行门面在 `src/cli.ts`(参数解析 / `help` / `version` / `status`),**它是给脚本和别的 agent 用的接口**:
   退出码 0 成功 / 1 运行失败 / 2 用法或配置错误;`status --json` 输出机器可读快照且**绝不打印密钥**;
   stdin 不是 TTY 且没配置时直接退 2,不再交互提问(launchd 下提问 = 永久卡死)。
@@ -67,6 +69,27 @@
 - 需要挂载后命令式接线的元素 (语音、autosize) 要放在 `display` 切换的常驻层里，
   **不能**用 `Show`(它会卸载 DOM)。
 
+## 日志与 token(2026-08-02 加)
+
+**权威日志在设备上,不在中转。** Agent SDK 写的是
+`~/.claude/projects/<slug>/<sessionId>.jsonl`——和 claude CLI、VS Code 插件**同一份、未截断**,
+每条消息带 `usage`。中转 DO 里那份是**有损副本**(每会话 1500 条、单条 2 万字符、读取 700KB 预算),
+只用于实时扇出和快速回放。所以导出和 token 统计**一律从设备读**,别去加固中转那份。
+
+- 协议里 `dev.req` / `dev.res` 是唯一的「网页向设备提问」通道(`log.index` / `log.read` / `usage.stats`),
+  中转只转发不存储。回包**只送给发问的那个网页**,不广播——日志里有路径和花费。
+- `log.read` 分块 + base64:UTF-8 字符会跨块,**不能逐块 decode 成字符串**,要全部收齐再解码。
+- 路径必须校验在 `~/.claude/projects` 内且以 `.jsonl` 结尾。**浏览器不是信任边界**,共享密钥才是。
+- **只统计 token,不统计钱**:transcript 记 usage 不记价格,内置价目表会静默过期。
+  花费只在 tether 托管的那轮从 SDK 的 `modelUsage` 如实报。
+- 统计覆盖**本机全部会话**(含你在终端/编辑器里直接跑的),这是手机上真正想知道的。
+- 协议的 `agent` 字段目前只有 `'claude'`,是留给 codex 等的扩展位。
+
+**远程与本机的一致性**:SDK 0.3.220 省略 `settingSources` 时会加载全部来源(= CLI 默认),
+CLAUDE.md / MCP / slash commands 都在——**已实测确认,不要"顺手"加 `settingSources: []`**,
+那会把 memory 和 MCP 全断掉。唯一故意的差异是 `DEFAULT_ALLOWED_TOOLS` 只放行只读工具,
+可用 `~/.tether.json` 的 `allowedTools` 覆盖。
+
 ## 安全红线
 
 - 仓库零密钥：`.env`/`*.local.*`/`.dev.vars`/`.tether-key.local`/`wrangler.local.jsonc` 全在 gitignore。
@@ -76,11 +99,13 @@
 
 ## 测试与联调
 
-- `pnpm test`(仓库根) 跑全部 67 项：
-  - `apps/relay-cf`(45 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
-    鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)、slash 补全过滤。
+- `pnpm test`(仓库根) 跑全部 119 项：
+  - `apps/relay-cf`(72 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
+    鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)、slash 补全过滤、
+    设备查询路由 (回包只回发问方、离线立刻回 error)、导出格式 (围栏宽度/CSV 转义)。
     注意 0.20 起是 Vite 插件 `cloudflareTest()`,不再有 `defineWorkersConfig`。
-  - `apps/cli`(22 项，vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时。
+  - `apps/cli`(47 项，vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时、
+    transcript 索引与分块导出(路径穿越必须被拒、UTF-8 跨块还原)、token 按天×模型分桶。
 - **改了鉴权、限流、权限解析、会话生命周期，必须跑一遍**——这几处失效时都是**静默的**
   (页面空白、状态卡住、限流形同虚设),线上不会报错给你看。
 - 写测试时两条硬约束 (都被真实挂过):测试不能依赖 `.dev.vars` 或本机
