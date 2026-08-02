@@ -53,9 +53,10 @@ function png(size, draw) {
   ]);
 }
 
-const BG = [23, 23, 23]; // --ran-gray-1000 (Geist)
-const ACCENT = [0, 107, 255]; // --ran-blue-700
-const OK = [40, 169, 72]; // --ran-green-700
+// ranui 的 primary 是**单色**(见 theme/tokens.less:`--ran-color-primary: var(--ran-gray-1000)`,
+// 深色模式翻成近白)——品牌色不带色相,蓝只留给 focus ring。所以图标也走黑底白图形,不用蓝绿。
+const BG = [23, 23, 23]; // --ran-gray-1000
+const FG = [255, 255, 255]; // --ran-color-primary-text(primary 面上的反相墨色)
 
 const A = { x: 0.33, y: 0.34, r: 0.1 };
 const B = { x: 0.67, y: 0.66, r: 0.1 };
@@ -75,15 +76,10 @@ function draw(u, v) {
   const cx = Math.max(rr, Math.min(1 - rr, u));
   const cy = Math.max(rr, Math.min(1 - rr, v));
   if (Math.hypot(u - cx, v - cy) > rr) return [0, 0, 0, 0];
-  // 连线
-  if (distSeg(u, v) < 0.045) {
-    const inA = Math.hypot(u - A.x, v - A.y) < A.r;
-    const inB = Math.hypot(u - B.x, v - B.y) < B.r;
-    if (!inA && !inB) return [...ACCENT, 255];
-  }
-  // 两个节点:上左 = 手机(accent),下右 = 设备(ok 绿,呼应在线点)
-  if (Math.hypot(u - A.x, v - A.y) < A.r) return [...ACCENT, 255];
-  if (Math.hypot(u - B.x, v - B.y) < B.r) return [...OK, 255];
+  // 连线 + 两端节点(tether = 拴绳:一端手机、一端设备),同为单色前景
+  if (distSeg(u, v) < 0.045) return [...FG, 255];
+  if (Math.hypot(u - A.x, v - A.y) < A.r) return [...FG, 255];
+  if (Math.hypot(u - B.x, v - B.y) < B.r) return [...FG, 255];
   return [...BG, 255];
 }
 
