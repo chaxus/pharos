@@ -46,7 +46,10 @@
 - pnpm monorepo(`packages/**`+`apps/**`)；Rust 中转是独立 Cargo 项目 (pnpm 忽略)。
 - TS strict + ESM；oxlint + prettier(单引号、分号、tabWidth 2、printWidth 120、trailingComma all)。
 - 跨包用 `@tether/*`；Node 侧 (NodeNext) 相对导入带 `.ts` 后缀。
-- **注释和面向用户的字符串一律英文**;中文只作为 i18n 的一门语言存在于字典里。
+- **注释、console 输出、面向用户的字符串一律英文**;中文只作为 i18n 的一门语言存在于字典里。
+- **先看 ranuts 有没有**再自己写工具函数。已在用:`debounce`、`deferred`/`withTimeout`/
+  `withTimeoutFallback`(替代手写的 Promise+setTimeout,它保证清理定时器)、`crc32`。
+  ranuts 在 workerd 里可用(已实测),Worker 侧也能 `import from 'ranuts/utils'`。
 - **单文件不超过 ~500 行**(测试不受此限);超了按职责拆。
 - 网页文案一律写成 `.text(() => t('key'))` 而非 `.text(t('key'))`——后者不随语言切换更新。
 - **不要用 `document.getElementById` 取自己创建的元素**:builder 有 `createRef()` + `.ref(holder)`,
