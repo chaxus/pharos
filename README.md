@@ -131,9 +131,11 @@ not evolved. The reasoning behind the move is in
 - Devices only ever connect **outbound**: no inbound port, no public IP, no tunnel.
 - Key hygiene: `.dev.vars`, `*.local.*`, `.agents-key.local` and `wrangler.local.jsonc` are
   gitignored and must never be committed.
-- It lets a remote agent run commands and change files on your machine. Read-only tools are
-  allowed by default and everything else waits for your approval in the browser; tune it with
-  `permissionMode` in `~/.config/agents/config.json`. Threat model: [SECURITY.md](./SECURITY.md).
+- It lets a remote agent run commands and change files on your machine. Permissions come
+  entirely from that machine's own claude configuration — agents neither tightens nor loosens
+  them, and offers nowhere to configure them a second time. Where a local run would prompt you
+  in the terminal, a remote one prompts you on the phone. To change what is allowed, change
+  `~/.claude/settings.json`. Threat model: [SECURITY.md](./SECURITY.md).
 
 ## Indexing this deployment
 

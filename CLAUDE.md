@@ -88,40 +88,52 @@
 ## 远程 = 本机 (不是"差不多",是完全一致)
 
 产品前提：**从手机派的活，就是这台机器上的一次普通会话**,跟直接用 claude CLI / VS Code 插件
-不应有任何可感差异。三条都是实测定下来的，改 `session.ts` 的 `query()` 选项前先读这一段：
+不应有任何可感差异。**配置只有一份——本机的 claude 配置**;agents 不提供第二处地方配权限。
 
-- **`settingSources` 不要传**。SDK 0.3.220 省略它 = 加载全部来源 (= CLI 默认),
-  CLAUDE.md / MCP / slash commands / permissions 规则都在。传 `[]` 会把这些全断掉。
-- **`systemPrompt` 必须显式传 `{ type: 'preset', preset: 'claude_code' }`**。
-  省略它**不等于** CLI 的提示词——实测少约 3.6k token(23590 vs 27164),
-  差的那部分包含让 agent 记笔记、用 memory、守项目约定的指引。文档没写这个默认值，以实测为准。
-- **`allowedTools` 默认不传**。这个名字有坑：它**不是限制**,而是"在 `canUseTool` 之前直接放行整个工具",
+`session.ts` 的 `query()` 里**只传四个选项**:`cwd`、`resume`、`systemPrompt`、`canUseTool`。
+这条被单测钉死(`Object.keys(options).sort()`),多传一个都会红。改之前先读完这一段：
+
+- **`settingSources` 不传**。SDK 0.3.220 省略它 = 加载全部来源 (= CLI 默认),
+  CLAUDE.md / MCP / hooks / skills / slash commands / permissions 规则都在。传 `[]` 会全断掉。
+- **`permissionMode` / `allowDangerouslySkipPermissions` 不传**。**实测**:本机
+  `~/.claude/settings.json` 设 `bypassPermissions` 时,不传任何东西 `canUseTool` 就根本不会被调用
+  ——SDK 自己完整读取并应用本机权限配置,**不需要我们代劳**。
+  曾经有个 `claude-settings.ts` 自己解析并显式传回,还发明了一条"project 层只能收紧不能提权"的规则
+  ——那是**替这台机器做决定**,本机 claude 并没有这条。已整体删除。
+- **`allowedTools` 不传**。这个名字有坑：它**不是限制**,而是"在 `canUseTool` 之前直接放行整个工具",
   还会盖掉设置文件里的 deny 规则 (SDK 会打 `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED` 警告)。
   曾经写死一个只读白名单，以为是收紧，实际是**擅自放宽并覆盖用户配置**。
-  现在只在 `~/.config/agents/config.json` 显式配了才传。
+- **`systemPrompt` 必须显式传 `{ type: 'preset', preset: 'claude_code' }`**。
+  这是唯一一个"必须传"的——省略它**不等于** CLI 的提示词,实测少约 3.6k token(23590 vs 27164),
+  差的那部分包含让 agent 记笔记、用 memory、守项目约定的指引。文档没写默认值，以实测为准。
 
-于是权限完全由这台机器自己的 claude 配置决定：本地会在终端问的，远程把同一个问题送到手机;
-本地 `bypassPermissions` 不问的，远程也不问。auto-memory 同理——它由设置里的 `autoMemoryEnabled`
-控制，而设置是共用的，agents 不需要为它做任何事。
+于是:本地会在终端问的，远程把同一个问题送到手机;本地 `bypassPermissions` 不问的，远程也不问;
+本机有 deny 规则的，远程照样拒。auto-memory 由设置里的 `autoMemoryEnabled` 控制,
+设置是共用的,agents 不需要为它做任何事。
+
+**agents 唯一多做的是"批准的传输"**:询问出现在手机上而不是你够不着的终端。
+30 分钟无人应答按拒绝处理(否则会话被永久挂住)——这是仅有的一条 agents 自己的策略,
+它只会更保守,不会放宽。
 
 ## 安全红线
 
 - 仓库零密钥：`.env`/`*.local.*`/`.dev.vars`/`.agents-key.local`/`wrangler.local.jsonc` 全在 gitignore。
 - 个人部署信息 (域名、账号) 一律走 `*.local.*`，不进版本库——这是 MIT 开源项目，fork 的人要能直接用。
 - 权限**完全跟随设备本机的 claude 配置**，远程不额外收紧也不额外放宽 (见上面「远程 = 本机」)。
-  想让远程更保守，在 `~/.config/agents/config.json` 里设 `permissionMode`——**不要**改回写死 `allowedTools`。
+  想让远程更保守，去改 `~/.claude/settings.json`。**不要在 agents 里再加一处权限配置**——
+  加过两次(`allowedTools` 白名单、`permissionMode` 覆盖),两次都变成了"悄悄覆盖用户配置",已删。
 - 它能让远端 agent 在你机器上跑命令改文件，按对待 SSH 暴露的谨慎程度部署。见 SECURITY.md。
 
 ## 测试与联调
 
-- `pnpm test`(仓库根) 跑全部 124 项：
+- `pnpm test`(仓库根) 跑全部 109 项：
   - `apps/relay-cf`(72 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
     鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)、slash 补全过滤、
     设备查询路由 (回包只回发问方、离线立刻回 error)、导出格式 (围栏宽度/CSV 转义)。
     注意 0.20 起是 Vite 插件 `cloudflareTest()`,不再有 `defineWorkersConfig`。
-  - `apps/cli`(52 项，vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时、
+  - `apps/cli`(37 项，vitest + node)——会话轮次编排/停止恢复/权限超时、
     transcript 索引与分块导出 (路径穿越必须被拒、UTF-8 跨块还原)、token 按天×模型分桶、
-    **远程=本机的三条选项**(系统提示词是预设、不传 settingSources、没配时不出现 allowedTools)。
+    **`query()` 只传四个选项**(用 `Object.keys` 全等断言,多传一个就红)。
 - **改了鉴权、限流、权限解析、会话生命周期，必须跑一遍**——这几处失效时都是**静默的**
   (页面空白、状态卡住、限流形同虚设),线上不会报错给你看。
 - 写测试时两条硬约束 (都被真实挂过):测试不能依赖 `.dev.vars` 或本机

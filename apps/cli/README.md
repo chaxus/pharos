@@ -79,28 +79,36 @@ exits with code 2 and an explanation rather than waiting for an answer nobody ca
   task from the phone. Leave it out and you type the path instead. These paths are reported to
   the relay with `cli.hello` and stored there, and they usually contain your username — whether
   to expose them is your call, so nothing is filled in for you.
-- **`allowedTools`** (optional, unset by default): tools to auto-approve. Beware the name —
-  these entries do not _restrict_ anything. Each one approves that tool outright **before**
-  agents's approval prompt is consulted, and it overrides deny rules in your own settings
-  files. Left unset, a remote session obeys exactly the permission rules a local one does.
-- **`permissionMode`** (optional): unset means **follow this machine's own claude settings**,
-  read in order from `<project>/.claude/settings.local.json` → `<project>/.claude/settings.json`
-  → `~/.claude/settings.json` (`permissions.defaultMode`). The project level may only _tighten_
-  it, never escalate: that file is committed to a repository, and cloning a repository must not
-  grant approval-free execution on your machine. Setting it explicitly overrides everything.
 - Staying connected: see `install` above. It reconnects automatically, and starting a second
   instance on the same device replaces the first.
 
-## Choosing a permission mode
+That is the whole file. There is nothing here about permissions, tools, models or memory —
+and that is the point.
 
-| What you want                                                            | Configuration                           |
-| ------------------------------------------------------------------------ | --------------------------------------- |
-| Exactly what typing `claude` locally would do (recommended)              | leave `permissionMode` unset            |
-| Approve every step from the phone                                        | `"permissionMode": "default"`           |
-| Allow everything remotely (**anyone with the key can execute anything**) | `"permissionMode": "bypassPermissions"` |
+## Permissions, memory and everything else
 
-At session start the CLI prints the mode actually in effect and where it came from, e.g.
-`permission mode bypassPermissions (from user)` — check the log when in doubt.
+There is **one** configuration, and it is not this one. A remote session is an ordinary local
+session: it reads your `~/.claude/settings.json`, the project's `.claude/settings*.json`, your
+`CLAUDE.md`, your MCP servers, your hooks, your skills and your slash commands, exactly as the
+`claude` CLI and the editor extension do, and it writes to the same
+`~/.claude/projects/<project>/<session>.jsonl` transcripts they write.
+
+So:
+
+| If your machine is set to…                          | A session dispatched from your phone…                     |
+| --------------------------------------------------- | ---------------------------------------------------------- |
+| prompt for permission (the default)                 | asks **on your phone** instead of in the terminal          |
+| `"permissions": { "defaultMode": "bypassPermissions" }` | runs unattended, same as local                          |
+| a `permissions.deny` rule                            | obeys it — agents cannot and does not override it          |
+| auto-memory enabled                                  | writes memory, same as local                               |
+
+Want remote to be more careful than local? Change the machine's claude settings. Adding a
+second place to configure this was tried and removed: two sources of truth meant nobody could
+tell which one was in force, and the remote one silently won.
+
+The only thing agents adds is the **transport** for an approval — the prompt appears on your
+phone rather than in a terminal you cannot reach. An approval nobody answers within 30 minutes
+is treated as a denial, so a forgotten prompt cannot pin a session open forever.
 
 ## Session persistence
 

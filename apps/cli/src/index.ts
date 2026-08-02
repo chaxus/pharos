@@ -8,8 +8,12 @@
  *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
  * Config lives in ~/.config/agents/config.json:
- *   { url, key, name?, projects?, allowedTools?, permissionMode? }
+ *   { url, key, name?, projects? }
  * Created interactively on first run; AGENTS_URL / AGENTS_KEY override it.
+ *
+ * Note what is *not* in there: anything about permissions, tools or memory. A session
+ * dispatched from a phone is an ordinary local session, governed entirely by this machine's
+ * own claude configuration — one place to look, whichever way you started the session.
  */
 import { hostname } from 'node:os';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -20,7 +24,6 @@ import { createInterface } from 'node:readline/promises';
 import WebSocket from 'ws';
 import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
 import { SessionHost } from './session.ts';
-import { resolvePermissionMode } from './claude-settings.ts';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
 import {
   EXIT,
@@ -44,13 +47,9 @@ interface Config {
   key: string;
   name?: string;
   projects?: string[];
-  /**
-   * Opt-in list of tools to auto-approve, bypassing this machine's permission rules.
-   * Unset — the default — means remote sessions obey exactly the same rules as local ones.
-   */
-  allowedTools?: string[];
-  /** Unset = follow the machine's own claude settings; 'default' forces every tool through the web. */
-  permissionMode?: 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk';
+  // Deliberately no permission settings here. Permissions live in this machine's claude
+  // configuration and nowhere else — a second place to configure them is a second place to
+  // get them wrong, and the two would disagree the moment either changed.
 }
 
 /** Read a JSON file, or null when it is missing or unparseable. */
@@ -236,14 +235,9 @@ function saveSessStore(): void {
 
 /** Build a session host — used both for new sessions and for reviving old ones. */
 function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string): SessionHost {
-  // Resolved per session, since each project may carry its own .claude/settings.local.json
-  const perm = resolvePermissionMode(config.permissionMode, cwd);
-  console.log(`  permission mode ${perm.mode} (from ${perm.source})`);
   const host = new SessionHost({
     sessionId,
     cwd,
-    allowedTools: config.allowedTools,
-    perm,
     initialSdkSessionId,
     emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
     onSdkSession: (sdkSessionId) => {

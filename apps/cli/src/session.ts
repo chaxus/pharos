@@ -11,7 +11,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, withTimeoutFallback } from 'ranuts/utils';
 import type { SessionEvent, UsageRecord } from '@alixex/agents-protocol';
-import type { ResolvedPermission } from './claude-settings.ts';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
 interface SdkContentBlock {
@@ -58,17 +57,6 @@ const PERMISSION_TIMEOUT_MS = 30 * 60_000;
 export interface SessionHostOptions {
   sessionId: string;
   cwd: string;
-  /**
-   * Tools to auto-approve without asking, bypassing this machine's own permission rules.
-   * Undefined — the default — means "follow the local claude configuration exactly".
-   *
-   * The name is the SDK's and it is easy to misread: these entries do not *restrict*
-   * anything, they auto-approve the whole tool *before* `canUseTool` is consulted, and
-   * they override deny rules in your settings files.
-   */
-  allowedTools?: string[];
-  /** Already-resolved permission mode; see claude-settings.ts for the precedence. */
-  perm: ResolvedPermission;
   emit: (event: SessionEvent) => void;
   /** Set when reviving an old session, so the first turn resumes instead of starting fresh. */
   initialSdkSessionId?: string;
@@ -79,8 +67,6 @@ export interface SessionHostOptions {
 export class SessionHost {
   readonly sessionId: string;
   readonly cwd: string;
-  private readonly allowedTools: string[] | undefined;
-  private readonly perm: ResolvedPermission;
   private readonly emit: (event: SessionEvent) => void;
   private readonly onSdkSession: ((sdkSessionId: string) => void) | undefined;
   private sdkSessionId: string | undefined;
@@ -93,8 +79,6 @@ export class SessionHost {
   constructor(opts: SessionHostOptions) {
     this.sessionId = opts.sessionId;
     this.cwd = opts.cwd;
-    this.allowedTools = opts.allowedTools;
-    this.perm = opts.perm;
     this.emit = opts.emit;
     this.onSdkSession = opts.onSdkSession;
     this.sdkSessionId = opts.initialSdkSessionId;
@@ -160,16 +144,14 @@ export class SessionHost {
           // conventions and use memory the way it does in a terminal. A session
           // dispatched from a phone should behave like one started on the machine.
           systemPrompt: { type: 'preset', preset: 'claude_code' },
-          // Only set when the user opted into an auto-approve list. Left undefined,
-          // permissions come entirely from this machine's own claude configuration.
-          ...(this.allowedTools ? { allowedTools: this.allowedTools } : {}),
-          // Pass the resolved mode explicitly. Letting the SDK read settings on
-          // its own is not enough: escalating modes are filtered out of settings
-          // files, and bypassPermissions silently degrades to default unless
-          // allowDangerouslySkipPermissions rides along — which shows up as
-          // "the machine says no prompts, yet remote keeps asking". See claude-settings.ts.
-          permissionMode: this.perm.mode,
-          ...(this.perm.allowDangerouslySkipPermissions ? { allowDangerouslySkipPermissions: true } : {}),
+          // Deliberately absent: permissionMode, allowedTools, settingSources.
+          //
+          // There is exactly one place permissions are configured, and it is this machine's
+          // own claude configuration — the same files the CLI and the editor extension read.
+          // The SDK already reads them, escalation included: measured on a machine set to
+          // bypassPermissions, `canUseTool` below is never called. Naming any of these
+          // options would mean agents deciding something the machine has already decided,
+          // and every past attempt to "help" here ended up diverging from local behaviour.
           canUseTool: async (toolName: string, input: unknown) => {
             const requestId = crypto.randomUUID();
             this.emit({

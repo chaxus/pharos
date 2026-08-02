@@ -104,8 +104,9 @@ of prompting; under launchd a prompt hangs forever and looks like "connected but
   `*.local.*` — this is an MIT project other people fork.
 - Auth is a single shared key (`AGENTS_KEY`), constant-time compared. It is the identity;
   there is no multi-user model, deliberately.
-- The CLI allows read-only tools unattended; writes and execution wait for approval in the
-  browser. When `permissionMode` is unset it follows the machine's own claude settings.
+- The CLI configures **no** permissions of its own: it names no `permissionMode`, no
+  `allowedTools` and no `settingSources`, so the machine's claude configuration is the only
+  source of truth. Approvals it cannot skip are routed to the browser instead of a terminal.
 - This software lets a remote agent run commands on someone's computer. Treat changes to the
   permission path with the care you would give an exposed SSH port. See `SECURITY.md`.
 
