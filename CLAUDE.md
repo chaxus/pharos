@@ -23,14 +23,16 @@
 - `packages/protocol` — 三方线协议类型，**单一事实来源**。`control.ts` 是当前栈用的控制面
   (CliToRelay/RelayToCli/WebToRelayCtl/RelayToWebCtl，会话事件 user/text/tool/permission/decision/status/result)；
   `index.ts` 里的 pty 协议属于上一代。纯 TS 消费，**没有 Rust 镜像**。
-- `apps/relay-cf` — **中转**：CF Worker(`src/index.ts` 鉴权 + 路由) + 单实例 Durable Object
-  (`src/hub.ts`，WS hibernation 路由 + DO SQLite 存设备/会话/事件 + 预览隧道)。
+- `apps/relay-cf` — **中转**：CF Worker(`src/index.ts` 鉴权 + 路由) + 单实例 Durable Object。
+  `src/hub.ts` 只做 WS 路由与扇出;所有 SQL 和容量策略在 `src/storage.ts`。
   鉴权 = 单一共享密钥 `TETHER_KEY`：网页换 HttpOnly cookie，CLI 走 `x-tether-key` 头，常数时间比较。
   `wrangler.jsonc` 只放通用配置 (开源 fork 可直接用)，个人域名放 `wrangler.local.jsonc`(gitignore)，
   `bin/deploy.sh` 先 vite build 再优先用 local 配置。
-- `apps/relay-cf/web` — 网页源码 (vite 构建 → `public/`，**产物已 gitignore**)。ranui/builder 响应式
-  (signal/For/Show) + r-button/r-icon/r-theme-switch/message，样式全走 `--ran-*` token(Geist 体系，
-  明暗自动)。i18n 见 `web/lib/i18n.ts`：**英文是基准字典**，中文简体是可选语言。
+- `apps/relay-cf/web` — 网页源码 (vite 构建 → `public/`，**产物已 gitignore**)。分层:
+  `store.ts` = 状态 + 动作 + relay 连接;`views/*` 每屏一个纯视图函数、只依赖 store;
+  `lib/*` 是无 DOM 依赖的工具。样式按屏拆在 `web/styles/*.css`,`style.css` 只做汇总 import。
+  组件用 ranui(builder 的 signal/For/Show,r-button/r-select/r-icon/r-theme-switch/message),
+  颜色全走 `--ran-*` token(Geist,明暗自动)。i18n 见 `web/lib/i18n.ts`:**英文是基准字典**。
 - `apps/cli` — 设备端 CLI：出站连中转、用 Agent SDK 托管会话 (`src/session.ts`)、权限请求转发到网页、
   预览隧道、`install`/`uninstall` 子命令装 launchd 常驻服务。配置 `~/.tether.json`。
 
@@ -44,7 +46,11 @@
 - pnpm monorepo(`packages/**`+`apps/**`)；Rust 中转是独立 Cargo 项目 (pnpm 忽略)。
 - TS strict + ESM；oxlint + prettier(单引号、分号、tabWidth 2、printWidth 120、trailingComma all)。
 - 跨包用 `@tether/*`；Node 侧 (NodeNext) 相对导入带 `.ts` 后缀。
+- **注释和面向用户的字符串一律英文**;中文只作为 i18n 的一门语言存在于字典里。
+- **单文件不超过 ~500 行**(测试不受此限);超了按职责拆。
 - 网页文案一律写成 `.text(() => t('key'))` 而非 `.text(t('key'))`——后者不随语言切换更新。
+- **不要用 `document.getElementById` 取自己创建的元素**:builder 有 `createRef()` + `.ref(holder)`,
+  拿到的就是那个 builder 产出的节点,改 id 也不会静默失效。全应用只有挂载点用一次 getElementById。
 - 需要挂载后命令式接线的元素 (语音、autosize) 要放在 `display` 切换的常驻层里，
   **不能**用 `Show`(它会卸载 DOM)。
 
@@ -57,9 +63,9 @@
 
 ## 测试与联调
 
-- `pnpm test`(仓库根) 跑全部 54 项：
-  - `apps/relay-cf`(32 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
-    鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)。
+- `pnpm test`(仓库根) 跑全部 67 项：
+  - `apps/relay-cf`(45 项，`@cloudflare/vitest-pool-workers` 在**真实 workerd** 里跑)——
+    鉴权矩阵、登录限流、DO 存储 (历史字节预算/事件裁剪/掉线宽限期/派活路由)、slash 补全过滤。
     注意 0.20 起是 Vite 插件 `cloudflareTest()`,不再有 `defineWorkersConfig`。
   - `apps/cli`(22 项，vitest + node)——权限信任分层、会话轮次编排/停止恢复/权限超时。
 - **改了鉴权、限流、权限解析、会话生命周期，必须跑一遍**——这几处失效时都是**静默的**
