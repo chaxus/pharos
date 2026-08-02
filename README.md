@@ -1,86 +1,102 @@
 # tether
 
-从手机（或任意浏览器）安全地连回你自己的电脑终端 —— **一个网页管理所有设备**。
+出门在外只有手机时，**看到、指挥、验收**家里那几台机器上的编码 agent。
 
-每台设备主动拨出连到一个中转，网页只连中转、按设备选择并打开终端。加一台机器 = 在它上面跑一条 agent 命令，**不用给每台机器配域名**。终端跑在 tmux 里，熄屏断线不丢工作。命令的输入/输出可选记进浏览器 IndexedDB，可查看、可导出。
-
-> ⚠️ 这本质是一个**远程 shell** 工具，请按对待 SSH 暴露的谨慎程度部署。见 [SECURITY.md](./SECURITY.md)。
-
-## 架构
+一个网页(可装成 PWA)看到所有机器上所有会话的状态；点进去能追问、能在它要动手时远程批准/拒绝；
+还能派新任务、把机器上 dev server 的页面代理到手机上看。
 
 ```
-   浏览器(一个域名, 一次登录)
-        │  WSS
-        ▼
-   中转 (relay, Rust)  ── 按 deviceId / 会话 sid 双向路由
-        ▲  ▲
-   出站│  │出站注册
-  设备A   设备B     每台设备: agent(拨出) + 本地 ttyd(仅 loopback) + tmux
+   手机 / 任意浏览器  ──►  https://<你的域名或 workers.dev>
+                              │  中转 = Cloudflare Worker + Durable Object
+                              │  (托管网页 + WS 路由 + 会话历史)
+                              ▼
+   家里每台 Mac / Linux  ──►  一条命令跑起 CLI(出站连接，无需公网 IP / 端口 / 隧道)
+                              └─ 内嵌 Claude Agent SDK 托管会话
 ```
 
-| 部件              | 目录                | 语言     | 说明                                                                                            |
-| ----------------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------- |
-| **relay（中转）** | `apps/relay-rs`     | Rust     | 公网碰头点，验身份并按设备路由。只转发、不存储终端内容。无 GC、微秒级、静态二进制 (~4.3MB)。    |
-| **agent（设备）** | `apps/agent`        | TS(Node) | 常驻每台设备，主动出站连中转、注册 deviceId；把网页的终端会话桥接到本地 ttyd（复用 ttyd+tmux）。 |
-| **web（网页）**   | `apps/web`          | TS       | 设备门户 + 自渲染终端 (xterm) + 命令日志 (IndexedDB) + OIDC 登录（PKCE）。                      |
-| protocol          | `packages/protocol` | TS       | 三方共享的线协议类型（单一事实来源）；中转的 Rust serde 结构体镜像它。                          |
+**设备端只装这一个 CLI**，不需要 ttyd、tmux、Tailscale、VPN 或任何额外 app。
+
+## 能做什么
+
+| | |
+|---|---|
+| **状态看板** | 多机 × 多会话一眼看全：运行中 / 等批准 / 完成 / 出错 |
+| **手机派活** | 选机器 + 选项目目录 + 写任务(支持语音输入) |
+| **远程批准** | agent 要跑命令/改文件时，手机上弹卡片，点允许或拒绝 |
+| **页面预览** | 把设备上 `localhost:5173` 之类的 dev server 代理到手机浏览器 |
+| **会话历史** | 事件流存在中转，随时回放；CLI 重启后旧会话自动 resume，上下文不丢 |
+
+界面支持英文 / 简体中文，明暗主题跟随系统。
 
 ## 快速开始
 
-前置：Node ≥22、pnpm、Rust(cargo)、每台设备装 `ttyd` + `tmux`。
+前置：Node ≥ 23、pnpm、一个 Cloudflare 账号(免费版够用)、设备上装好并登录过 [Claude Code](https://claude.com/claude-code)。
 
-**改代码 / 先看看效果** —— 一条命令起全栈，不需要 IdP、不需要公网：
+**1. 部署中转**(一次性，约 2 分钟)
 
 ```bash
 pnpm install
-cd apps/relay-rs && cargo build --release && cd ../..
-pnpm dev          # ttyd + 中转 + agent + vite，然后开 http://localhost:5173
-pnpm dev:stop     # 停
+cd apps/relay-cf
+npx wrangler login
+pnpm deploy                          # 得到 https://tether.<你的子域>.workers.dev
+npx wrangler secret put TETHER_KEY   # 访问密钥，建议 openssl rand -hex 16
 ```
 
-**真正拿来用** —— 完整步骤见 **[上手指南](./docs/getting-started.md)**。两条路线：
+想绑自己的域名：把 `wrangler.jsonc` 复制成 `wrangler.local.jsonc`(已 gitignore)，加上
 
-| | 路线 A · 自用（推荐） | 路线 B · 公开给别人用 |
-|---|---|---|
-| 网络 | **Tailscale 内网**，不用公网/域名 | 公网 VPS + 域名 + TLS |
-| 身份 | Tailscale 就是门 | 外部 OIDC（Dex/Logto） |
-| 上手 | **~20 分钟** | 半天起步 |
+```jsonc
+"routes": [{ "pattern": "tether.你的域名", "custom_domain": true }],
+```
 
-路线 A 的关键：中转带上 `WEB_DIR` 就会**顺带托管网页**，所以
-不需要 Vercel / Cloudflare Pages / 另跑一个 vite——**一个二进制搞定全部**，也没有跨域问题。
+再 `pnpm deploy` 即可——DNS 和证书 Cloudflare 自动配。
+
+**2. 接入每台设备**
 
 ```bash
-TETHER_DB=~/.tether/tether.db TETHER_DEV_USER=me \
-WEB_DIR=$(pwd)/apps/web/dist BIND=<你的 tailnet IP> \
-./apps/relay-rs/target/release/tether-relay
+pnpm --filter tether-agent start   # 首次会问中转地址和密钥，存 ~/.tether.json
 ```
 
-> ⚠️ `TETHER_DEV_USER` 会跳过身份验签，靠的是"网络层已经是门"。
-> **`BIND` 必须绑内网地址**，绝不能 `0.0.0.0` + 公网 IP。详见 [SECURITY.md](./SECURITY.md)。
+想让它开机自启、崩溃自动拉起(**人在外面时设备必须一直在线**)：
 
-## 部署与费用
+```bash
+cd apps/cli && npx tsx src/index.ts install   # 装成 launchd 常驻服务(macOS)
+```
 
-中转需要一个**公网 host**（设备与网页都要能连到它）。Rust 中转是个 ~900KB 静态二进制，跑在任意 Linux 主机上：
+**3. 手机打开中转地址**，输一次密钥即可。iOS Safari「分享 → 添加到主屏幕」、
+Android Chrome「安装应用」可当原生 app 用。
 
-- **你已有的 VPS**（如一台已在跑别的服务的小 VPS）：交叉编译到目标架构，scp 二进制 + 一个 systemd unit + 反代 (Caddy 自动 TLS 或 Cloudflare 橙云子域)。**$0 边际成本**。
-- 或任意 $4/月 VPS / 免费 PaaS。
+更细的说明见 [`apps/cli/README.md`](./apps/cli/README.md) 和 [`apps/relay-cf/README.md`](./apps/relay-cf/README.md)。
 
-设备侧、网页侧均 **$0**（设备只出站，无需隧道/域名/入站端口）。
+## 目录
+
+| 部件 | 目录 | 说明 |
+|---|---|---|
+| **中转** | `apps/relay-cf` | CF Worker + Durable Object：托管网页、WS 双向路由、会话历史(DO SQLite)、预览隧道 |
+| **网页** | `apps/relay-cf/web` | ranui 组件 + builder 响应式，vite 构建后由同一个 Worker 托管 |
+| **设备 CLI** | `apps/cli` | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道 |
+| **协议** | `packages/protocol` | 三方共享的线协议类型，**单一事实来源** |
+
+<details>
+<summary>仓库里还有一套上一代实现(Rust 中转 + ttyd 终端)</summary>
+
+`apps/relay-rs`(Rust 中转，含 OIDC 多租户)、`apps/agent`(ttyd 桥接)、`apps/web`(xterm 终端)
+是转向 CF 之前的实现，作为沉淀保留、不再演进。转向的原因和取舍见
+[changelog/2026-08-02-pivot-to-cloudflare](./changelog/2026-08-02-pivot-to-cloudflare.md)。
+
+</details>
 
 ## 安全
 
-- 两侧都鉴权：网页侧由外部 IdP 签发 JWT、中转本地 RS256 验签（校验 `iss`/`aud`/`exp`）；agent 侧每设备一个独立、可吊销的令牌。
-- 传输全程 WSS/TLS；设备无入站端口（只出站）。
-- 密钥卫生：令牌/密码走环境变量或本机文件；`.env`、`*.local.*` 已在 `.gitignore`，**永不提交**。
-- 它是远程 shell：分享给他人时以受限用户 / 容器运行 agent。完整威胁模型见 [SECURITY.md](./SECURITY.md)。
+- 访问靠单一共享密钥 `TETHER_KEY`(自用场景刻意不上 OIDC)：网页登录换 HttpOnly cookie，设备 CLI 走 `x-tether-key` 头，比较用常数时间。
+- 设备只做**出站**连接：没有入站端口、不用公网 IP、不用隧道。
+- 密钥卫生：`.dev.vars`、`*.local.*`、`.tether-key.local`、`wrangler.local.jsonc` 均已 gitignore，**永不提交**。
+- 它能让远端 agent 在你机器上跑命令、改文件。默认只放行只读工具，其余一律推到网页等你批准；
+  可在 `~/.tether.json` 里用 `permissionMode` 调整。威胁模型见 [SECURITY.md](./SECURITY.md)。
 
 ## 复盘记录
 
-关键决策与踩坑记录在 [`changelog/`](./changelog)，便于复盘与检查。
-
-## 工程约定
-
-pnpm monorepo（`packages/**` + `apps/**`，中转 Rust 独立 Cargo 项目），TypeScript strict + ESM，oxlint + prettier。`packages/protocol` 是线协议单一事实来源，中转 Rust 侧 serde 镜像它。
+关键决策与踩坑记录在 [`changelog/`](./changelog)——包括两次被实际使用否决的方案，
+以及"安装步骤本身就是产品的一部分"这个贯穿始终的约束。
 
 ## 许可证
 
