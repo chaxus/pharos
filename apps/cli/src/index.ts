@@ -192,7 +192,9 @@ function findHost(sessionId: string): SessionHost | null {
   if (live) return live;
   const stored = sessStore[sessionId];
   if (!stored) return null;
-  console.log(`Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})`);
+  console.log(
+    `Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})`,
+  );
   return makeHost(sessionId, stored.cwd, stored.sdkSessionId);
 }
 
@@ -249,7 +251,12 @@ async function handle(msg: RelayToCli): Promise<void> {
           t: 'sess.event',
           sessionId: msg.sessionId,
           cwd: '',
-          event: { kind: 'status', status: 'error', detail: 'This session is no longer known on the device; start a new task', ts: Date.now() },
+          event: {
+            kind: 'status',
+            status: 'error',
+            detail: 'This session is no longer known on the device; start a new task',
+            ts: Date.now(),
+          },
         });
       break;
     }

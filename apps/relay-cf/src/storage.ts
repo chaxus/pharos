@@ -186,7 +186,12 @@ export class HubStorage {
     const seq = this.sql
       .exec<{ next: number }>(`SELECT COALESCE(MAX(seq), -1) + 1 AS next FROM events WHERE session_id = ?`, sessionId)
       .one().next;
-    this.sql.exec(`INSERT INTO events (session_id, seq, json) VALUES (?, ?, ?)`, sessionId, seq, JSON.stringify(capped));
+    this.sql.exec(
+      `INSERT INTO events (session_id, seq, json) VALUES (?, ?, ?)`,
+      sessionId,
+      seq,
+      JSON.stringify(capped),
+    );
     if (seq >= EVENTS_PER_SESSION_CAP) {
       this.sql.exec(`DELETE FROM events WHERE session_id = ? AND seq <= ?`, sessionId, seq - EVENTS_PER_SESSION_CAP);
     }
@@ -228,17 +233,15 @@ export class HubStorage {
       projects: JSON.parse(d.projects) as string[],
       sessions: sessions
         .filter((s) => s.device_id === d.id)
-        .map(
-          (s): SessionSummary => ({
-            sessionId: s.session_id,
-            deviceId: s.device_id,
-            cwd: s.cwd,
-            title: s.title,
-            status: s.status as SessionStatus,
-            updatedAt: s.updated_at,
-            pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
-          }),
-        ),
+        .map((s): SessionSummary => ({
+          sessionId: s.session_id,
+          deviceId: s.device_id,
+          cwd: s.cwd,
+          title: s.title,
+          status: s.status as SessionStatus,
+          updatedAt: s.updated_at,
+          pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
+        })),
     }));
   }
 

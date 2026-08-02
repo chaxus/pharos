@@ -77,7 +77,7 @@ export function sessionView(store: Store) {
             .on('click', () => store.stopSession()),
         ),
       Div()
-        .id('feed')
+        .class('feed')
         .ref(refs.feed)
         .children(For<FeedItem>({ each: () => feed(), key: (i) => i.k, render: (i) => feedItem(store, i) })),
       Div()

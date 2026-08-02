@@ -1,7 +1,6 @@
 /* Reset, design tokens and shared primitives. All colours come from ranui
    (Geist) custom properties, so light/dark flips for free. */
 
-
 :root {
   color-scheme: light dark;
 }
