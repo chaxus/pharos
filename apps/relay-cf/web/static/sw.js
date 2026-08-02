@@ -1,20 +1,22 @@
 /**
- * tether service worker —— 让 PWA 可安装 + 断网时至少能打开壳。
- * 策略：静态资源网络优先、失败回缓存 (部署新版不会被旧缓存卡住);
- * /ws /api /p 一律不碰 (实时通道和隧道没有缓存的意义)。
+ * tether service worker — makes the console installable and lets the shell open
+ * offline. Strategy: network first for static assets, falling back to the cache
+ * (so a new deploy is never held back by a stale copy); /ws /api /p are left
+ * alone (there is nothing to cache about a live channel or a tunnel).
  */
-// 换版本号即可让旧缓存整体作废(activate 里会清掉不同名的 cache)
-const CACHE = 'tether-v2';
-// 只预缓存**路径固定**的东西:JS/CSS 是带 hash 的构建产物,名字每次都变,
-// 预缓存没意义,交给下面 fetch 里的网络优先策略即可。
-// (v1 曾把已不存在的 /app.js 列进来,addAll 一个 404 就让整个 install 失败。)
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+// Bump the version to invalidate every old cache (activate clears other names).
+const CACHE = 'tether-v3';
+// Only pre-cache things whose path is stable: JS/CSS are hashed build output,
+// their names change every deploy, so the network-first handler below covers
+// them instead. (v1 listed a /app.js that no longer existed — one 404 in
+// addAll fails the whole install.)
+const SHELL = ['/app', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      // 单个资源取不到不该拖垮整次安装
+      // One asset failing to fetch should not take the whole install down.
       .then((c) => Promise.allSettled(SHELL.map((u) => c.add(u))))
       .then(() => self.skipWaiting()),
   );
@@ -42,6 +44,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: url.pathname === '/' })),
+      .catch(() => caches.match(e.request, { ignoreSearch: url.pathname === '/app' })),
   );
 });

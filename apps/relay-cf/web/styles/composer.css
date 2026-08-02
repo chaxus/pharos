@@ -1,31 +1,25 @@
 /* Status bar, slash completion, command chips and the composer. */
 
-/* ── Status bar and composer ── */
+/* ── Status bar ── */
 .working {
   display: none;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  font-size: 13px;
-  color: var(--ran-gray-800);
-  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  gap: var(--ran-space-2);
+  padding: var(--ran-space-2) var(--ran-space-4);
+  font-size: var(--text-sm);
+  color: var(--ran-color-text-secondary);
+  border-top: 1px solid var(--ran-color-border);
 }
 .working.show {
   display: flex;
 }
-.working .spin {
+/* Slightly smaller than a board dot — it sits next to 13px copy. */
+.working .dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  background: var(--ran-blue-700);
-  animation: pulse 1s infinite;
-  flex: none;
 }
 .working.warn {
   color: var(--ran-amber-900);
-}
-.working.warn .spin {
-  background: var(--ran-amber-600);
 }
 
 /* Positioning context for the completion menu. Not .slash-bar: its
@@ -34,21 +28,21 @@
   position: relative;
 }
 
-/* Slash completion menu: floats above the composer, out of the flow */
+/* Slash completion menu: floats above the composer, out of the flow. */
 .slash-menu {
   display: none;
   position: absolute;
-  left: 14px;
-  right: 14px;
+  left: var(--ran-space-4);
+  right: var(--ran-space-4);
   bottom: 100%;
-  margin-bottom: 6px;
+  margin-bottom: var(--ran-space-1);
   max-height: 46vh;
   overflow-y: auto;
-  background: var(--ran-color-bg-elevated, var(--ran-background-100));
-  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
-  border-radius: 12px;
-  box-shadow: 0 8px 24px var(--ran-gray-alpha-300);
-  z-index: 20;
+  background: var(--ran-color-bg-elevated);
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-md);
+  box-shadow: var(--ran-shadow-menu);
+  z-index: var(--z-menu);
 }
 .slash-menu.show {
   display: block;
@@ -56,35 +50,35 @@
 .slash-item {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: var(--ran-space-2);
+  padding: var(--ran-space-2) var(--ran-space-3);
   cursor: pointer;
 }
 .slash-item + .slash-item {
-  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-top: 1px solid var(--ran-color-border);
 }
 .slash-item.active {
-  background: var(--ran-gray-alpha-200);
+  background: var(--ran-color-bg-hover);
 }
 .slash-item .cmd {
-  font-family: ui-monospace, monospace;
-  font-size: 13px;
+  font-family: var(--ran-font-mono);
+  font-size: var(--text-sm);
   font-weight: 600;
   flex: none;
 }
 .slash-item .desc {
-  font-size: 12px;
-  color: var(--ran-gray-800);
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Command chips: scroll horizontally so they never squeeze the composer */
+/* Command chips: scroll horizontally so they never squeeze the composer. */
 .slash-bar {
   display: flex;
-  gap: 8px;
-  padding: 8px 14px 0;
+  gap: var(--ran-space-2);
+  padding: var(--ran-space-2) var(--ran-space-4) 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -93,24 +87,24 @@
 }
 .slash-bar .chip {
   flex: none;
-  font-size: 13px;
-  font-family: ui-monospace, monospace;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
-  color: var(--ran-gray-900);
-  transition: background 0.15s;
+  font-size: var(--text-sm);
+  font-family: var(--ran-font-mono);
+  padding: var(--ran-space-1) var(--ran-space-3);
+  border-radius: var(--ran-radius-full);
+  border: 1px solid var(--ran-color-border);
+  color: var(--ran-color-text-secondary);
+  transition: background var(--ran-motion-duration-fast) var(--ran-motion-ease-standard);
 }
 .slash-bar .chip:hover {
-  background: var(--ran-gray-alpha-200);
+  background: var(--ran-color-bg-hover);
 }
 
 .composer {
   display: flex;
-  gap: 8px;
+  gap: var(--ran-space-2);
   align-items: flex-end;
-  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  padding: var(--ran-space-2) var(--ran-space-4) calc(var(--ran-space-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--ran-color-border);
 }
 .composer textarea {
   min-height: 44px;
@@ -119,21 +113,21 @@
   overflow-y: auto;
 }
 
-/* Dictation button */
+/* Dictation button. 44px is the thumb target the composer row is built around. */
 .mic {
-  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
-  border-radius: 8px;
-  padding: 0 12px;
-  font-size: 17px;
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-sm);
+  padding: 0 var(--ran-space-3);
+  font-size: var(--text-lg);
   min-height: 44px;
   flex: none;
 }
 .mic.rec {
-  border-color: var(--ran-red-700);
-  color: var(--ran-red-700);
+  border-color: var(--ran-color-danger);
+  color: var(--ran-color-danger);
   animation: pulse 1.2s ease-in-out infinite;
 }
 .form .mic {
   min-height: 40px;
-  font-size: 14px;
+  font-size: var(--ran-font-size);
 }

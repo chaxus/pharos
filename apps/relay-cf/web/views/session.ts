@@ -86,7 +86,12 @@ export function sessionView(store: Store) {
           return w ? (w === 'offline' || w === 'perm' ? 'working show warn' : 'working show') : 'working';
         })
         .children(
-          Div().class('spin'),
+          // Same status-dot primitive as the board: amber for "needs you or the
+          // link is down", the accent pulse for "it is working".
+          Div().class(() => {
+            const w = working();
+            return `dot ${w === 'perm' || w === 'offline' ? 'waiting' : 'running'}`;
+          }),
           View('span').text(() => {
             const w = working();
             return w ? t(WORKING_KEY[w]) : '';
