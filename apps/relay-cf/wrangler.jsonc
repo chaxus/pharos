@@ -22,8 +22,16 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
-    // 必须 worker 先行:预览隧道要接管所有未知路径(dev server 的绝对路径资源请求)。
-    "run_worker_first": true,
+    // Worker 先行是预览隧道要的:被预览页面会请求任意绝对路径(/@vite/client、/src/x.ts),
+    // 这些必须进 worker 才能按 Referer 转发到设备。
+    //
+    // 但**排除掉自己的静态产物**——这直接省钱:静态资源请求"free and unlimited",
+    // 而 worker 先行会把它们变成计费的 worker 调用。介绍页一次访问原本是 4 个
+    // (`/` + CSS + 两个图标),现在只剩 `/` 那一个。
+    //
+    // 排除是安全的:这些名字要么带内容哈希、要么是固定图标名,不可能和被预览的 dev server
+    // 撞车;而且资源层没匹配到时**仍然会落到 worker**,隧道的兜底路径不受影响。
+    "run_worker_first": ["/*", "!/assets/*", "!/icon-192.png", "!/icon-512.png", "!/apple-touch-icon.png"],
     // 显式钉住(也是默认值):`/app` → app.html。反过来请求 `/app.html` 会被资源层
     // 302 回 `/app`,而 worker 先行 → 重定向再进 worker → 死循环。见 src/index.ts page()。
     "html_handling": "auto-trailing-slash",
