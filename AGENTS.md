@@ -9,12 +9,12 @@ why the architecture ended up this way — read it when a decision looks arbitra
 
 A self-hosted console for driving coding agents that run on your own machines. Three parts:
 
-| Part | Directory | What it does |
-| --- | --- | --- |
-| Relay | `apps/relay-cf` | Cloudflare Worker + one Durable Object: hosts the site and the console, routes WebSocket traffic, stores session history |
-| Console | `apps/relay-cf/web` | The web UI (ranui + builder, Vite), served by the same Worker |
-| Device CLI | `apps/cli` | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK |
-| Protocol | `packages/protocol` | Wire types shared by all three. **Single source of truth** — change it here first |
+| Part       | Directory           | What it does                                                                                                             |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Relay      | `apps/relay-cf`     | Cloudflare Worker + one Durable Object: hosts the site and the console, routes WebSocket traffic, stores session history |
+| Console    | `apps/relay-cf/web` | The web UI (ranui + builder, Vite), served by the same Worker                                                            |
+| Device CLI | `apps/cli`          | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK                                |
+| Protocol   | `packages/protocol` | Wire types shared by all three. **Single source of truth** — change it here first                                        |
 
 `apps/relay-rs`, `apps/agent` and `apps/web` are a previous generation (Rust relay + ttyd
 terminal). They are kept, not evolved. Do not add features there.
@@ -85,12 +85,12 @@ assets binding, so a stale `public/` would test the wrong thing.
 
 `tether help` documents it; keep that text current when you add a command.
 
-| Command | Exit codes |
-| --- | --- |
-| `tether [run]` | 0 clean shutdown · 1 runtime failure |
-| `tether status [--json]` | 0 configured · 2 not configured |
-| `tether install` / `uninstall` | 0 done |
-| anything unrecognised | 2 (never guessed at) |
+| Command                        | Exit codes                           |
+| ------------------------------ | ------------------------------------ |
+| `tether [run]`                 | 0 clean shutdown · 1 runtime failure |
+| `tether status [--json]`       | 0 configured · 2 not configured      |
+| `tether install` / `uninstall` | 0 done                               |
+| anything unrecognised          | 2 (never guessed at)                 |
 
 `status --json` is the machine-readable snapshot: relay URL, where each value came from,
 session count, service state. **It must never print the access key** — there is a test for it.

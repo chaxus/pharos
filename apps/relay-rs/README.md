@@ -42,21 +42,21 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## 环境变量
 
-| 变量                   | 必填           | 默认             | 说明                                                      |
-| ---------------------- | -------------- | ---------------- | --------------------------------------------------------- |
-| `TETHER_DB`            | ✅             | —                | SQLite 文件路径（首次自动建表）                           |
-| `OIDC_ISSUER`          | 生产 ✅        | —                | IdP 的 issuer，如 `https://auth.example.com`              |
-| `OIDC_AUDIENCE`        | 设了 issuer ✅ | —                | 本应用的 client id；防别家应用的 token 混进来             |
-| `OIDC_JWKS_URL`        |                | 自动发现         | 不设则读 `{issuer}/.well-known/openid-configuration`      |
-| `ADMIN_SUBS`           |                | 空               | 管理员 `sub` 允许名单，逗号分隔                           |
-| `ADMIN_TOKEN`          |                | 空               | break-glass：`X-Admin-Token` 头直接过 admin 门禁          |
-| `TETHER_DEV_USER`      |                | —                | ⚠️ **仅本地开发**：设了就跳过验签，把所有请求当成这个 sub |
-| `WEB_ORIGIN`           |                | 任意源           | CORS 放行的网页源，如 `https://term.example.com`          |
+| 变量                   | 必填           | 默认             | 说明                                                                                                       |
+| ---------------------- | -------------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `TETHER_DB`            | ✅             | —                | SQLite 文件路径（首次自动建表）                                                                            |
+| `OIDC_ISSUER`          | 生产 ✅        | —                | IdP 的 issuer，如 `https://auth.example.com`                                                               |
+| `OIDC_AUDIENCE`        | 设了 issuer ✅ | —                | 本应用的 client id；防别家应用的 token 混进来                                                              |
+| `OIDC_JWKS_URL`        |                | 自动发现         | 不设则读 `{issuer}/.well-known/openid-configuration`                                                       |
+| `ADMIN_SUBS`           |                | 空               | 管理员 `sub` 允许名单，逗号分隔                                                                            |
+| `ADMIN_TOKEN`          |                | 空               | break-glass：`X-Admin-Token` 头直接过 admin 门禁                                                           |
+| `TETHER_DEV_USER`      |                | —                | ⚠️ **仅本地开发**：设了就跳过验签，把所有请求当成这个 sub                                                  |
+| `WEB_ORIGIN`           |                | 任意源           | CORS 放行的网页源，如 `https://term.example.com`                                                           |
 | `WEB_DIR`              |                | 不托管           | 网页静态目录（`apps/web/dist`）。设了就由中转顺带托管 → 一个二进制搞定全部，无需另部署前端、也没有跨域问题 |
-| `PORT` / `BIND`        |                | 8787 / `0.0.0.0` | 反代后建议 `BIND=127.0.0.1`                               |
-| `MAX_USERS`            |                | 20               | 服务总用户数上限                                          |
-| `MAX_CONCURRENT`       |                | 20               | 同时在线用户数（同一用户多标签页共享一槽）                |
-| `MAX_DEVICES_PER_USER` |                | 20               | 每人设备数上限                                            |
+| `PORT` / `BIND`        |                | 8787 / `0.0.0.0` | 反代后建议 `BIND=127.0.0.1`                                                                                |
+| `MAX_USERS`            |                | 20               | 服务总用户数上限                                                                                           |
+| `MAX_CONCURRENT`       |                | 20               | 同时在线用户数（同一用户多标签页共享一槽）                                                                 |
+| `MAX_DEVICES_PER_USER` |                | 20               | 每人设备数上限                                                                                             |
 
 必须设 `OIDC_ISSUER`（生产）**或** `TETHER_DEV_USER`（开发），否则进程直接退出——没人能通过身份校验，起来也没意义。
 

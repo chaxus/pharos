@@ -10,9 +10,9 @@
  * Config lives in ~/.tether.json: { url, key, name?, projects?, allowedTools?, permissionMode? }
  * Created interactively on first run; TETHER_URL / TETHER_KEY override it.
  */
-import { homedir, hostname } from 'node:os';
+import { hostname } from 'node:os';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';

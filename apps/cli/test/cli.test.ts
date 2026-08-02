@@ -51,7 +51,10 @@ describe('statusReport', () => {
   };
 
   it('reports the relay URL and where it came from, but never the key', () => {
-    const r = statusReport({ ...nowhere, env: { TETHER_URL: 'https://relay.example.com', TETHER_KEY: 'super-secret' } });
+    const r = statusReport({
+      ...nowhere,
+      env: { TETHER_URL: 'https://relay.example.com', TETHER_KEY: 'super-secret' },
+    });
     expect(r.url).toBe('https://relay.example.com');
     expect(r.source.url).toBe('env');
     expect(r.source.key).toBe('env');

@@ -47,6 +47,7 @@
 ## live 迁移（term.example.com，需你操作）
 
 现在跑的旧二进制不受影响（删源码不停进程），下次重部署时：
+
 1. 中转换新二进制，环境设 `TETHER_DB=/var/lib/tether/tether.db`、`ADMIN_TOKEN=<强随机>`、`BIND=127.0.0.1`。
 2. `POST /admin/users {你的邮箱}`、`POST /admin/devices {邮箱,name}` → 拿设备令牌。
 3. 该设备 agent 的 `.env`：`AUTH_TOKEN` 换成 `DEVICE_TOKEN=<上一步令牌>`。
