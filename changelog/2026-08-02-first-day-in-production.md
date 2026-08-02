@@ -47,7 +47,7 @@ launchd 启动的进程 **stdin 是 `/dev/null`**。`npx` 一旦要解析/询问
 - ✅ 事件历史(= 日志)一直是持久的：按 seq 落在中转的 DO SQLite 里，与设备死活无关
 - ❌ 缺的是"跨 CLI 重启还能续聊"：agents 会话 → SDK session 的映射只在内存里
 
-所以修的面很小：把映射落盘 `~/.agents-sessions.json`(保留最近 200 条)，
+所以修的面很小：把映射落盘 `~/.config/agents/sessions.json`(保留最近 200 条)，
 收到旧会话消息时自动复活并 `resume`。**对话内容本身 Claude Code 已经存在磁盘上了，
 我们只需要记住那把钥匙。**
 
@@ -181,7 +181,7 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
 差点得出假阳性的结论。
 
 > 唯一与本机不一致的地方是**故意的**:默认只放行只读工具(`DEFAULT_ALLOWED_TOOLS`),
-> 写和执行推到手机批准。可用 `~/.agents.json` 的 `allowedTools` 覆盖。
+> 写和执行推到手机批准。可用 `~/.config/agents/config.json` 的 `allowedTools` 覆盖。
 
 第二个发现改变了整个设计:**完整日志早就在设备上了**。SDK 写的就是
 `~/.claude/projects/<slug>/<sessionId>.jsonl`,和 claude CLI、VS Code 插件**同一份、未截断**,

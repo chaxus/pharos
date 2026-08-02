@@ -22,7 +22,7 @@ npm i -g @alixex/agents-cli
 agents
 ```
 
-首次运行会问中转地址和访问密钥，存进 `~/.agents.json`，然后连上待命。
+首次运行会问中转地址和访问密钥，存进 `~/.config/agents/config.json`，然后连上待命。
 
 想让它一直在线（你人在外面时，机器得一直连着）：
 
@@ -56,7 +56,7 @@ agents version
 设环境变量 `AGENTS_URL` 和 `AGENTS_KEY` 可以免交互配置。当 stdin 不是终端时——服务、CI、
 另一个 agent——这两个是必填的：CLI 会带着说明以退出码 2 退出，而不是傻等一个没人能给的回答。
 
-## 配置 — `~/.agents.json`
+## 配置 — `~/.config/agents/config.json`
 
 ```json
 {
@@ -92,7 +92,7 @@ agents version
 ## 会话持久化
 
 - 事件历史存在中转的 SQLite 里，和设备无关，随时可回放。
-- agents 会话 → SDK 会话的映射存在 `~/.agents-sessions.json`（最近 200 条）。CLI 重启后，
+- agents 会话 → SDK 会话的映射存在 `~/.config/agents/sessions.json`（最近 200 条）。CLI 重启后，
   给一个旧会话发消息会把它**唤醒并带着上下文续上**。
 - 权限请求不跨重启：挂起的会被丢弃，重发那条消息即可重新触发。
 

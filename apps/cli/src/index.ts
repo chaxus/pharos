@@ -1,5 +1,5 @@
 /**
- * The agents device agent — the only thing you install on a machine.
+ * The agents device CLI — the only thing you install on a machine.
  *
  * It:
  *   1. dials out to the relay over WSS and reconnects with exponential backoff
@@ -7,7 +7,8 @@
  *   3. applies approval decisions to parked tool calls
  *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
- * Config lives in ~/.agents.json: { url, key, name?, projects?, allowedTools?, permissionMode? }
+ * Config lives in ~/.config/agents/config.json:
+ *   { url, key, name?, projects?, allowedTools?, permissionMode? }
  * Created interactively on first run; AGENTS_URL / AGENTS_KEY override it.
  */
 import { hostname } from 'node:os';
