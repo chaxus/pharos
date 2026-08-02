@@ -37,12 +37,6 @@ interface WsAttachment {
   connId?: string;
 }
 
-interface PendingHttp {
-  resolve: (r: TunnelResponse) => void;
-  reject: (e: Error) => void;
-  timer: number;
-}
-
 export interface TunnelResponse {
   status: number;
   headers: Record<string, string>;
@@ -56,7 +50,7 @@ const OFFLINE_GRACE_MS = 75_000;
 export class Hub extends DurableObject<Env> {
   private readonly store: HubStorage;
   /** In-flight preview requests. Memory-only: an in-flight request keeps the DO awake, and losing one just times out. */
-  private pendingHttp = new Map<string, PendingHttp>();
+  private pendingHttp = new Map<string, (r: TunnelResponse) => void>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
