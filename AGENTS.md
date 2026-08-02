@@ -31,7 +31,7 @@ pnpm test                        # 85 tests: relay (real workerd) + CLI
 pnpm --filter @tether/relay-cf dev      # relay on localhost (key in .dev.vars)
 pnpm --filter @tether/relay-cf dev:web  # console with hot reload
 pnpm --filter @tether/relay-cf deploy   # vite build + wrangler deploy
-pnpm --filter tether-agent start        # device CLI, this machine
+pnpm --filter @alixex/tether-agent start   # device CLI, this machine
 ```
 
 `pnpm test` for the relay runs `vite build` first: some tests read the built HTML through the

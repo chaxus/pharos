@@ -21,8 +21,12 @@ import { homedir } from 'node:os';
 import { join, basename, resolve, sep } from 'node:path';
 import type { TranscriptEntry, UsageRow, DeviceResponse } from '@alixex/tether-protocol';
 
-/** Where the agent keeps its transcripts. */
-const PROJECTS_DIR = join(homedir(), '.claude', 'projects');
+/**
+ * Where the agent keeps its transcripts. Resolved per call rather than at import: the
+ * home directory is ambient state, and reading it once at module load bakes in whatever
+ * it happened to be then.
+ */
+const projectsDir = (): string => join(homedir(), '.claude', 'projects');
 
 /** Transcripts listed in one index response, newest first. */
 const INDEX_LIMIT = 200;
@@ -60,7 +64,7 @@ interface TranscriptLine {
  */
 const insideProjects = (path: string): boolean => {
   const full = resolve(path);
-  return full.startsWith(resolve(PROJECTS_DIR) + sep) && full.endsWith('.jsonl');
+  return full.startsWith(resolve(projectsDir()) + sep) && full.endsWith('.jsonl');
 };
 
 /** Read the first few lines of a transcript for the fields the list view shows. */
@@ -103,9 +107,10 @@ function firstText(content: unknown): string {
 
 /** Every transcript on the machine, newest first. */
 async function listFiles(): Promise<{ path: string; bytes: number; modifiedAt: number }[]> {
+  const root = projectsDir();
   let projects: string[];
   try {
-    projects = await readdir(PROJECTS_DIR);
+    projects = await readdir(root);
   } catch {
     return []; // no transcripts yet, or no ~/.claude at all
   }
@@ -113,13 +118,13 @@ async function listFiles(): Promise<{ path: string; bytes: number; modifiedAt: n
   for (const project of projects) {
     let names: string[];
     try {
-      names = await readdir(join(PROJECTS_DIR, project));
+      names = await readdir(join(root, project));
     } catch {
       continue;
     }
     for (const name of names) {
       if (!name.endsWith('.jsonl')) continue;
-      const path = join(PROJECTS_DIR, project, name);
+      const path = join(root, project, name);
       try {
         const s = await stat(path);
         files.push({ path, bytes: s.size, modifiedAt: s.mtimeMs });

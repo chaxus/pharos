@@ -108,8 +108,12 @@ function usageTab(store: Store) {
               Div()
                 .class('nums')
                 .children(
-                  Div().class('n').text(`↑ ${num(r.inputTokens)}`),
-                  Div().class('n').text(`↓ ${num(r.outputTokens)}`),
+                  Div()
+                    .class('n')
+                    .text(`↑ ${num(r.inputTokens)}`),
+                  Div()
+                    .class('n')
+                    .text(`↓ ${num(r.outputTokens)}`),
                   Div()
                     .class('n dim')
                     .text(`⟳ ${num(r.cacheReadTokens)}`),

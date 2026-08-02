@@ -1,7 +1,7 @@
 /** "New task" layer: pick a directory, describe the task, dispatch. */
 import { Div, View, For, Show } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
-import { shortPath } from '../lib/format.ts';
+import { truncate } from '../lib/format.ts';
 import { backButton, layerDisplay } from './common.ts';
 import type { Store } from '../store.ts';
 
@@ -48,7 +48,10 @@ export function taskView(store: Store) {
                   For<string>({
                     each: () => taskFor()?.projects ?? [],
                     key: (p) => p,
-                    render: (p) => View('r-option').attr('value', p).text(shortPath(p)),
+                    render: (p) =>
+                      View('r-option')
+                        .attr('value', p)
+                        .text(truncate(p, { length: 34, position: 'start' })),
                   }),
                 ),
           }),

@@ -251,3 +251,97 @@ describe('派活路由', () => {
     cli.webSocket!.close();
   });
 });
+
+describe('设备查询路由(日志 / token 统计)', () => {
+  /** 开一条设备 WS 并收集它收到的帧。 */
+  async function openCli(deviceId: string): Promise<{ ws: WebSocket; got: CliToRelay[] }> {
+    const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=${deviceId}`, {
+      headers: { Upgrade: 'websocket', 'x-tether-key': KEY },
+    });
+    const ws = r.webSocket!;
+    const got: CliToRelay[] = [];
+    ws.addEventListener('message', (e) => {
+      got.push(JSON.parse(e.data as string) as CliToRelay);
+    });
+    ws.accept();
+    await settle();
+    return { ws, got };
+  }
+
+  it('设备离线时立刻回 error,而不是让网页一直转圈', async () => {
+    const { ws, frames } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'dev.req', deviceId: 'nobody', reqId: 'r1', req: { k: 'usage.stats' } }));
+    await settle();
+
+    const res = frames.find((f) => f.t === 'dev.res');
+    expect(res).toBeDefined();
+    if (res?.t !== 'dev.res') throw new Error('wrong frame');
+    expect(res.reqId).toBe('r1');
+    expect(res.res).toEqual({ k: 'error', message: 'device offline' });
+    ws.close();
+  });
+
+  it('请求转发给设备,回包按 reqId 送回发起的那个网页', async () => {
+    const cli = await openCli('dev-q');
+    const { ws, frames } = await openWebSocket();
+
+    ws.send(JSON.stringify({ t: 'dev.req', deviceId: 'dev-q', reqId: 'r2', req: { k: 'log.index', limit: 5 } }));
+    await settle();
+    expect(cli.got).toContainEqual({ t: 'dev.req', reqId: 'r2', req: { k: 'log.index', limit: 5 } });
+
+    const entries = [
+      {
+        id: 's',
+        agent: 'claude',
+        cwd: '/p',
+        path: '/p/s.jsonl',
+        bytes: 10,
+        modifiedAt: 1,
+        title: 't',
+        viaTether: false,
+      },
+    ];
+    cli.ws.send(JSON.stringify({ t: 'dev.res', reqId: 'r2', res: { k: 'log.index', entries } }));
+    await settle();
+
+    const res = frames.find((f) => f.t === 'dev.res');
+    if (res?.t !== 'dev.res') throw new Error('no reply reached the browser');
+    expect(res.res).toEqual({ k: 'log.index', entries });
+    ws.close();
+    cli.ws.close();
+  });
+
+  it('回包只送给发起的网页,不广播给其他标签页', async () => {
+    const cli = await openCli('dev-q2');
+    const asker = await openWebSocket();
+    const bystander = await openWebSocket();
+
+    asker.ws.send(JSON.stringify({ t: 'dev.req', deviceId: 'dev-q2', reqId: 'r3', req: { k: 'usage.stats' } }));
+    await settle();
+    cli.ws.send(
+      JSON.stringify({
+        t: 'dev.res',
+        reqId: 'r3',
+        res: { k: 'usage.stats', rows: [], scannedSessions: 0, truncated: false },
+      }),
+    );
+    await settle();
+
+    expect(asker.frames.some((f) => f.t === 'dev.res')).toBe(true);
+    // 日志里可能有路径和 token 花费,不该发给没问过的连接。
+    expect(bystander.frames.some((f) => f.t === 'dev.res')).toBe(false);
+    asker.ws.close();
+    bystander.ws.close();
+    cli.ws.close();
+  });
+
+  it('未知 reqId 的回包被丢弃,不会打扰任何网页', async () => {
+    const cli = await openCli('dev-q3');
+    const { ws, frames } = await openWebSocket();
+    cli.ws.send(JSON.stringify({ t: 'dev.res', reqId: 'never-asked', res: { k: 'log.index', entries: [] } }));
+    await settle();
+    expect(frames.some((f) => f.t === 'dev.res')).toBe(false);
+    ws.close();
+    cli.ws.close();
+  });
+});
