@@ -1,0 +1,108 @@
+/* Session feed: message bubbles, tool disclosure, meta lines. */
+
+/* ── 会话 feed ── */
+#feed {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ev {
+  max-width: 92%;
+}
+.ev.user {
+  align-self: flex-end;
+  background: var(--ran-blue-700);
+  color: #fff;
+  border-radius: 14px 14px 4px 14px;
+  padding: 9px 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ev.text {
+  align-self: flex-start;
+  background: var(--ran-color-bg-elevated, var(--ran-background-200));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 14px 14px 14px 4px;
+  padding: 9px 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* 工具调用：一行摘要 + 可展开的结果 */
+.ev.tool {
+  align-self: stretch;
+  max-width: 100%;
+  color: var(--ran-gray-800);
+  font-size: 13px;
+  font-family: ui-monospace, monospace;
+}
+.ev.tool > summary {
+  cursor: pointer;
+  white-space: pre-wrap;
+  word-break: break-all;
+  list-style: none;
+}
+.ev.tool > summary::-webkit-details-marker {
+  display: none;
+}
+.ev.tool > summary::before {
+  content: '▸ ';
+  color: var(--ran-gray-700);
+}
+.ev.tool[open] > summary::before {
+  content: '▾ ';
+}
+.ev.tool .tool-out {
+  margin: 6px 0 0 14px;
+  padding: 8px 10px;
+  background: var(--ran-color-bg-elevated, var(--ran-background-200));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 8px;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  color: var(--ran-color-text, var(--ran-gray-1000));
+}
+.ev.meta {
+  align-self: center;
+  color: var(--ran-gray-800);
+  font-size: 12px;
+}
+.ev.perm {
+  align-self: stretch;
+  max-width: 100%;
+  background: var(--ran-amber-100);
+  border: 1px solid var(--ran-amber-600);
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--ran-gray-1000);
+}
+.ev.perm .q {
+  font-size: 13px;
+  color: var(--ran-amber-900);
+  margin-bottom: 6px;
+}
+.ev.perm .cmd {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin-bottom: 10px;
+}
+.ev.perm .btns {
+  display: flex;
+  gap: 10px;
+}
+.ev.perm .btns r-button {
+  flex: 1;
+}
+.ev.perm.decided {
+  opacity: 0.55;
+}
+.ev.perm.decided .btns {
+  display: none;
+}

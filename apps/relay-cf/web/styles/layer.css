@@ -1,0 +1,50 @@
+/* Full-screen layers (session / new task / preview) — shared chrome. */
+
+/* ── 全屏层(会话/新任务/预览) ── */
+.layer {
+  position: fixed;
+  inset: 0;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  z-index: 10;
+  display: none;
+  flex-direction: column;
+}
+.layer .bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ran-color-border, var(--ran-gray-400));
+}
+.layer .back {
+  color: var(--ran-blue-700);
+  padding: 6px 8px 6px 0;
+  font-size: 15px;
+  flex: none;
+}
+.layer .info {
+  min-width: 0;
+}
+.layer .info .title {
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.layer .info .sub {
+  font-size: 12px;
+  color: var(--ran-gray-800);
+}
+.layer .form {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+.hint {
+  color: var(--ran-gray-800);
+  font-size: 12px;
+}

@@ -9,8 +9,8 @@ import { signal } from 'ranui/builder';
 import { createI18n } from 'ranui/i18n';
 
 /**
- * 英文是**基准字典**:本项目默认英文,键名与文案结构以它为准。
- * 其它语言(目前只有中文简体)按同一批键翻译,缺键时回落到英文。
+ * 英文是**基准字典**:本项目默认英文，键名与文案结构以它为准。
+ * 其它语言 (目前只有中文简体) 按同一批键翻译，缺键时回落到英文。
  */
 const en = {
   // 顶栏 / 通用
@@ -150,7 +150,7 @@ const zhCN: Record<MsgKey, string> = {
   'feed.done': '✓ 完成',
   'feed.resultFailed': '✕ 失败',
   'composer.placeholder': '继续对话…',
-  'feed.truncated': '更早的消息已省略(历史过长)',
+  'feed.truncated': '更早的消息已省略 (历史过长)',
   'feed.toolRunning': '执行中…',
   'feed.toolNoOutput': '(无输出)',
   'feed.toolFailed': '工具执行失败',
@@ -183,7 +183,7 @@ const zhCN: Record<MsgKey, string> = {
   'cmd.review': '审查当前改动',
   'cmd.init': '生成 CLAUDE.md',
   'cmd.clear': '清空对话',
-  'slash.hint': '↑↓ 选择,回车确认',
+  'slash.hint': '↑↓ 选择，回车确认',
 
   'conn.reconnecting': '连接断开，正在重连…',
   'voice.denied': '麦克风权限被拒绝',
@@ -192,7 +192,7 @@ const zhCN: Record<MsgKey, string> = {
 
 /**
  * 默认英文;浏览器语言是中文时自动切到中文简体;用户手动切过则以持久化的选择为准
- * (优先级:持久化 > 浏览器语言 > locale 默认值)。
+ * (优先级：持久化 > 浏览器语言 > locale 默认值)。
  */
 const i18n = createI18n<Record<MsgKey, string>>({
   locale: 'en',
@@ -221,7 +221,7 @@ export const currentLocale = (): string => localeSignal();
 /**
  * 界面语言 → 语音识别语种。
  *
- * Web Speech API 要的是完整 BCP 47 标签:光给 `en` 有的浏览器会拒识或退回系统默认,
+ * Web Speech API 要的是完整 BCP 47 标签：光给 `en` 有的浏览器会拒识或退回系统默认，
  * 所以这里把界面用的短标签补成带地区的。加语言时在这里补一行。
  */
 const SPEECH_LANG: Record<string, string> = {
@@ -229,15 +229,15 @@ const SPEECH_LANG: Record<string, string> = {
   'zh-CN': 'zh-CN',
 };
 
-/** 语音识别用的语种,跟随当前界面语言。 */
+/** 语音识别用的语种，跟随当前界面语言。 */
 export const speechLang = (): string => {
   const l = localeSignal();
   return SPEECH_LANG[l] ?? (l.includes('-') ? l : `${l}-${l.toUpperCase()}`);
 };
 
 /**
- * 可选语言。加一门语言就在这里加一项 + 补一份字典,界面(下拉框)自动跟着长出来。
- * label 用该语言自己的说法,不随当前界面语言变——这是语言选择器的通行做法。
+ * 可选语言。加一门语言就在这里加一项 + 补一份字典，界面 (下拉框) 自动跟着长出来。
+ * label 用该语言自己的说法，不随当前界面语言变——这是语言选择器的通行做法。
  */
 export const LOCALES: readonly { value: string; label: string }[] = [
   { value: 'en', label: 'English' },

@@ -123,7 +123,7 @@ describe('会话历史', () => {
       expect(e.kind).toBe('text');
       if (e.kind === 'text') {
         expect(e.text.length).toBeLessThan(50_000);
-        expect(e.text).toContain('已截断');
+        expect(e.text).toContain('truncated');
       }
     });
   });

@@ -1,0 +1,66 @@
+/* Reset, design tokens and shared primitives. All colours come from ranui
+   (Geist) custom properties, so light/dark flips for free. */
+
+
+:root {
+  color-scheme: light dark;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  font-family: var(--ran-font-family, -apple-system, system-ui, sans-serif);
+  font-size: 15px;
+  line-height: 1.5715;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  color: var(--ran-color-text, var(--ran-gray-1000));
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+button {
+  font: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: inherit;
+}
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  background: var(--ran-color-bg, var(--ran-background-100));
+  border: 1px solid var(--ran-color-border, var(--ran-gray-400));
+  border-radius: 8px;
+  padding: 10px 12px;
+  width: 100%;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--ran-blue-700);
+  outline-offset: 1px;
+}
+textarea {
+  resize: none;
+  min-height: 88px;
+}
+
+.spacer {
+  flex: 1;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ran-gray-600);
+  flex: none;
+}
+.dot.on {
+  background: var(--ran-green-700);
+}
