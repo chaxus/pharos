@@ -24,6 +24,6 @@ target/
 # Cloudflare 本地密钥
 .dev.vars
 .wrangler/
-.tether-key.local
+.agents-key.local
 wrangler.local.jsonc
 apps/relay-cf/public/

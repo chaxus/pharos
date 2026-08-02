@@ -72,7 +72,7 @@
 执行层    claude code / codex / kimi code       ← 别人的，半年换一茬，绝不绑定
 记忆层    Mori / Memorix / mem0（MCP）          ← 已标准化，接就行
 管理层    AgentsRoom / Omnara / Multica / amux  ← 拥挤，且有免费开源的
-接入层    怎么从手机连到无头设备                  ← tether 原本在这儿
+接入层    怎么从手机连到无头设备                  ← agents 原本在这儿
 ```
 
 ## 3. 被推翻的三个"差异化点"
@@ -100,7 +100,7 @@
 
 **③ 先用竞品，再造轮子。**
 真实的产品洞察只能从用竞品的挫败感里来，不能从推演里来。
-现在能说出的"tether 该做什么"，全是推演；真去用两周 Multica/amux 之后能说出的，才是依据。
+现在能说出的"agents 该做什么"，全是推演；真去用两周 Multica/amux 之后能说出的，才是依据。
 
 **④ 认出"同一类问题"。**
 "不自己做 IdP" 和 "不自己做记忆层" 是同一个判断。
@@ -131,7 +131,7 @@ amux 是 `brew install` 一条命令 + 单个 Python 文件。**这条结论未�
 代码留着无害（`TETHER_DEV_USER` 绕过即可），但部署清单能砍掉一大半。
 OIDC 只在**公开发布给别人用**时才必要。
 
-**④ tether 从来没端到端跑通过** → ✅ **已跑通（2026-08-01），并当场抓到一个 bug**
+**④ agents 从来没端到端跑通过** → ✅ **已跑通（2026-08-01），并当场抓到一个 bug**
 
 完整链路验证：浏览器输入 `echo TETHER_E2E_OK` → 中转 → agent → ttyd → tmux 真的执行并回显。
 设备上下线、`/me`、`/devices` 自助、vite 代理、xterm 渲染、双向 I/O、resize 全通。
@@ -161,7 +161,7 @@ OIDC 只在**公开发布给别人用**时才必要。
 
 **验证顺序**（先便宜的）：
 
-1. 先跑通现有 tether 一次（遗漏 ④）
+1. 先跑通现有 agents 一次（遗漏 ④）
 2. 试一周"三台机器 hook → 同一个 ntfy topic"（遗漏 ①，零开发）
 3. ~~验证 hook 能否拿到会话归属~~ ✅ **已完成，见 §7**
 4. 前两步通过了，再写状态看板——**在现有 TS agent 上做，不要先做 Rust 重写**
@@ -223,7 +223,7 @@ OIDC 只在**公开发布给别人用**时才必要。
 **关键情报**：`~/.claude/sessions/{PID}.json` 把 Claude Code 进程 PID 映射到 session id
 ——这是把"某个 tmux pane"和"某个 Claude 会话"关联起来的钥匙，recon 和 marmonitor 都用它。
 
-**recon 是 Rust + MIT**，tether 的中转和未来 CLI 也是 Rust → 检测逻辑可直接借鉴。
+**recon 是 Rust + MIT**，agents 的中转和未来 CLI 也是 Rust → 检测逻辑可直接借鉴。
 
 ### 7.4 这次调研对方案的三点修正
 
@@ -233,14 +233,14 @@ OIDC 只在**公开发布给别人用**时才必要。
 既然只有它有官方 hook、其他都是逆向，那第一版**只支持 Claude Code**，用最稳的那条轨道验证价值。
 多 agent 支持等看板确认有用了再加——那部分注定要持续维护（格式会变）。
 
-**③ tether 的缝被确认且收窄了。**
+**③ agents 的缝被确认且收窄了。**
 上面所有工具——recon、marmonitor、claude-dashboard、c9watch、tmux-claude——**全部是本地的**
 （TUI、tmux 状态栏、桌面 app），**没有一个支持跨机器或手机访问**。
 
-> **所以 tether 唯一该做的是：汇聚 + 远程。**
+> **所以 agents 唯一该做的是：汇聚 + 远程。**
 > 检测复用现成的，汇聚（多机 → 一处）和远程（手机能看能接管）才是没人做的部分。
 > 这也是它和 §2 那些管理台的区别——它们做的是"一台机器上的多 agent"，
-> tether 做"多台机器上的多 agent"。
+> agents 做"多台机器上的多 agent"。
 
 ## 8. 已经沉淀的东西（不依附于这个项目活不活）
 

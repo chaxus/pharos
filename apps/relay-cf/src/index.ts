@@ -1,5 +1,5 @@
 /**
- * tether Worker entry — auth and routing; the real work lives in the Hub (DO).
+ * agents Worker entry — auth and routing; the real work lives in the Hub (DO).
  *
  * Routes:
  *   GET  /                     public landing page (or a redirect to /app when signed in)
@@ -9,14 +9,14 @@
  *   POST /api/login            {key} → HttpOnly cookie (used afterwards by WS and preview)
  *   GET  /api/me               204 when signed in, else 401
  *   GET  /ws?role=web          browser socket (cookie auth)
- *   GET  /ws?role=cli          device socket (key in the x-tether-key header —
+ *   GET  /ws?role=cli          device socket (key in the x-agents-key header —
  *                              not the query string, which lands in request logs)
  *   ANY  /p/:device/:port/*    dev-server preview tunnel (cookie auth)
  *   everything else            static assets; unmatched paths with a /p/ Referer fall
  *                              back to the tunnel, which is how absolute-path
  *                              assets inside a previewed page get through.
  *
- * Auth is one shared secret, TETHER_KEY (single-user product, deliberately no OIDC).
+ * Auth is one shared secret, AGENTS_KEY (single-user product, deliberately no OIDC).
  *
  * Indexing is opt-in and off by default. Every fork of this repo can deploy the
  * same landing page, and identical copy on many hosts helps nobody, so a
@@ -28,12 +28,12 @@
 import { Hub, type Env } from './hub.ts';
 export { Hub };
 
-const COOKIE = 'tether_key';
+const COOKIE = 'agents_key';
 const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (!env.TETHER_KEY) return new Response('TETHER_KEY is not configured', { status: 500 });
+    if (!env.AGENTS_KEY) return new Response('AGENTS_KEY is not configured', { status: 500 });
     const url = new URL(request.url);
 
     if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env);
@@ -156,7 +156,7 @@ function sitemap(env: Env): Response {
 function authed(request: Request, env: Env): boolean {
   const cookie = request.headers.get('Cookie') ?? '';
   const m = cookie.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  return !!m && safeEqual(decodeURIComponent(m[1]!), env.TETHER_KEY);
+  return !!m && safeEqual(decodeURIComponent(m[1]!), env.AGENTS_KEY);
 }
 
 /** Constant-time compare, so the key cannot be guessed a character at a time. */
@@ -174,7 +174,7 @@ async function login(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { key?: string } | null;
   // A correct key always gets in. Rate limiting must not lock the owner out:
   // the first version checked the limit first and locked me out for ten minutes.
-  if (!body?.key || !safeEqual(body.key, env.TETHER_KEY)) {
+  if (!body?.key || !safeEqual(body.key, env.AGENTS_KEY)) {
     await hub(env).noteLoginFailure();
     // Past the threshold: answer 429 so automated guessing backs off
     if (await hub(env).isLoginBlocked()) {
@@ -196,14 +196,14 @@ function ws(request: Request, env: Env, url: URL): Response | Promise<Response> 
   const role = url.searchParams.get('role');
   const headers = new Headers(request.headers);
   if (role === 'cli') {
-    if (!safeEqual(request.headers.get('x-tether-key') ?? '', env.TETHER_KEY)) return deny();
-    headers.delete('x-tether-key'); // consumed here; never forwarded to the DO
-    headers.set('x-tether-role', 'cli');
-    headers.set('x-tether-device', url.searchParams.get('device') ?? 'unknown');
-    headers.set('x-tether-name', url.searchParams.get('name') ?? '');
+    if (!safeEqual(request.headers.get('x-agents-key') ?? '', env.AGENTS_KEY)) return deny();
+    headers.delete('x-agents-key'); // consumed here; never forwarded to the DO
+    headers.set('x-agents-role', 'cli');
+    headers.set('x-agents-device', url.searchParams.get('device') ?? 'unknown');
+    headers.set('x-agents-name', url.searchParams.get('name') ?? '');
   } else {
     if (!authed(request, env)) return deny();
-    headers.set('x-tether-role', 'web');
+    headers.set('x-agents-role', 'web');
   }
   return hub(env).fetch(new Request(request.url, { headers }));
 }

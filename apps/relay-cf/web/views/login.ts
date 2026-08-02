@@ -7,7 +7,7 @@ export function loginView(store: Store) {
   return Div()
     .class('gate')
     .children(
-      View('h2').text('tether'),
+      View('h2').text('agents'),
       View('label')
         .class('field-label')
         .text(() => t('login.label')),

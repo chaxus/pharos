@@ -11,9 +11,9 @@ import { SELF, env } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../src/index.ts';
 
-const KEY = env.TETHER_KEY;
-const ORIGIN = 'https://tether.test';
-const SITE = 'https://tether.example.com';
+const KEY = env.AGENTS_KEY;
+const ORIGIN = 'https://agents.test';
+const SITE = 'https://agents.example.com';
 
 /** Run the worker with PUBLIC_SITE_URL set, i.e. as a published deployment. */
 function asPublicSite(path: string, init?: RequestInit): Promise<Response> {

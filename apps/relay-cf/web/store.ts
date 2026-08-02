@@ -13,7 +13,7 @@ import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
 import { matchCommands, type SlashCommand } from './lib/commands.ts';
 import { createLogsStore } from './logs-store.ts';
-import type { DeviceSummary, SessionEvent, RelayToWebCtl, WebToRelayCtl } from '@alixex/tether-protocol';
+import type { DeviceSummary, SessionEvent, RelayToWebCtl, WebToRelayCtl } from '@alixex/agents-protocol';
 
 /** The session currently open in the session layer. */
 export interface ActiveSess {

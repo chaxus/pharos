@@ -30,8 +30,8 @@ function writeUserSettings(defaultMode: string): void {
 }
 
 beforeEach(() => {
-  projectDir = mkdtempSync(join(tmpdir(), 'tether-perm-'));
-  fakeHome = mkdtempSync(join(tmpdir(), 'tether-home-'));
+  projectDir = mkdtempSync(join(tmpdir(), 'agents-perm-'));
+  fakeHome = mkdtempSync(join(tmpdir(), 'agents-home-'));
   // 必须隔离 HOME:否则结果取决于跑测试这台机器的 ~/.claude/settings.json,
   // 换台机器就红(第一版就是这么挂的——本机恰好配了 bypassPermissions)。
   realHome = process.env.HOME;
@@ -45,11 +45,11 @@ afterEach(() => {
 });
 
 describe('优先级', () => {
-  it('tether 自己的配置优先级最高', () => {
+  it('agents 自己的配置优先级最高', () => {
     writeSettings('settings.local.json', 'bypassPermissions');
     const r = resolvePermissionMode('default', projectDir);
     expect(r.mode).toBe('default');
-    expect(r.source).toBe('tether-config');
+    expect(r.source).toBe('agents-config');
   });
 
   it('local 层压过 project 层', () => {

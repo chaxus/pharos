@@ -1,9 +1,9 @@
-# @alixex/tether-agent — 设备端 CLI
+# @alixex/agents-cli — 设备端 CLI
 
 [English](./README.md)
 
 一台机器上**只需要装这一个东西**。它主动**拨出**连到你的
-[tether](https://github.com/chaxus/tether) 中转；任务到达时，用 Claude Agent SDK 在本地托管会话：
+[agents](https://github.com/chaxus/agents) 中转；任务到达时，用 Claude Agent SDK 在本地托管会话：
 消息实时流回网页控制台，需要授权的工具调用会挂起等你在手机上批准，dev server 的预览隧道也走同一条连接。
 
 不需要公网 IP，不用开端口，不用 VPN，不用任何隧道软件。
@@ -15,23 +15,23 @@
 
 ```bash
 # 先试一下
-npx @alixex/tether-agent
+npx @alixex/agents-cli
 
 # 或者正式装上——想用常驻服务就必须这样装
-npm i -g @alixex/tether-agent
-tether
+npm i -g @alixex/agents-cli
+agents
 ```
 
-首次运行会问中转地址和访问密钥，存进 `~/.tether.json`，然后连上待命。
+首次运行会问中转地址和访问密钥，存进 `~/.agents.json`，然后连上待命。
 
 想让它一直在线（你人在外面时，机器得一直连着）：
 
 ```bash
-tether install     # launchd 服务（macOS）：开机自启、崩溃重拉、
-                   # 不依赖任何终端窗口。用 `tether uninstall` 卸掉。
+agents install     # launchd 服务（macOS）：开机自启、崩溃重拉、
+                   # 不依赖任何终端窗口。用 `agents uninstall` 卸掉。
 ```
 
-日志：`~/Library/Logs/tether.log`。
+日志：`~/Library/Logs/agents.log`。
 
 **装服务前先全局安装。** 生成的 plist 指向 CLI 启动时所在的目录，而 `npx` 跑的那份在 npm 的缓存目录里，
 可能被清理——那时服务会**悄无声息地**再也起不来。plist 还有两个用教训换来的细节：它写的是安装时那个
@@ -41,26 +41,26 @@ node 的**绝对路径**（绝不能用 `npx`——launchd 下 stdin 是 `/dev/n
 ## 命令
 
 ```bash
-tether            # 运行：连上中转等任务（默认）
-tether status     # 这台机器当前是怎么配的；给脚本用加 --json
-tether install    # 装后台服务
-tether uninstall  # 卸掉
-tether help       # 完整参考
-tether version
+agents            # 运行：连上中转等任务（默认）
+agents status     # 这台机器当前是怎么配的；给脚本用加 --json
+agents install    # 装后台服务
+agents uninstall  # 卸掉
+agents help       # 完整参考
+agents version
 ```
 
 退出码：`0` 成功 · `1` 运行失败 · `2` 用法错误或缺配置。
-`tether status --json` 输出机器可读的快照（中转地址、每个值的来源、记住的会话、服务状态），
+`agents status --json` 输出机器可读的快照（中转地址、每个值的来源、记住的会话、服务状态），
 **绝不打印访问密钥**。
 
-设环境变量 `TETHER_URL` 和 `TETHER_KEY` 可以免交互配置。当 stdin 不是终端时——服务、CI、
+设环境变量 `AGENTS_URL` 和 `AGENTS_KEY` 可以免交互配置。当 stdin 不是终端时——服务、CI、
 另一个 agent——这两个是必填的：CLI 会带着说明以退出码 2 退出，而不是傻等一个没人能给的回答。
 
-## 配置 — `~/.tether.json`
+## 配置 — `~/.agents.json`
 
 ```json
 {
-  "url": "https://tether.xxx.workers.dev",
+  "url": "https://agents.xxx.workers.dev",
   "key": "…",
   "name": "mac-mini",
   "projects": ["/Users/me/dev/proj-a", "/Users/me/dev/proj-b"]
@@ -70,7 +70,7 @@ tether version
 - **`projects`**（可选，默认空）：从手机派活时给你选的目录列表。不填就手动输路径。这些路径会随
   `cli.hello` 上报给中转并存下来，而它们通常包含你的用户名——要不要暴露是你的决定，所以默认什么都不填。
 - **`allowedTools`**（可选，默认不设）：要免询问自动放行的工具。注意这个名字有坑——它**不是限制**，
-  列进去的工具会在 tether 的批准环节**之前**被直接放行，还会盖掉你自己设置文件里的 deny 规则。
+  列进去的工具会在 agents 的批准环节**之前**被直接放行，还会盖掉你自己设置文件里的 deny 规则。
   不设的话，远程会话遵守的权限规则和本地会话**完全一样**。
 - **`permissionMode`**（可选）：不设就**跟随这台机器自己的 claude 配置**，按
   `<项目>/.claude/settings.local.json` → `<项目>/.claude/settings.json` → `~/.claude/settings.json`
@@ -92,15 +92,15 @@ tether version
 ## 会话持久化
 
 - 事件历史存在中转的 SQLite 里，和设备无关，随时可回放。
-- tether 会话 → SDK 会话的映射存在 `~/.tether-sessions.json`（最近 200 条）。CLI 重启后，
+- agents 会话 → SDK 会话的映射存在 `~/.agents-sessions.json`（最近 200 条）。CLI 重启后，
   给一个旧会话发消息会把它**唤醒并带着上下文续上**。
 - 权限请求不跨重启：挂起的会被丢弃，重发那条消息即可重新触发。
 
 ## 安全
 
 这个 CLI 会让远端 agent 在你的机器上跑命令、改文件。请按对待暴露在外的 SSH 端口那样的谨慎程度部署——
-见 [SECURITY.md](https://github.com/chaxus/tether/blob/main/SECURITY.md)。
+见 [SECURITY.md](https://github.com/chaxus/agents/blob/main/SECURITY.md)。
 
 ## 许可
 
-MIT。属于 [tether](https://github.com/chaxus/tether) 项目。
+MIT。属于 [agents](https://github.com/chaxus/agents) 项目。

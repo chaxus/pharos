@@ -10,8 +10,8 @@ import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { Hub } from '../src/hub.ts';
 
-const KEY = env.TETHER_KEY;
-const ORIGIN = 'https://tether.test';
+const KEY = env.AGENTS_KEY;
+const ORIGIN = 'https://agents.test';
 
 const tryLogin = (key: string): Promise<Response> =>
   SELF.fetch(`${ORIGIN}/api/login`, {

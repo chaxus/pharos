@@ -12,7 +12,7 @@ export default defineConfig({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
         // 测试用固定密钥;线上是 wrangler secret
-        bindings: { TETHER_KEY: 'test-key-0123456789' },
+        bindings: { AGENTS_KEY: 'test-key-0123456789' },
       },
     }),
   ],

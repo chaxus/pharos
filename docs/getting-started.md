@@ -52,10 +52,10 @@ brew install rust node pnpm     # 或用你已有的
 ## 2. 编译中转 + 构建网页（在中转那台机器上做一次）
 
 ```bash
-git clone https://github.com/chaxus/tether.git && cd tether
+git clone https://github.com/chaxus/agents.git && cd agents
 pnpm install
 pnpm build:web                                  # 产出 apps/web/dist
-cd apps/relay-rs && cargo build --release       # 产出 target/release/tether-relay
+cd apps/relay-rs && cargo build --release       # 产出 target/release/agents-relay
 cd ..
 ```
 
@@ -66,12 +66,12 @@ cd ..
 ```bash
 tailscale ip -4          # 记下这台机器的 tailnet IP，形如 100.x.y.z
 
-TETHER_DB=~/.tether/tether.db \
+TETHER_DB=~/.agents/agents.db \
 TETHER_DEV_USER=me \
 WEB_DIR=$(pwd)/apps/web/dist \
 BIND=100.x.y.z \
 PORT=8787 \
-./apps/relay-rs/target/release/tether-relay
+./apps/relay-rs/target/release/agents-relay
 ```
 
 `WEB_DIR` 让中转**顺带把网页托管了**——所以不需要 Vercel、不需要 Cloudflare Pages、
@@ -102,15 +102,15 @@ PORT=8787 \
 
 ```bash
 # 起本地终端服务（只绑回环，外部不可达）
-ttyd -p 7681 -i lo0 -W -a -c <用户名>:<强随机密码> /绝对路径/tether/scripts/tether-tmux.sh
+ttyd -p 7681 -i lo0 -W -a -c <用户名>:<强随机密码> /绝对路径/agents/scripts/agents-tmux.sh
 
 # 配 agent
-cd tether && cp apps/agent/.env.example apps/agent/.env
+cd agents && cp apps/agent/.env.example apps/agent/.env
 # 编辑 .env：
 #   RELAY_URL=ws://100.x.y.z:8787     ← 中转的 tailnet 地址
 #   DEVICE_TOKEN=<刚复制的令牌>
 #   TTYD_CRED=<用户名>:<强随机密码>    ← 和上面 ttyd 的一致
-pnpm --filter @tether/agent start
+pnpm --filter @agents/agent start
 ```
 
 刷新网页，这台设备就「在线」了。点「打开终端」。
@@ -130,16 +130,16 @@ tmux 会话，且工作目录已经在那儿。每个项目一个常驻会话，
 **macOS** —— 给中转和 agent 各写一个 LaunchAgent（`~/Library/LaunchAgents/`）：
 
 ```xml
-<!-- com.tether.relay.plist；agent 同理，换 ProgramArguments -->
+<!-- com.agents.relay.plist；agent 同理，换 ProgramArguments -->
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.tether.relay</string>
+  <key>Label</key><string>com.agents.relay</string>
   <key>ProgramArguments</key>
-  <array><string>/绝对路径/tether/apps/relay-rs/target/release/tether-relay</string></array>
+  <array><string>/绝对路径/agents/apps/relay-rs/target/release/agents-relay</string></array>
   <key>EnvironmentVariables</key><dict>
-    <key>TETHER_DB</key><string>/Users/你/.tether/tether.db</string>
+    <key>TETHER_DB</key><string>/Users/你/.agents/agents.db</string>
     <key>TETHER_DEV_USER</key><string>me</string>
-    <key>WEB_DIR</key><string>/绝对路径/tether/apps/web/dist</string>
+    <key>WEB_DIR</key><string>/绝对路径/agents/apps/web/dist</string>
     <key>BIND</key><string>100.x.y.z</string>
   </dict>
   <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
@@ -147,7 +147,7 @@ tmux 会话，且工作目录已经在那儿。每个项目一个常驻会话，
 ```
 
 ```bash
-launchctl load ~/Library/LaunchAgents/com.tether.relay.plist
+launchctl load ~/Library/LaunchAgents/com.agents.relay.plist
 ```
 
 含密码的 plist 记得 `chmod 600`。
@@ -178,8 +178,8 @@ pnpm dev:stop   # 停
 **残留进程**
 
 ```bash
-pkill -f "tether/node_modules/.pnpm/tsx"   # agent（argv 里没有 agent/ 前缀，按 tsx 路径杀）
-pkill -f tether-relay                      # 中转
+pkill -f "agents/node_modules/.pnpm/tsx"   # agent（argv 里没有 agent/ 前缀，按 tsx 路径杀）
+pkill -f agents-relay                      # 中转
 lsof -tiTCP:8787 | xargs kill              # 端口
 ```
 
@@ -238,7 +238,7 @@ Cloudflare（橙云代理，藏源站 IP + 免费 DDoS 防护）
 GitHub → Settings → Developer settings → OAuth Apps → New：
 
 - Homepage URL：`https://auth.example.com`
-- **Authorization callback URL：`https://auth.example.com/callback`** ← 是 Dex 的地址，不是 tether 的
+- **Authorization callback URL：`https://auth.example.com/callback`** ← 是 Dex 的地址，不是 agents 的
 
 拿到 Client ID 和 Secret（Secret 只显示一次）。
 
@@ -285,8 +285,8 @@ connectors:
       clientSecret: <Secret>
       redirectURI: https://auth.example.com/callback
 staticClients:
-  - id: tether-web
-    name: tether
+  - id: agents-web
+    name: agents
     public: true # ← 必须。public client 才允许 PKCE、且不要 secret
     redirectURIs:
       - 'https://term.example.com/' # ← 网页根路径，结尾斜杠要有
@@ -322,7 +322,7 @@ curl -s https://auth.example.com/.well-known/openid-configuration | head -5
 # apps/web/.env
 VITE_RELAY_URL=                              # ← 留空！网页由中转托管 = 同源
 VITE_OIDC_ISSUER=https://auth.example.com    # 与 Dex 的 issuer 一致
-VITE_OIDC_CLIENT_ID=tether-web               # 与 staticClients[].id 一致
+VITE_OIDC_CLIENT_ID=agents-web               # 与 staticClients[].id 一致
 ```
 
 ```bash
@@ -338,24 +338,24 @@ pnpm build:web        # 产出 apps/web/dist，整个传到 VPS
 `bundled` 需要目标平台 C 工具链），scp 上去，然后：
 
 ```ini
-# /etc/systemd/system/tether-relay.service
+# /etc/systemd/system/agents-relay.service
 [Unit]
-Description=tether relay
+Description=agents relay
 After=network.target
 
 [Service]
-Environment=TETHER_DB=/var/lib/tether/tether.db
+Environment=TETHER_DB=/var/lib/agents/agents.db
 Environment=OIDC_ISSUER=https://auth.example.com
-Environment=OIDC_AUDIENCE=tether-web
-Environment=WEB_DIR=/opt/tether/web
+Environment=OIDC_AUDIENCE=agents-web
+Environment=WEB_DIR=/opt/agents/web
 Environment=BIND=127.0.0.1
 Environment=PORT=8787
 Environment=ADMIN_SUBS=
 Environment=MAX_USERS=20
-ExecStart=/opt/tether/tether-relay
+ExecStart=/opt/agents/agents-relay
 Restart=always
 RestartSec=2
-User=tether
+User=agents
 
 [Install]
 WantedBy=multi-user.target
@@ -372,11 +372,11 @@ WantedBy=multi-user.target
 
 ```bash
 # 1. 先留空启动，登录一次网页，然后
-curl -s https://term.example.com/me -H "Authorization: Bearer <浏览器 localStorage 里的 tether.idToken>"
+curl -s https://term.example.com/me -H "Authorization: Bearer <浏览器 localStorage 里的 agents.idToken>"
 # → {"sub":"CgYxMjM0NTY...","label":"you@example.com",...}
 
 # 2. 把那个 sub 填进 unit 的 ADMIN_SUBS，重启
-sudo systemctl restart tether-relay
+sudo systemctl restart agents-relay
 ```
 
 ## 7. 加固（证书通了之后尽快做）

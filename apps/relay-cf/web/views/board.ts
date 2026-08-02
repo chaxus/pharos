@@ -4,7 +4,7 @@ import { t } from '../lib/i18n.ts';
 import { formatRelative, truncate } from '../lib/format.ts';
 import { statusText } from '../lib/status.ts';
 import type { Store } from '../store.ts';
-import type { DeviceSummary, SessionSummary } from '@alixex/tether-protocol';
+import type { DeviceSummary, SessionSummary } from '@alixex/agents-protocol';
 
 function sessionRow(store: Store, s: SessionSummary) {
   // A button, not a clickable div: the row is the primary way into a session,

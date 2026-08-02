@@ -62,45 +62,45 @@ export function version(): string {
   }
 }
 
-export const CONFIG_PATH = join(homedir(), '.tether.json');
-export const SESSION_STORE_PATH = join(homedir(), '.tether-sessions.json');
-export const LAUNCHD_LABEL = 'com.tether.agent';
+export const CONFIG_PATH = join(homedir(), '.agents.json');
+export const SESSION_STORE_PATH = join(homedir(), '.agents-sessions.json');
+export const LAUNCHD_LABEL = 'com.chaxus.agents';
 export const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
-export const LOG_PATH = join(homedir(), 'Library/Logs/tether.log');
+export const LOG_PATH = join(homedir(), 'Library/Logs/agents.log');
 
 export function helpText(): string {
-  return `tether ${version()} — connect this machine to your tether relay.
+  return `agents ${version()} — connect this machine to your agents relay.
 
 Usage:
-  tether [run]            Connect to the relay and wait for tasks (default).
-  tether install          Install a background service that keeps it running
+  agents [run]            Connect to the relay and wait for tasks (default).
+  agents install          Install a background service that keeps it running
                           (launchd, macOS): starts at login, restarts on crash.
-  tether uninstall        Remove that background service.
-  tether status [--json]  Report configuration and service state, then exit.
-  tether help             Show this text.
-  tether version          Print the version.
+  agents uninstall        Remove that background service.
+  agents status [--json]  Report configuration and service state, then exit.
+  agents help             Show this text.
+  agents version          Print the version.
 
 Configuration (${CONFIG_PATH}):
-  url             Relay URL, e.g. https://tether.example.workers.dev
-  key             The TETHER_KEY the relay was deployed with
+  url             Relay URL, e.g. https://agents.example.workers.dev
+  key             The AGENTS_KEY the relay was deployed with
   name            Display name for this machine (default: hostname)
   projects        Directories offered when dispatching a task from the phone
   allowedTools    Tools that may run unattended; everything else asks the phone
   permissionMode  Unset follows this machine's own claude settings
 
 Environment:
-  TETHER_URL      Overrides url — set this to configure without prompting
-  TETHER_KEY      Overrides key — same
+  AGENTS_URL      Overrides url — set this to configure without prompting
+  AGENTS_KEY      Overrides key — same
 
   Both must be set when stdin is not a terminal (a service, a CI job, another
-  agent): tether refuses to prompt where nobody can answer.
+  agent): agents refuses to prompt where nobody can answer.
 
 Exit codes:
   ${EXIT.OK}  success
   ${EXIT.ERROR}  runtime failure
   ${EXIT.CONFIG}  bad usage or missing configuration
 
-Docs: https://github.com/chaxus/tether`;
+Docs: https://github.com/chaxus/agents`;
 }
 
 export interface StatusReport {
@@ -144,8 +144,8 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
   } catch {
     /* no config file yet */
   }
-  const url = env.TETHER_URL || (typeof file.url === 'string' ? file.url : '') || null;
-  const key = env.TETHER_KEY || (typeof file.key === 'string' ? file.key : '') || null;
+  const url = env.AGENTS_URL || (typeof file.url === 'string' ? file.url : '') || null;
+  const key = env.AGENTS_KEY || (typeof file.key === 'string' ? file.key : '') || null;
 
   let sessions = 0;
   try {
@@ -159,8 +159,8 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
     configPath,
     configured: !!url && !!key,
     source: {
-      url: env.TETHER_URL ? 'env' : typeof file.url === 'string' && file.url ? 'file' : 'none',
-      key: env.TETHER_KEY ? 'env' : typeof file.key === 'string' && file.key ? 'file' : 'none',
+      url: env.AGENTS_URL ? 'env' : typeof file.url === 'string' && file.url ? 'file' : 'none',
+      key: env.AGENTS_KEY ? 'env' : typeof file.key === 'string' && file.key ? 'file' : 'none',
     },
     url,
     deviceName: typeof file.name === 'string' ? file.name : null,
@@ -173,7 +173,7 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
 /** Human-readable rendering of the same snapshot `--json` returns. */
 export function formatStatus(r: StatusReport): string {
   return [
-    `tether ${r.version}`,
+    `agents ${r.version}`,
     `config      ${r.configPath}${r.configured ? '' : ' (not configured yet)'}`,
     `relay       ${r.url ?? '—'}${r.url ? ` (from ${r.source.url})` : ''}`,
     `key         ${r.source.key === 'none' ? 'missing' : `set (from ${r.source.key})`}`,

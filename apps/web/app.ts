@@ -1,12 +1,12 @@
 /**
- * tether 网页应用 —— 照 weread 约定用 ranui/builder 命令式挂载。
+ * agents 网页应用 —— 照 weread 约定用 ranui/builder 命令式挂载。
  *
  * 单页 + 应用内切视图（设备/终端/日志），中转连接常驻（切视图不断连）。
  * 终端用 xterm 自渲染、走中转传输；命令输入/输出记进 IndexedDB。
  */
 
 import { createRoot, signal, Div, View, For, Show } from 'ranui/builder';
-import type { DeviceInfo } from '@alixex/tether-protocol';
+import type { DeviceInfo } from '@alixex/agents-protocol';
 import { RelayClient, type ConnStatus } from '@/lib/relay';
 import { mountTerminal, type MountedTerminal } from '@/lib/terminal';
 import { config, relayApi } from '@/lib/config';
@@ -338,7 +338,7 @@ export function mountApp(): void {
         View('header')
           .class('appbar')
           .children(
-            Div().class('brand').children(View('span').class('dot'), View('span').class('name').text('tether')),
+            Div().class('brand').children(View('span').class('dot'), View('span').class('name').text('agents')),
             Div()
               .class('tabs')
               .children(
@@ -478,7 +478,7 @@ export function mountApp(): void {
                 View('button')
                   .class('btn')
                   .text('导出 JSON')
-                  .on('click', () => download('tether-logs.json', JSON.stringify(logs(), null, 2), 'application/json')),
+                  .on('click', () => download('agents-logs.json', JSON.stringify(logs(), null, 2), 'application/json')),
                 View('button')
                   .class('btn')
                   .text('清空')

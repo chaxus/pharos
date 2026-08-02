@@ -1,5 +1,5 @@
 /**
- * tether control-plane protocol (v2 — the Cloudflare stack).
+ * agents control-plane protocol (v2 — the Cloudflare stack).
  *
  * Topology:
  *   browser  <--WSS-->  relay (CF Worker + Durable Object)  <--WSS(outbound)-->  device CLI
@@ -111,8 +111,8 @@ export interface TranscriptEntry {
   modifiedAt: number;
   /** First user prompt, truncated — enough to recognise the session in a list. */
   title: string;
-  /** True when this session was started through tether rather than locally. */
-  viaTether: boolean;
+  /** True when this session was started through agents rather than locally. */
+  viaAgents: boolean;
 }
 
 /** One row of the token report: a day × model bucket. */

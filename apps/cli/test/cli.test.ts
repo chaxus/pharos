@@ -37,23 +37,23 @@ describe('help', () => {
   it('documents the exit codes a caller can branch on', () => {
     const help = helpText();
     for (const code of [EXIT.OK, EXIT.ERROR, EXIT.CONFIG]) expect(help).toContain(`  ${code}  `);
-    expect(help).toContain('TETHER_URL');
-    expect(help).toContain('TETHER_KEY');
+    expect(help).toContain('AGENTS_URL');
+    expect(help).toContain('AGENTS_KEY');
   });
 });
 
 describe('statusReport', () => {
   /** Point every read at a directory that does not exist, so the real home is never involved. */
   const nowhere = {
-    configPath: '/nonexistent/tether/.tether.json',
-    sessionStorePath: '/nonexistent/tether/.tether-sessions.json',
-    plistPath: '/nonexistent/tether/com.tether.agent.plist',
+    configPath: '/nonexistent/agents/.agents.json',
+    sessionStorePath: '/nonexistent/agents/.agents-sessions.json',
+    plistPath: '/nonexistent/agents/com.chaxus.agents.plist',
   };
 
   it('reports the relay URL and where it came from, but never the key', () => {
     const r = statusReport({
       ...nowhere,
-      env: { TETHER_URL: 'https://relay.example.com', TETHER_KEY: 'super-secret' },
+      env: { AGENTS_URL: 'https://relay.example.com', AGENTS_KEY: 'super-secret' },
     });
     expect(r.url).toBe('https://relay.example.com');
     expect(r.source.url).toBe('env');
@@ -74,7 +74,7 @@ describe('statusReport', () => {
   });
 
   it('prefers the environment over the config file', () => {
-    const r = statusReport({ ...nowhere, env: { TETHER_URL: 'https://from-env.example.com' } });
+    const r = statusReport({ ...nowhere, env: { AGENTS_URL: 'https://from-env.example.com' } });
     expect(r.url).toBe('https://from-env.example.com');
     expect(r.source.url).toBe('env');
   });

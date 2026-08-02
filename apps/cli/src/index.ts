@@ -1,5 +1,5 @@
 /**
- * The tether device agent — the only thing you install on a machine.
+ * The agents device agent — the only thing you install on a machine.
  *
  * It:
  *   1. dials out to the relay over WSS and reconnects with exponential backoff
@@ -7,8 +7,8 @@
  *   3. applies approval decisions to parked tool calls
  *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
- * Config lives in ~/.tether.json: { url, key, name?, projects?, allowedTools?, permissionMode? }
- * Created interactively on first run; TETHER_URL / TETHER_KEY override it.
+ * Config lives in ~/.agents.json: { url, key, name?, projects?, allowedTools?, permissionMode? }
+ * Created interactively on first run; AGENTS_URL / AGENTS_KEY override it.
  */
 import { hostname } from 'node:os';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import WebSocket from 'ws';
-import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/tether-protocol';
+import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
 import { SessionHost } from './session.ts';
 import { resolvePermissionMode } from './claude-settings.ts';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
@@ -57,8 +57,8 @@ async function loadConfig(): Promise<Config> {
   } catch {
     /* no config yet: fall through to first-run setup */
   }
-  if (process.env.TETHER_URL) cfg.url = process.env.TETHER_URL;
-  if (process.env.TETHER_KEY) cfg.key = process.env.TETHER_KEY;
+  if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
+  if (process.env.AGENTS_KEY) cfg.key = process.env.AGENTS_KEY;
 
   if (!cfg.url || !cfg.key) {
     // Never prompt where nobody can answer. Under launchd stdin is /dev/null,
@@ -67,14 +67,14 @@ async function loadConfig(): Promise<Config> {
     if (!process.stdin.isTTY) {
       console.error(
         `Not configured and stdin is not a terminal, so there is nobody to ask.\n` +
-          `Set TETHER_URL and TETHER_KEY in the environment, or run \`tether\` once interactively to write ${CONFIG_PATH}.`,
+          `Set AGENTS_URL and AGENTS_KEY in the environment, or run \`agents\` once interactively to write ${CONFIG_PATH}.`,
       );
       process.exit(EXIT.CONFIG);
     }
-    console.log('tether first-run setup (writes ~/.tether.json)');
+    console.log('agents first-run setup (writes ~/.agents.json)');
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://tether.xxx.workers.dev): ')).trim();
-    cfg.key = cfg.key || (await rl.question('Access key (TETHER_KEY): ')).trim();
+    cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://agents.xxx.workers.dev): ')).trim();
+    cfg.key = cfg.key || (await rl.question('Access key (AGENTS_KEY): ')).trim();
     rl.close();
     if (!cfg.url || !cfg.key) {
       console.error('Both the URL and the key are required');
@@ -86,10 +86,10 @@ async function loadConfig(): Promise<Config> {
   return cfg as Config;
 }
 
-// ── Background service (launchd): `tether install` / `tether uninstall` ────
+// ── Background service (launchd): `agents install` / `agents uninstall` ────
 // When your only other device is a phone, this has to stay up on its own:
 // start at login, restart on crash, independent of any terminal session.
-// The paths live in cli.ts so `tether status` reports the same ones.
+// The paths live in cli.ts so `agents status` reports the same ones.
 
 function installDaemon(): void {
   const cliDir = dirname(dirname(fileURLToPath(import.meta.url))); // src/.. = apps/cli
@@ -123,7 +123,7 @@ function installDaemon(): void {
   execSync(`launchctl bootstrap gui/${uid} ${PLIST_PATH}`, { stdio: 'inherit' });
   console.log(`Installed ${LAUNCHD_LABEL} (starts at login, restarts on crash)`);
   console.log(`Log: ${LOG_PATH}`);
-  console.log(`Uninstall: tether uninstall — restart: launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
+  console.log(`Uninstall: agents uninstall — restart: launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
 }
 
 function uninstallDaemon(): void {
@@ -146,7 +146,7 @@ function uninstallDaemon(): void {
 // (is it configured? is the service installed?) without starting an agent.
 const args = parseArgs(process.argv.slice(2));
 if (!args) {
-  console.error(`Unrecognised arguments: ${process.argv.slice(2).join(' ')}\nTry \`tether help\`.`);
+  console.error(`Unrecognised arguments: ${process.argv.slice(2).join(' ')}\nTry \`agents help\`.`);
   process.exit(EXIT.CONFIG);
 }
 switch (args.command) {
@@ -178,7 +178,7 @@ const DEVICE_ID = hostname();
 const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
 const sessions = new Map<string, SessionHost>();
 
-// ── Session map on disk: tether session → SDK session, so a restart can resume ──
+// ── Session map on disk: agents session → SDK session, so a restart can resume ──
 // The conversation itself already lives under ~/.claude; all we persist is the key.
 const SESS_STORE_LIMIT = 200;
 
@@ -250,7 +250,7 @@ function connect(): void {
   const base = config.url.replace(/^http/, 'ws').replace(/\/$/, '');
   // Key goes in a header, not the query string: URLs end up in request logs
   const q = new URLSearchParams({ role: 'cli', device: DEVICE_ID, name: DEVICE_NAME });
-  const sock = new WebSocket(`${base}/ws?${q}`, { headers: { 'x-tether-key': config.key } });
+  const sock = new WebSocket(`${base}/ws?${q}`, { headers: { 'x-agents-key': config.key } });
   ws = sock;
 
   sock.on('open', () => {
@@ -335,7 +335,7 @@ async function deviceQuery(msg: Extract<RelayToCli, { t: 'dev.req' }>): Promise<
     let res;
     switch (msg.req.k) {
       case 'log.index': {
-        // Session ids tether started, so the list can mark them apart from local runs.
+        // Session ids agents started, so the list can mark them apart from local runs.
         const known = new Set(
           Object.values(sessStore)
             .map((s) => s.sdkSessionId)
@@ -403,4 +403,4 @@ function up(msg: CliToRelay): void {
 }
 
 connect();
-console.log(`tether agent started as ${DEVICE_NAME} (${DEVICE_ID})`);
+console.log(`agents agent started as ${DEVICE_NAME} (${DEVICE_ID})`);

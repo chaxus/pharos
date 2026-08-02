@@ -50,7 +50,7 @@ importers:
 
   apps/agent:
     dependencies:
-      '@alixex/tether-protocol':
+      '@alixex/agents-protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       ws:
@@ -72,7 +72,7 @@ importers:
 
   apps/cli:
     dependencies:
-      '@alixex/tether-protocol':
+      '@alixex/agents-protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       '@anthropic-ai/claude-agent-sdk':
@@ -103,7 +103,7 @@ importers:
 
   apps/relay-cf:
     dependencies:
-      '@alixex/tether-protocol':
+      '@alixex/agents-protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       ranui:
@@ -134,7 +134,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@alixex/tether-protocol':
+      '@alixex/agents-protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
       '@xterm/addon-fit':

@@ -163,7 +163,7 @@ export function download(filename: string, content: string, mime: string): void 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** `tether-2026-08-02-my-session.md` — sortable, and safe on every filesystem. */
+/** `agents-2026-08-02-my-session.md` — sortable, and safe on every filesystem. */
 export function exportFilename(title: string, extension: string): string {
   const slug =
     title
@@ -171,5 +171,5 @@ export function exportFilename(title: string, extension: string): string {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'session';
-  return `tether-${formatDate(Date.now(), 'YYYY-MM-DD')}-${slug}.${extension}`;
+  return `agents-${formatDate(Date.now(), 'YYYY-MM-DD')}-${slug}.${extension}`;
 }

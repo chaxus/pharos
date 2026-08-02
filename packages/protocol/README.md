@@ -1,20 +1,20 @@
-# @alixex/tether-protocol — the wire protocol
+# @alixex/agents-protocol — the wire protocol
 
 [简体中文](./README.zh-CN.md)
 
 TypeScript definitions for every WebSocket message exchanged between the web console, the relay
-and the device CLI of [tether](https://github.com/chaxus/tether) — the **single source of truth**
+and the device CLI of [agents](https://github.com/chaxus/agents) — the **single source of truth**
 for all three.
 
 Zero dependencies, no build step: `exports` points straight at the TypeScript source, so a
 bundler or Node ≥ 23 consumes it as-is.
 
 ```bash
-npm i @alixex/tether-protocol
+npm i @alixex/agents-protocol
 ```
 
 ```ts
-import { CONTROL_VERSION, parseMessage, type CliToRelay, type SessionEvent } from '@alixex/tether-protocol';
+import { CONTROL_VERSION, parseMessage, type CliToRelay, type SessionEvent } from '@alixex/agents-protocol';
 
 const msg = parseMessage<CliToRelay>(raw); // null instead of throwing on bad JSON
 if (msg?.t === 'sess.event') render(msg.event);
@@ -104,4 +104,4 @@ protocols so a mismatched peer is detected on connect rather than mid-session.
 
 ## License
 
-MIT. Part of [tether](https://github.com/chaxus/tether).
+MIT. Part of [agents](https://github.com/chaxus/agents).

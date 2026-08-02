@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="./styles/landing.css" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="tether" />
+    <meta property="og:site_name" content="agents" />
     <meta property="og:title" content="Run Coding Agents on Your Own Machines, From Your Phone" />
     <meta
       property="og:description"
@@ -42,8 +42,8 @@
         "@graph": [
           {
             "@type": "SoftwareApplication",
-            "name": "tether",
-            "alternateName": "tether — remote console for coding agents",
+            "name": "agents",
+            "alternateName": "agents — remote console for coding agents",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "macOS, Linux (devices); any modern browser (console)",
             "description": "Self-hosted console for driving coding agents that run on your own machines. See every session across every machine, approve or deny tool calls from a phone, dispatch new tasks, and proxy a device's dev server to your browser.",
@@ -58,12 +58,12 @@
               "Proxy a device's local dev server to the phone",
               "Session history with resume after a restart"
             ],
-            "codeRepository": "https://github.com/chaxus/tether"
+            "codeRepository": "https://github.com/chaxus/agents"
           },
           {
             "@type": "SoftwareSourceCode",
-            "name": "tether",
-            "codeRepository": "https://github.com/chaxus/tether",
+            "name": "agents",
+            "codeRepository": "https://github.com/chaxus/agents",
             "programmingLanguage": "TypeScript",
             "license": "https://opensource.org/licenses/MIT",
             "runtimePlatform": "Cloudflare Workers, Node.js"
@@ -77,7 +77,7 @@
                 "@type": "HowToStep",
                 "position": 1,
                 "name": "Deploy the relay",
-                "text": "Deploy the Cloudflare Worker that hosts the web console and routes messages, then set a shared access key with wrangler secret put TETHER_KEY."
+                "text": "Deploy the Cloudflare Worker that hosts the web console and routes messages, then set a shared access key with wrangler secret put AGENTS_KEY."
               },
               {
                 "@type": "HowToStep",
@@ -133,7 +133,7 @@
                 "name": "Which agent does it drive?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Claude Code, via the Claude Agent SDK embedded in the device CLI. Claude Code must already be installed and signed in on that machine; tether does not handle model credentials."
+                  "text": "Claude Code, via the Claude Agent SDK embedded in the device CLI. Claude Code must already be installed and signed in on that machine; agents does not handle model credentials."
                 }
               },
               {
@@ -153,9 +153,9 @@
 
   <body>
     <header class="site-bar">
-      <span class="site-brand">tether</span>
+      <span class="site-brand">agents</span>
       <nav class="site-nav">
-        <a href="https://github.com/chaxus/tether">GitHub</a>
+        <a href="https://github.com/chaxus/agents">GitHub</a>
         <a class="cta" href="/app">Open console</a>
       </nav>
     </header>
@@ -164,13 +164,13 @@
       <section class="hero">
         <h1>Run coding agents on your own machines, from your phone</h1>
         <p class="lead">
-          tether is an open-source console for the coding agents already running on your computers. From a phone you can
+          agents is an open-source console for the coding agents already running on your computers. From a phone you can
           see every session on every machine, answer the agent when it asks something, approve or reject the commands it
           wants to run, start new tasks, and open a machine's dev server in your browser. Your code never leaves the
           machine it lives on, and the relay in the middle is a Cloudflare Worker you deploy yourself.
         </p>
         <div class="hero-actions">
-          <a class="btn primary" href="https://github.com/chaxus/tether">Get it on GitHub</a>
+          <a class="btn primary" href="https://github.com/chaxus/agents">Get it on GitHub</a>
           <a class="btn" href="/app">Open the console</a>
         </div>
         <p class="meta">MIT licensed · self-hosted · no account, no service in the middle</p>
@@ -230,7 +230,7 @@ phone / any browser ──WSS──► Cloudflare Worker + Durable Object ──
         <ol class="steps">
           <li>
             <strong>Deploy the relay.</strong> A Cloudflare Worker with a single Durable Object. It serves this page,
-            serves the console, routes messages and stores session history. Set one secret, <code>TETHER_KEY</code>, and
+            serves the console, routes messages and stores session history. Set one secret, <code>AGENTS_KEY</code>, and
             that is the whole authentication model.
           </li>
           <li>
@@ -246,10 +246,10 @@ phone / any browser ──WSS──► Cloudflare Worker + Durable Object ──
 pnpm install &amp;&amp; cd apps/relay-cf
 npx wrangler login
 pnpm deploy
-npx wrangler secret put TETHER_KEY
+npx wrangler secret put AGENTS_KEY
 
 # 2. every machine you want to reach
-pnpm --filter tether-agent start</code></pre>
+pnpm --filter agents-cli start</code></pre>
       </section>
 
       <section>
@@ -257,7 +257,7 @@ pnpm --filter tether-agent start</code></pre>
         <ul class="plain">
           <li>Node.js 23 or newer on each machine you want to reach.</li>
           <li>A Cloudflare account — the free plan covers personal use.</li>
-          <li>Claude Code installed and signed in on those machines; tether drives it, it does not replace it.</li>
+          <li>Claude Code installed and signed in on those machines; agents drives it, it does not replace it.</li>
           <li>A browser. The console is built for a phone but works anywhere.</li>
         </ul>
       </section>
@@ -270,13 +270,13 @@ pnpm --filter tether-agent start</code></pre>
             command per machine; if you need per-user accounts, this is the wrong tool.
           </li>
           <li>
-            <strong>Not a hosted service.</strong> There is no tether.com to sign up for. You deploy the relay into your
+            <strong>Not a hosted service.</strong> There is no agents.com to sign up for. You deploy the relay into your
             own Cloudflare account and hold the key.
           </li>
           <li>
             <strong>Not safe to expose carelessly.</strong> It can run commands on your computer. Treat it like an
             exposed SSH port: strong key, and read
-            <a href="https://github.com/chaxus/tether/blob/main/SECURITY.md">SECURITY.md</a> before deploying.
+            <a href="https://github.com/chaxus/agents/blob/main/SECURITY.md">SECURITY.md</a> before deploying.
           </li>
         </ul>
       </section>
@@ -313,7 +313,7 @@ pnpm --filter tether-agent start</code></pre>
         <h3>Which agent does it drive?</h3>
         <p>
           Claude Code, through the Claude Agent SDK embedded in the device CLI. Claude Code has to be installed and
-          signed in on that machine already — tether never handles model credentials.
+          signed in on that machine already — agents never handles model credentials.
         </p>
 
         <h3>What does it cost?</h3>
@@ -325,9 +325,9 @@ pnpm --filter tether-agent start</code></pre>
     </main>
 
     <footer class="site-foot">
-      <a href="https://github.com/chaxus/tether">Source</a>
-      <a href="https://github.com/chaxus/tether/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/chaxus/tether/blob/main/LICENSE">MIT License</a>
+      <a href="https://github.com/chaxus/agents">Source</a>
+      <a href="https://github.com/chaxus/agents/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/chaxus/agents/blob/main/LICENSE">MIT License</a>
       <a href="/llms.txt">llms.txt</a>
     </footer>
   </body>

@@ -1,7 +1,7 @@
 /**
- * SessionHost — hosts one tether session locally through the Claude Agent SDK.
+ * SessionHost — hosts one agents session locally through the Claude Agent SDK.
  *
- * A tether session is a chain of SDK turns: the first is a `query`, the rest
+ * A agents session is a chain of SDK turns: the first is a `query`, the rest
  * resume the same sdkSessionId. Turns run one at a time; a task.msg that
  * arrives mid-turn simply queues up behind it.
  *
@@ -10,7 +10,7 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, withTimeoutFallback } from 'ranuts/utils';
-import type { SessionEvent, UsageRecord } from '@alixex/tether-protocol';
+import type { SessionEvent, UsageRecord } from '@alixex/agents-protocol';
 import type { ResolvedPermission } from './claude-settings.ts';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
@@ -187,7 +187,7 @@ export class SessionHost {
             this.emit({ kind: 'decision', requestId, allow, ts: Date.now() });
             return allow
               ? { behavior: 'allow' as const, updatedInput: input as Record<string, unknown> }
-              : { behavior: 'deny' as const, message: 'Denied by the user in the tether web UI' };
+              : { behavior: 'deny' as const, message: 'Denied by the user in the agents web UI' };
           },
         },
       }) as unknown as ActiveQuery;

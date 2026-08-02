@@ -1,5 +1,5 @@
-// Generates the tether PWA icons: a rounded dark square with two nodes joined
-// by a line (tether = a line between two things). PNG is encoded by hand — the
+// Generates the agents PWA icons: a rounded dark square with two nodes joined
+// by a line (agents = a line between two things). PNG is encoded by hand — the
 // only dependency is ranuts for crc32.
 import { deflateSync } from 'node:zlib';
 import { crc32 } from 'ranuts/utils';
@@ -63,7 +63,7 @@ function draw(u, v) {
   const cx = Math.max(rr, Math.min(1 - rr, u));
   const cy = Math.max(rr, Math.min(1 - rr, v));
   if (Math.hypot(u - cx, v - cy) > rr) return [0, 0, 0, 0];
-  // 连线 + 两端节点(tether = 拴绳:一端手机、一端设备),同为单色前景
+  // 连线 + 两端节点(agents = 拴绳:一端手机、一端设备),同为单色前景
   if (distSeg(u, v) < 0.045) return [...FG, 255];
   if (Math.hypot(u - A.x, v - A.y) < A.r) return [...FG, 255];
   if (Math.hypot(u - B.x, v - B.y) < B.r) return [...FG, 255];

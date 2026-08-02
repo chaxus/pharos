@@ -1,5 +1,5 @@
 {
-  "name": "@alixex/tether-protocol",
+  "name": "@alixex/agents-protocol",
   "version": "0.1.0-beta.0",
   "type": "module",
   "exports": {
@@ -12,22 +12,22 @@
     "typescript": "catalog:"
   },
   "license": "MIT",
-  "description": "tether wire protocol types — single source of truth shared by relay, CLI and web.",
+  "description": "agents wire protocol types — single source of truth shared by relay, CLI and web.",
   "keywords": [
-    "tether",
+    "agents",
     "claude-code",
     "coding-agent",
     "protocol",
     "types",
     "websocket"
   ],
-  "homepage": "https://github.com/chaxus/tether#readme",
+  "homepage": "https://github.com/chaxus/agents#readme",
   "publishConfig": {
     "access": "public"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chaxus/tether.git",
+    "url": "git+https://github.com/chaxus/agents.git",
     "directory": "packages/protocol"
   },
   "files": [

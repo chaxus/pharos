@@ -254,7 +254,7 @@ pub async fn run(port: u16, db_path: String) {
     let bind = std::env::var("BIND").unwrap_or_else(|_| "0.0.0.0".to_string());
     let listener = tokio::net::TcpListener::bind((bind.as_str(), port)).await.unwrap();
     println!(
-        "tether 多租户中转监听 {bind}:{port}（DB={db_path}，上限 用户{max_users}/并发{max_concurrent}/每人设备{max_devices}）"
+        "agents 多租户中转监听 {bind}:{port}（DB={db_path}，上限 用户{max_users}/并发{max_concurrent}/每人设备{max_devices}）"
     );
     axum::serve(listener, app).await.unwrap();
 }

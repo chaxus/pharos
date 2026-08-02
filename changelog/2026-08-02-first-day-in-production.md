@@ -25,7 +25,7 @@
 用户看到设备离线，第一反应是"时间一长就掉线，那出门在外不就干不了活了"。这个担心是对的，
 而且当时的实现确实撑不住——CLI 挂在一个交互式会话的后台，会话一关就没了。
 
-修的是常驻(`tether install` → launchd，`KeepAlive` + `RunAtLoad`)。但在这上面连踩两个坑：
+修的是常驻(`agents install` → launchd，`KeepAlive` + `RunAtLoad`)。但在这上面连踩两个坑：
 
 **① plist 里不能用 `npx`。**
 launchd 启动的进程 **stdin 是 `/dev/null`**。`npx` 一旦要解析/询问什么，就永久挂起——
@@ -45,9 +45,9 @@ launchd 启动的进程 **stdin 是 `/dev/null`**。`npx` 一旦要解析/询问
 用户问"要做日志，会话持久化还是要做的吧"。盘点后发现是**半持久**：
 
 - ✅ 事件历史(= 日志)一直是持久的：按 seq 落在中转的 DO SQLite 里，与设备死活无关
-- ❌ 缺的是"跨 CLI 重启还能续聊"：tether 会话 → SDK session 的映射只在内存里
+- ❌ 缺的是"跨 CLI 重启还能续聊"：agents 会话 → SDK session 的映射只在内存里
 
-所以修的面很小：把映射落盘 `~/.tether-sessions.json`(保留最近 200 条)，
+所以修的面很小：把映射落盘 `~/.agents-sessions.json`(保留最近 200 条)，
 收到旧会话消息时自动复活并 `resume`。**对话内容本身 Claude Code 已经存在磁盘上了，
 我们只需要记住那把钥匙。**
 
@@ -174,14 +174,14 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
 
 先说一个被证据推翻的怀疑。"远程会不会和本机不一致"——我原以为根因是 Agent SDK 的
 `settingSources` 默认值。**实测三种配置对比后结论相反**:SDK 0.3.220 在省略该选项时
-"all sources are loaded (matches CLI defaults)",tether 现在的写法与显式传
+"all sources are loaded (matches CLI defaults)",agents 现在的写法与显式传
 `['user','project','local']` 结果完全相同——CLAUDE.md 注入了、slash commands 和 MCP server
 都加载了;只有 `settingSources: []` 才会断开。探针的做法是**把所有工具都拒掉**,
 这样能答上暗号就只可能来自注入的上下文——第一版探针没禁工具,agent 直接去读了文件,
 差点得出假阳性的结论。
 
 > 唯一与本机不一致的地方是**故意的**:默认只放行只读工具(`DEFAULT_ALLOWED_TOOLS`),
-> 写和执行推到手机批准。可用 `~/.tether.json` 的 `allowedTools` 覆盖。
+> 写和执行推到手机批准。可用 `~/.agents.json` 的 `allowedTools` 覆盖。
 
 第二个发现改变了整个设计:**完整日志早就在设备上了**。SDK 写的就是
 `~/.claude/projects/<slug>/<sessionId>.jsonl`,和 claude CLI、VS Code 插件**同一份、未截断**,
@@ -193,7 +193,7 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
 - `usage.stats` 覆盖**这台机器上的全部会话**,包括你在终端和编辑器里直接跑的。
   手机上想知道的是"这台机器烧了多少",不是"我派的活烧了多少"。
 - 只统计 token 不统计钱:transcript 记录 usage 但不记录价格,内置一张会过期的价目表
-  是在**静默地**编数字。花费只在 tether 托管的那轮从 SDK 的 `modelUsage` 里如实报。
+  是在**静默地**编数字。花费只在 agents 托管的那轮从 SDK 的 `modelUsage` 里如实报。
 - 协议里的 `agent` 字段现在只有 `'claude'`,是留给以后接 codex 的扩展位。
 
 第三个:**token 数据每轮都回来了,只是被丢了**。result 消息上挂着 `modelUsage`
@@ -218,7 +218,7 @@ usage 按天×模型分桶且按会话去重、`dev.res` 只回给发问的那�
 ## 12. 仍然欠着的
 
 - 预览隧道不支持 WebSocket / HMR
-- Mac mini 尚未接入;npm 包名已就位(`@alixex/tether-agent`)但尚未发布
+- Mac mini 尚未接入;npm 包名已就位(`@alixex/agents-cli`)但尚未发布
 - **离线归档**(IndexedDB)未做:计划用 ranuts 的 `WebDB`,但已发布的
   `ranuts@0.4.0-alpha.1` 还没有它,要等 `0.4.0-alpha.2` 发布。
   同理 `web/lib/format.ts` 里内联了 ranuts 的 `formatRelative`/`truncate`,

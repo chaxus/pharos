@@ -1,6 +1,6 @@
 # 2026-08-01 · 部署形态与身份服务选型（P2b 前置决策）
 
-> 本篇记录"tether 的登录怎么做、部署在哪、身份服务用什么"的完整决策链与踩坑。
+> 本篇记录"agents 的登录怎么做、部署在哪、身份服务用什么"的完整决策链与踩坑。
 > 仓库遵守零个人标识：下文域名一律用 `auth.example.com` / `term.example.com` / `api.example.com` 占位，真实值只进各自 VPS 的配置。
 
 ## 1. 拓扑：确定为「跨域」
@@ -14,7 +14,7 @@
 
 ## 2. 登录方式的演进（四步收敛）
 
-1. **中转内自做 OAuth**（GitHub/Google）——最省，但只服务 tether。
+1. **中转内自做 OAuth**（GitHub/Google）——最省，但只服务 agents。
 2. **通用化**：别把回调锁死在一个网站 → **回调落中转、注册一次** + `WEB_ORIGINS` 源白名单，中转登录后按白名单跳回发起的网站。加新前端只改中转白名单、不碰 OAuth 应用（GitHub OAuth App 只准填 1 个回调，这点尤其重要）。
 3. **独立 IdP**：想要一套登录给所有项目复用 → 放一个 `auth.example.com`。
 4. **选型落地**：见下（Logto vs Dex vs 中转内做）。
@@ -25,17 +25,17 @@
 - **512MB VPS 塞不下 Logto+Postgres**（加系统直接 OOM）。这是硬约束。
 - **Dex = 最小 OIDC broker**（Go，**~20-30MB**，SQLite 即可、不用 PG）：只做两件核心事——**① 把登录转发给 GitHub/Google 后签发 JWT ② 暴露 JWKS 让各应用验签**。砍掉所有"产品"部分。**能塞进 512MB**。
 - **关键洞察**：真正的"验证/签发"极小（~20MB），Logto 的重量全在产品功能上。所以"做一个只有这两个功能的通用服务"——**Dex 就是它，已经现成、审计过、维护中，不用自己写**（自己写中心化 IdP = 所有应用的共用信任根 + redirect 开放重定向/state-CSRF/密钥轮换等安全高危点，不划算）。
-- **兜底方案**：若只服务 tether、暂不复用 → 直接**中转内做 GitHub 登录**（~20MB，最省）。
+- **兜底方案**：若只服务 agents、暂不复用 → 直接**中转内做 GitHub 登录**（~20MB，最省）。
 - **不锁死**：把中转设计成**验一个「可配置的 issuer」** → 现在可以简单起步（中转内做 / 或 Dex），将来要 Logto/别的 IdP 只改 issuer 配置，**零重写**。
 
 标准 OIDC 的好处：中转的验证代码对 **Dex 和 Logto 完全一致**。
 
-## 4. 职责划分（用 IdP 后 tether 大幅简化）
+## 4. 职责划分（用 IdP 后 agents 大幅简化）
 
 - **IdP（Dex）**：认证 + "谁能进"（在 IdP 里 provision ≤20 用户 = 白名单）。
-- **tether 中转 = 资源服务器**：只**验 token**（RS256 签名 via JWKS + `iss` + `aud` + `exp`），身份 = **`sub`**（IdP 稳定用户 id），管理员 = token 的 **`scope`** 含某权限。
-- tether **砍掉**：自签 JWT、管理员密码登录、bcrypt、白名单表（IdP 是门）、中转内 OAuth 端点。→ **上一篇 2026-08-01-auth-cross-origin 的 HS256+管理员密码就此作废**（本地开发保留 `TETHER_DEV_USER` 免登录）。
-- tether **保留**：设备归属（键改用 `sub`）、20 并发槽、按用户隔离路由。
+- **agents 中转 = 资源服务器**：只**验 token**（RS256 签名 via JWKS + `iss` + `aud` + `exp`），身份 = **`sub`**（IdP 稳定用户 id），管理员 = token 的 **`scope`** 含某权限。
+- agents **砍掉**：自签 JWT、管理员密码登录、bcrypt、白名单表（IdP 是门）、中转内 OAuth 端点。→ **上一篇 2026-08-01-auth-cross-origin 的 HS256+管理员密码就此作废**（本地开发保留 `TETHER_DEV_USER` 免登录）。
+- agents **保留**：设备归属（键改用 `sub`）、20 并发槽、按用户隔离路由。
 - **设备自助**：登录用户自己建属于自己的设备令牌（受配额），不用管理员代劳。
 - **email 不在 access token 里**（OIDC 规范如此）→ 归属键用 `sub`；要显示名再加 custom claim。
 
@@ -102,9 +102,9 @@
 - **按量 egress 云（GCP/AWS EC2 等）**：**入站免费、出站按 GB 收费**。GCP 永久免费只含**北美出站 1GB/月**，且**出站到中国是"高价区" ~$0.2+/GB**（中国/澳洲比别处贵）。
 - **含流量套餐 VPS（AWS Lightsail、多数 VPS）**：**固定价内含 ~1-2TB/月**，超了才另计。
 - **判据**：
-  - **轻流量服务**（tether 中转 = 终端文本，几十 MB/月）→ 放**按量云**没事，$0。
+  - **轻流量服务**（agents 中转 = 终端文本，几十 MB/月）→ 放**按量云**没事，$0。
   - **重流量服务**（**wall/VPN**：把网页/视频批量转发给中国用户 = 全是"出站到中国"）→ **绝不能放 GCP 这种按量云**。轻用 50GB≈$11、带视频 200GB≈$46、重度上百刀，**$300 credit 被快速烧光**，试用后真金白银扣。→ 必须放**含流量套餐的 VPS（Lightsail）**。
-- **本项目落地**：**tether 放 GCP 免费 e2-micro，wall 继续留 AWS Lightsail**，两台分开、互不影响。
+- **本项目落地**：**agents 放 GCP 免费 e2-micro，wall 继续留 AWS Lightsail**，两台分开、互不影响。
 - **DDoS 与 egress 费**：按量云默认**无硬性花费上限**，被打理论上会产生 egress 费。但：①**入站洪水免费**，费用只来自服务器的**响应 egress**，且 e2-micro 带宽有限、吐不猛。②主防线 **Cloudflare 橙云代理**（免费含不限量 DDoS 防护，在边缘吸收攻击、隐藏源站 IP → 洪水到不了机器、不产生 egress）。③补刀：**GCP 防火墙只放行 Cloudflare IP 段**，绕过 CF 直打源站的流量在防火墙被丢（入站、免费、不回包）。④$1 预算告警是**报警非熔断**（滞后、不自动停）；要真熔断得配 预算告警→Pub/Sub→Cloud Function 关结算。→ **证书跑通后尽快切橙云 + 防火墙锁 CF**，DDoS 费风险基本归零。
 
 ## 11. 运维踩坑（GCP）
@@ -117,7 +117,7 @@
 ```
 Cloudflare(域名区, 橙云代理, SSL Full strict)
    ├─ auth.example.com → VPS → Caddy → 127.0.0.1:5556 (Dex)
-   └─ term.example.com → VPS → Caddy → 127.0.0.1:8787 (tether 中转, WS)
+   └─ term.example.com → VPS → Caddy → 127.0.0.1:8787 (agents 中转, WS)
 证书：Caddy 的 cloudflare-dns 插件走 DNS-01 自动签（或 CF Origin Cert）
 GitHub OAuth App 回调：https://auth.example.com/callback（注册一次，各应用复用 Dex）
 中转 env：OIDC_ISSUER=https://auth.example.com/oidc, OIDC_AUDIENCE=..., ADMIN_SCOPE=...
@@ -126,6 +126,6 @@ GitHub OAuth App 回调：https://auth.example.com/callback（注册一次，各
 
 ## 11. 下一步
 
-- 落地文件：`Caddyfile` + `dex-config.yaml`（GitHub 连接器 + tether 静态 client）+ Dex/中转 systemd + 加 swap + 防火墙/iptables 开端口。
+- 落地文件：`Caddyfile` + `dex-config.yaml`（GitHub 连接器 + agents 静态 client）+ Dex/中转 systemd + 加 swap + 防火墙/iptables 开端口。
 - 中转代码：把身份改成**验外部 OIDC（RS256 + JWKS + iss/aud/exp，config 驱动 issuer/audience/admin-scope）**，用 mock RSA 密钥 + 本地 JWKS 自测（不依赖 IdP 在线）。
 - 设备归属键 `sub`；设备自助端点；admin 看 `scope`。

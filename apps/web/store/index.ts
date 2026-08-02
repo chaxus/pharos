@@ -2,7 +2,7 @@
 import { WebDB } from 'ranuts/utils';
 
 export const db = new WebDB({
-  dbName: 'tether',
+  dbName: 'agents',
   version: 1,
   stores: [{ name: 'logs', options: { keyPath: 'id' } }],
 });

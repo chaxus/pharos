@@ -15,7 +15,7 @@
 
 ## 0. 目标架构（一句话）
 
-一台小云 VPS 上：**Caddy(443 反代) + Dex(IdP,127.0.0.1:5556) + tether 中转(WS,127.0.0.1:8787)**。
+一台小云 VPS 上：**Caddy(443 反代) + Dex(IdP,127.0.0.1:5556) + agents 中转(WS,127.0.0.1:8787)**。
 Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex(转发 GitHub)登录拿 JWT，连 `wss://term.example.com` 带 `?token=`，中转拉 Dex 的 JWKS 验签。**wall/VPN 不放这台**（按量 egress 贵），留在含流量套餐的机器。
 
 ```
@@ -52,7 +52,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 | Docker                             | ✅          | 装好、开机自启（Dex 用 Docker 跑，因官方无 linux 二进制发布）                                |
 | GitHub OAuth App                   | ✅          | 已建，回调 `https://auth.example.com/callback`，client id 有了、secret 作者留存              |
 | **Dex**                            | ☐ **未起**  | 卡在 `docker pull`（sudo 老毛病）。配置未写、容器未跑                                        |
-| tether 中转部署                    | ☐           | 未开始（要先 OIDC 返工 + 编译 linux 二进制）                                                 |
+| agents 中转部署                    | ☐           | 未开始（要先 OIDC 返工 + 编译 linux 二进制）                                                 |
 | 切橙云 + Origin 证书 + 防火墙锁 CF | ☐           | 证书通后做，拿 DDoS 防护                                                                     |
 | 网页前端托管                       | ☐           | CF Pages 或中转顺带托管，未定                                                                |
 
@@ -77,7 +77,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 ### 阶段 3（收尾 Dex）
 
 1. `sudo docker pull ghcr.io/dexidp/dex:latest`
-2. 写 `/etc/dex/config.yaml`（issuer=`https://auth.example.com`、`web.http: 0.0.0.0:5556`、sqlite 存储、github 连接器填 client id/secret、staticClient `tether-web` public + redirectURIs）；`chmod 644` 配置、`chmod 777 /var/lib/dex`。
+2. 写 `/etc/dex/config.yaml`（issuer=`https://auth.example.com`、`web.http: 0.0.0.0:5556`、sqlite 存储、github 连接器填 client id/secret、staticClient `agents-web` public + redirectURIs）；`chmod 644` 配置、`chmod 777 /var/lib/dex`。
 3. `docker run -d --name dex --restart unless-stopped -p 127.0.0.1:5556:5556 -v /etc/dex:/etc/dex:ro -v /var/lib/dex:/var/lib/dex ghcr.io/dexidp/dex:latest dex serve /etc/dex/config.yaml`
 4. Caddyfile：`auth.example.com { reverse_proxy 127.0.0.1:5556 }`，reload。
 5. 测 `https://auth.example.com/.well-known/openid-configuration` 返回 JSON（issuer 对）。
@@ -86,7 +86,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 
 1. ~~代码返工~~ **已完成**（changelog/2026-08-01-oidc-rework）。二进制现在 ~4.3MB（reqwest+rustls）。
 2. 编译 linux/amd64 二进制（Mac 交叉编译，或 VM 上带 swap 编译；注意 rusqlite bundled 需 cc）。
-3. scp 上机 + systemd；env：`TETHER_DB`、`OIDC_ISSUER=https://auth.example.com`、`OIDC_AUDIENCE=tether-web`（= Dex staticClient 的 id）、`WEB_ORIGIN`、`BIND=127.0.0.1`、`ADMIN_SUBS=<你在 Dex 里的 sub>`、`MAX_*`。**别设 `TETHER_DEV_USER`**。
+3. scp 上机 + systemd；env：`TETHER_DB`、`OIDC_ISSUER=https://auth.example.com`、`OIDC_AUDIENCE=agents-web`（= Dex staticClient 的 id）、`WEB_ORIGIN`、`BIND=127.0.0.1`、`ADMIN_SUBS=<你在 Dex 里的 sub>`、`MAX_*`。**别设 `TETHER_DEV_USER`**。
    > `sub` 怎么拿：先不设 `ADMIN_SUBS` 起一次，登录后看 `/me` 返回的 `sub`，再填进 systemd unit 重启。
 4. Caddyfile：`term.example.com { reverse_proxy 127.0.0.1:8787 }`（WS 自动支持），reload。
 
@@ -94,7 +94,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 
 1. Cloudflare 两条记录切**橙云**；SSL 模式 Full(strict)；Caddy 换 **Cloudflare Origin 证书**（`tls cert key`，不再用自动 HTTPS）。
 2. **GCP 防火墙 443/80 只放行 Cloudflare IP 段**（挡绕过 CF 的直打，防 DDoS egress 费）。
-3. 网页前端：~~实现 PKCE 登录~~ **已完成**。只剩配置 + 托管：填 `apps/web/.env`（`VITE_RELAY_URL` / `VITE_OIDC_ISSUER` / `VITE_OIDC_CLIENT_ID`）→ `pnpm --filter @tether/web build` → 托管到 CF Pages 或中转根路径 → 把该地址填进 Dex staticClient 的 `redirectURIs`。
+3. 网页前端：~~实现 PKCE 登录~~ **已完成**。只剩配置 + 托管：填 `apps/web/.env`（`VITE_RELAY_URL` / `VITE_OIDC_ISSUER` / `VITE_OIDC_CLIENT_ID`）→ `pnpm --filter @agents/web build` → 托管到 CF Pages 或中转根路径 → 把该地址填进 Dex staticClient 的 `redirectURIs`。
    > Dex 的 staticClient 必须是 **public**（`public: true`，无 secret），否则 PKCE 换 token 会被拒。
 4. 目标设备装 agent：在网页「我的设备」里生成 DEVICE_TOKEN，填进该设备的 `apps/agent/.env`。
 
@@ -104,7 +104,7 @@ Cloudflare 在前（先灰云跑证书、后切橙云防 DDoS）。网页用 Dex
 - **IdP 选 Dex 不选 Logto**：Logto ~300MB+PG 太重；Dex ~小、只做"签发+暴露 JWKS"，标准 OIDC，中转验证代码通用。（2026-08-01-deployment-and-idp §3）
 - **中转=资源服务器**：只验 token，砍掉自签/密码/白名单表；设备归属键 `sub`；设备自助。（2026-08-01-deployment-and-idp §4）
 - **IdP 不在热路径**：中转缓存 JWKS 本地验签，终端流量不碰 IdP。（2026-08-01-deployment-and-idp §5）
-- **按量云别跑 wall**：GCP 出站按 GB、出中国 ~$0.2+/GB；wall 放含流量套餐机；tether 流量几十 MB/月放 GCP $0。**空闲 WS 不耗流量**（几字节心跳）。（2026-08-01-deployment-and-idp §10）
+- **按量云别跑 wall**：GCP 出站按 GB、出中国 ~$0.2+/GB；wall 放含流量套餐机；agents 流量几十 MB/月放 GCP $0。**空闲 WS 不耗流量**（几字节心跳）。（2026-08-01-deployment-and-idp §10）
 - **DDoS/egress 费**：入站免费，靠 CF 橙云吸收 + 防火墙只放行 CF IP；预算告警是报警非熔断。（2026-08-01-deployment-and-idp §10）
 - **GCP 免费 e2-micro 坑**：默认 e2-standard/balanced 要改 e2-micro/Standard；估价页显示 ~$6 是假象(不减免费额度)，实际 $0；IP 要 Reserve；Dex 无二进制发布→用 Docker。（2026-08-01-deployment-and-idp §9/§11）
 - **sudo 老毛病**：NOPASSWD 一次性修死（见 §3）。

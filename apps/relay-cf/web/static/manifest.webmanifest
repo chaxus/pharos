@@ -1,6 +1,6 @@
 {
-  "name": "tether",
-  "short_name": "tether",
+  "name": "agents",
+  "short_name": "agents",
   "description": "Manage coding agents across your machines: status, dispatch, approvals, preview.",
   "lang": "en",
   "start_url": "/app",

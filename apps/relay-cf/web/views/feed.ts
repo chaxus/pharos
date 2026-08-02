@@ -2,7 +2,7 @@
 import { Div, View } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
 import type { Store, FeedItem } from '../store.ts';
-import type { PermissionRequest } from '@alixex/tether-protocol';
+import type { PermissionRequest } from '@alixex/agents-protocol';
 
 /** Approval card: stays in place after a decision, greyed out with the verdict. */
 function permCard(store: Store, req: PermissionRequest) {

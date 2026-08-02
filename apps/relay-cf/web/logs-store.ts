@@ -12,7 +12,7 @@ import message from 'ranui/message';
 import { t } from './lib/i18n.ts';
 import { createDeviceQueries, readTranscript } from './lib/device-query.ts';
 import { transcriptToMarkdown, usageToCsv, download, exportFilename } from './lib/export.ts';
-import type { DeviceSummary, TranscriptEntry, UsageRow, WebToRelayCtl, DeviceResponse } from '@alixex/tether-protocol';
+import type { DeviceSummary, TranscriptEntry, UsageRow, WebToRelayCtl, DeviceResponse } from '@alixex/agents-protocol';
 
 export type LogsTab = 'usage' | 'logs';
 export type ExportFormat = 'markdown' | 'jsonl';

@@ -1,6 +1,6 @@
-# @tether/relay-rs — 中转（Rust）
+# @agents/relay-rs — 中转（Rust）
 
-tether 的公网碰头点。网页(web)和设备(agent)都连到它；它按 `deviceId` 找设备、按会话 `sid` 双向转发终端 I/O。**只转发、不存储终端内容。**
+agents 的公网碰头点。网页(web)和设备(agent)都连到它；它按 `deviceId` 找设备、按会话 `sid` 双向转发终端 I/O。**只转发、不存储终端内容。**
 
 - tokio + axum，内存态路由 + SQLite 持久归属，单进程。无 GC → 稳定微秒级转发延迟。
 - release 是 ~4.3MB 静态二进制（大头是 rustls + reqwest，用来拉 IdP 的 JWKS），扔任意 Linux 主机即可跑。
@@ -27,7 +27,7 @@ tether 的公网碰头点。网页(web)和设备(agent)都连到它；它按 `de
 
 ```bash
 cd apps/relay-rs
-cargo build --release        # 产物：target/release/tether-relay
+cargo build --release        # 产物：target/release/agents-relay
 cargo test                   # 鉴权 / 隔离 / 配额回归（23 项，自带 mock IdP）
 ```
 
@@ -61,12 +61,12 @@ cargo build --release --target x86_64-unknown-linux-musl
 必须设 `OIDC_ISSUER`（生产）**或** `TETHER_DEV_USER`（开发），否则进程直接退出——没人能通过身份校验，起来也没意义。
 
 ```bash
-TETHER_DB=/var/lib/tether/tether.db \
+TETHER_DB=/var/lib/agents/agents.db \
 OIDC_ISSUER=https://auth.example.com \
-OIDC_AUDIENCE=tether-web \
+OIDC_AUDIENCE=agents-web \
 WEB_ORIGIN=https://term.example.com \
 ADMIN_SUBS=<你的 sub> \
-BIND=127.0.0.1 PORT=8787 ./target/release/tether-relay
+BIND=127.0.0.1 PORT=8787 ./target/release/agents-relay
 ```
 
 ## 端点
@@ -104,30 +104,30 @@ BIND=127.0.0.1 PORT=8787 ./target/release/tether-relay
 中转要 TLS(wss)。前面放 Caddy（自动 TLS）或 Cloudflare 橙云子域，本体只监听回环。
 
 ```ini
-# /etc/systemd/system/tether-relay.service（路径按需替换）
+# /etc/systemd/system/agents-relay.service（路径按需替换）
 [Unit]
-Description=tether relay
+Description=agents relay
 After=network.target
 
 [Service]
-Environment=TETHER_DB=/var/lib/tether/tether.db
+Environment=TETHER_DB=/var/lib/agents/agents.db
 Environment=OIDC_ISSUER=https://auth.example.com
-Environment=OIDC_AUDIENCE=tether-web
+Environment=OIDC_AUDIENCE=agents-web
 Environment=WEB_ORIGIN=https://term.example.com
 Environment=ADMIN_SUBS=<你的 sub>
 Environment=BIND=127.0.0.1
 Environment=PORT=8787
-ExecStart=/opt/tether/tether-relay
+ExecStart=/opt/agents/agents-relay
 Restart=always
 RestartSec=2
-User=tether
+User=agents
 
 [Install]
 WantedBy=multi-user.target
 ```
 
 ```bash
-sudo systemctl enable --now tether-relay
+sudo systemctl enable --now agents-relay
 ```
 
 > ⚠️ 生产环境**绝不要**设 `TETHER_DEV_USER` —— 它会让任何人以那个身份直接进来。见根目录 [SECURITY.md](../../SECURITY.md)。

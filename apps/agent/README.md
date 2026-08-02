@@ -1,4 +1,4 @@
-# @tether/agent — 设备端
+# @agents/agent — 设备端
 
 常驻每台设备的守护进程。**主动出站**连到中转、注册一个 `deviceId`（因此设备无需公网 IP / 域名 / 入站端口）。收到网页发来的终端会话请求时，在本地连接 ttyd，把中转协议 ↔ ttyd 协议互译，双向桥接终端 I/O。
 
@@ -10,8 +10,8 @@
 
 ```bash
 brew install ttyd tmux   # 或对应包管理器
-# 用仓库里的 launcher（scripts/tether-tmux.sh）+ -a，支持项目级会话
-ttyd -p 7681 -i lo0 -W -a -c <user>:<强随机密码> /绝对路径/scripts/tether-tmux.sh
+# 用仓库里的 launcher（scripts/agents-tmux.sh）+ -a，支持项目级会话
+ttyd -p 7681 -i lo0 -W -a -c <user>:<强随机密码> /绝对路径/scripts/agents-tmux.sh
 ```
 
 - `-i lo0` 只绑回环，外部不可达（唯一入口是本机 agent）。
@@ -35,7 +35,7 @@ ttyd -p 7681 -i lo0 -W -a -c <user>:<强随机密码> /绝对路径/scripts/teth
 ## 运行
 
 ```bash
-pnpm --filter @tether/agent start
+pnpm --filter @agents/agent start
 ```
 
 装成开机自启服务（各平台自选，如 macOS LaunchAgent / Linux systemd user unit），`Restart=always`。

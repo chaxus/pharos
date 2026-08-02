@@ -1,5 +1,5 @@
 /**
- * tether wire protocol — the single source of truth for every WebSocket message
+ * agents wire protocol — the single source of truth for every WebSocket message
  * exchanged between the web app, the relay and the device agent.
  *
  * Topology:

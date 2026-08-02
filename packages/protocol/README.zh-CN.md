@@ -1,18 +1,18 @@
-# @alixex/tether-protocol — 线协议
+# @alixex/agents-protocol — 线协议
 
 [English](./README.md)
 
-[tether](https://github.com/chaxus/tether) 的网页控制台 / 中转 / 设备 CLI 三方之间所有 WebSocket
+[agents](https://github.com/chaxus/agents) 的网页控制台 / 中转 / 设备 CLI 三方之间所有 WebSocket
 消息的 TypeScript 类型定义，是这三者的**单一事实来源**。
 
 零依赖、无需构建：`exports` 直接指向 TypeScript 源码，bundler 或 Node ≥ 23 拿来就能用。
 
 ```bash
-npm i @alixex/tether-protocol
+npm i @alixex/agents-protocol
 ```
 
 ```ts
-import { CONTROL_VERSION, parseMessage, type CliToRelay, type SessionEvent } from '@alixex/tether-protocol';
+import { CONTROL_VERSION, parseMessage, type CliToRelay, type SessionEvent } from '@alixex/agents-protocol';
 
 const msg = parseMessage<CliToRelay>(raw); // JSON 坏了返回 null，不抛
 if (msg?.t === 'sess.event') render(msg.event);
@@ -96,4 +96,4 @@ Rust 中转用 serde 镜像这些类型。这里有个坑：enum 上的
 
 ## 许可
 
-MIT。属于 [tether](https://github.com/chaxus/tether) 项目。
+MIT。属于 [agents](https://github.com/chaxus/agents) 项目。
