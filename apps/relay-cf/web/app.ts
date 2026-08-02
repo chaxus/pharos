@@ -9,7 +9,8 @@ import { createRoot, signal, Div, View, For, Show } from 'ranui/builder';
 import message from 'ranui/message';
 import { ago, shortPath } from './lib/format.ts';
 import { wireAutosize } from './lib/autosize.ts';
-import { wireVoice } from './lib/voice.ts';
+import { wireVoice, type VoiceError } from './lib/voice.ts';
+import { t, currentLocale, toggleLocale, nextLocaleLabel, type MsgKey } from './lib/i18n.ts';
 import type {
   DeviceSummary,
   SessionSummary,
@@ -18,6 +19,9 @@ import type {
   RelayToWebCtl,
   WebToRelayCtl,
 } from '@tether/protocol';
+
+/** 本仓库地址 (导航栏 GitHub 入口)。 */
+const REPO_URL = 'https://github.com/chaxus/tether';
 
 interface ActiveSess {
   sessionId: string;
@@ -34,22 +38,24 @@ interface FeedItem {
 
 type WorkingMode = 'sent' | 'run' | 'perm' | 'offline' | null;
 
-const WORKING_TEXT: Record<Exclude<WorkingMode, null>, string> = {
-  sent: '已发送，等待设备响应…',
-  run: '正在执行…',
-  perm: '等待你批准（见上方卡片）',
-  offline: '连接断开，重连中…',
+/** 状态 → 文案 key(实际文案见 lib/i18n.ts,随语言切换)。 */
+const WORKING_KEY: Record<Exclude<WorkingMode, null>, MsgKey> = {
+  sent: 'working.sent',
+  run: 'working.run',
+  perm: 'working.perm',
+  offline: 'working.offline',
 };
 
-const STATUS_TEXT: Record<string, string> = {
-  running: '运行中',
-  waiting: '等批准',
-  done: '完成',
-  error: '出错',
-  interrupted: '已停止',
+const STATUS_KEY: Record<string, MsgKey> = {
+  running: 'status.running',
+  waiting: 'status.waiting',
+  done: 'status.done',
+  error: 'status.error',
+  interrupted: 'status.interrupted',
 };
 
-const toast = (text: string): void => message?.info(text);
+const statusText = (s: string): string => (STATUS_KEY[s] ? t(STATUS_KEY[s]) : s);
+const toast = (key: MsgKey): void => message?.info(t(key));
 
 export function mountApp(): void {
   const container = document.getElementById('app');
@@ -114,7 +120,7 @@ export function mountApp(): void {
     function send(msg: WebToRelayCtl): void {
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
       else {
-        toast('连接断开，正在重连…');
+        toast('conn.reconnecting');
         if (sess()) setWorking('offline');
       }
     }
@@ -183,7 +189,7 @@ export function mountApp(): void {
         setAuthed(true);
         connect();
       } else {
-        message?.error('密钥不对');
+        message?.error(t('login.wrongKey'));
       }
     }
 
@@ -203,8 +209,8 @@ export function mountApp(): void {
       const promptEl = document.getElementById('task-prompt') as HTMLTextAreaElement;
       const cwd = cwdInput.value.trim() || sel.value;
       const prompt = promptEl.value.trim();
-      if (!cwd) return toast('先选或填项目目录');
-      if (!prompt) return toast('说点什么吧');
+      if (!cwd) return toast('task.needDir');
+      if (!prompt) return toast('task.needPrompt');
       const sessionId = crypto.randomUUID();
       send({ t: 'task.new', sessionId, deviceId: dev.id, cwd, prompt });
       promptEl.value = '';
@@ -246,12 +252,18 @@ export function mountApp(): void {
             .children(
               Div()
                 .class('title')
-                .text(s.title || '(会话)'),
+                .text(() => s.title || t('session.untitled')),
               Div()
                 .class('sub')
-                .text(`${STATUS_TEXT[s.status] ?? s.status} · ${shortPath(s.cwd)} · ${ago(s.updatedAt)}`),
+                .text(() => `${statusText(s.status)} · ${shortPath(s.cwd)} · ${ago(s.updatedAt)}`),
             ),
-          ...(s.status === 'waiting' ? [Div().class('badge').text('需批准')] : []),
+          ...(s.status === 'waiting'
+            ? [
+                Div()
+                  .class('badge')
+                  .text(() => t('board.needApproval')),
+              ]
+            : []),
         );
 
     const deviceCard = (d: DeviceSummary) =>
@@ -265,17 +277,23 @@ export function mountApp(): void {
               Div().class('name').text(d.name),
               Div().class('spacer'),
               View('r-button')
-                .text('预览')
+                .text(() => t('action.preview'))
                 .on('click', () => setPreviewFor(d)),
               View('r-button')
                 .attr('type', 'primary')
-                .text('新任务')
+                .text(() => t('action.newTask'))
                 .on('click', () => {
                   setTaskFor(d);
                   queueMicrotask(() => (document.getElementById('task-prompt') as HTMLTextAreaElement)?.focus());
                 }),
             ),
-          ...(d.sessions.length === 0 ? [Div().class('empty').text('暂无会话')] : []),
+          ...(d.sessions.length === 0
+            ? [
+                Div()
+                  .class('empty')
+                  .text(() => t('board.noSession')),
+              ]
+            : []),
           ...d.sessions.map((s) => sessRow(s)),
         );
 
@@ -287,7 +305,8 @@ export function mountApp(): void {
             .class('q')
             .text(() => {
               const v = decided()[req.requestId];
-              return v === undefined ? `请求使用 ${req.tool}` : v ? '✓ 已允许' : '✕ 已拒绝';
+              if (v === undefined) return t('feed.permRequest', { tool: req.tool });
+              return v ? t('feed.permAllowed') : t('feed.permDenied');
             }),
           Div().class('cmd').text(req.summary),
           Div()
@@ -295,11 +314,11 @@ export function mountApp(): void {
             .children(
               View('r-button')
                 .attr('type', 'warning')
-                .text('拒绝')
+                .text(() => t('action.deny'))
                 .on('click', () => decide(req.requestId, false)),
               View('r-button')
                 .attr('type', 'primary')
-                .text('允许')
+                .text(() => t('action.allow'))
                 .on('click', () => decide(req.requestId, true)),
             ),
         );
@@ -318,20 +337,26 @@ export function mountApp(): void {
         case 'status':
           return Div()
             .class('ev meta')
-            .text(ev.status === 'interrupted' ? '已停止' : `出错:${ev.detail ?? ''}`);
+            .text(() =>
+              ev.status === 'interrupted' ? t('feed.stopped') : t('feed.failed', { detail: ev.detail ?? '' }),
+            );
         case 'result': {
           const cost = ev.costUsd != null ? ` · $${ev.costUsd.toFixed(3)}` : '';
           const dur = ev.durationMs != null ? ` · ${Math.round(ev.durationMs / 1000)}s` : '';
           return Div()
             .class('ev meta')
-            .text(`${ev.ok ? '✓ 完成' : '✕ 失败'}${dur}${cost}`);
+            .text(() => `${ev.ok ? t('feed.done') : t('feed.resultFailed')}${dur}${cost}`);
         }
         default:
           return Div();
       }
     };
 
-    const backBtn = (onClick: () => void) => View('button').class('back').text('‹ 返回').on('click', onClick);
+    const backBtn = (onClick: () => void) =>
+      View('button')
+        .class('back')
+        .text(() => t('action.back'))
+        .on('click', onClick);
 
     // ── 根 ────────────────────────────────────────────────────────────
     const root = Div()
@@ -347,6 +372,21 @@ export function mountApp(): void {
                 View('span').class('name').text('tether'),
               ),
             Div().class('spacer'),
+            // 语言：按钮上显示的是**将要切到**的语言
+            View('button')
+              .class('icon-btn lang')
+              .attr('title', () => t('nav.language'))
+              .attr('aria-label', () => t('nav.language'))
+              .text(nextLocaleLabel)
+              .on('click', toggleLocale),
+            View('a')
+              .class('icon-btn')
+              .attr('href', REPO_URL)
+              .attr('target', '_blank')
+              .attr('rel', 'noreferrer')
+              .attr('title', () => t('nav.github'))
+              .attr('aria-label', () => t('nav.github'))
+              .children(View('r-icon').attr('name', 'github').attr('size', '18')),
             View('r-theme-switch'),
           ),
         // 登录门
@@ -357,18 +397,20 @@ export function mountApp(): void {
               .class('gate')
               .children(
                 View('h2').text('tether'),
-                View('label').class('field-label').text('访问密钥（部署时设置的 TETHER_KEY）'),
+                View('label')
+                  .class('field-label')
+                  .text(() => t('login.label')),
                 View('input')
                   .id('login-key')
                   .attr('type', 'password')
                   .attr('autocomplete', 'current-password')
-                  .attr('placeholder', '密钥')
+                  .attr('placeholder', () => t('login.placeholder'))
                   .on('keydown', (e) => {
                     if ((e as KeyboardEvent).key === 'Enter') void loginSubmit((e.target as HTMLInputElement).value);
                   }),
                 View('r-button')
                   .attr('type', 'primary')
-                  .text('进入')
+                  .text(() => t('login.submit'))
                   .on(
                     'click',
                     () => void loginSubmit((document.getElementById('login-key') as HTMLInputElement).value),
@@ -385,7 +427,10 @@ export function mountApp(): void {
                 For<DeviceSummary>({ each: () => devices(), key: (d) => d.id, render: (d) => deviceCard(d) }),
                 Show({
                   when: () => devices().length === 0,
-                  children: () => Div().class('empty big').text('还没有设备。在每台 Mac 上跑一次 CLI 即可接入。'),
+                  children: () =>
+                    Div()
+                      .class('empty big')
+                      .text(() => t('board.noDevice')),
                 }),
               ),
         }),
@@ -406,7 +451,7 @@ export function mountApp(): void {
                   .children(
                     Div()
                       .class('title')
-                      .text(() => sess()?.title || '(会话)'),
+                      .text(() => sess()?.title || t('session.untitled')),
                     Div()
                       .class('sub')
                       .text(() => {
@@ -417,7 +462,7 @@ export function mountApp(): void {
                 Div().class('spacer'),
                 View('r-button')
                   .attr('type', 'warning')
-                  .text('停止')
+                  .text(() => t('action.stop'))
                   .on('click', () => {
                     const s = sess();
                     if (s) send({ t: 'task.stop', deviceId: s.deviceId, sessionId: s.sessionId });
@@ -435,15 +480,21 @@ export function mountApp(): void {
                 Div().class('spin'),
                 View('span').text(() => {
                   const w = working();
-                  return w ? WORKING_TEXT[w] : '';
+                  return w ? t(WORKING_KEY[w]) : '';
                 }),
               ),
             Div()
               .class('composer')
               .children(
-                View('textarea').id('msg-input').attr('placeholder', '继续对话…').attr('rows', '1'),
+                View('textarea')
+                  .id('msg-input')
+                  .attr('placeholder', () => t('composer.placeholder'))
+                  .attr('rows', '1'),
                 View('button').id('msg-mic').class('mic').text('🎤'),
-                View('r-button').attr('type', 'primary').text('发送').on('click', sendMsg),
+                View('r-button')
+                  .attr('type', 'primary')
+                  .text(() => t('action.send'))
+                  .on('click', sendMsg),
               ),
           ),
         // 新任务层
@@ -461,7 +512,9 @@ export function mountApp(): void {
                 Div()
                   .class('info')
                   .children(
-                    Div().class('title').text('新任务'),
+                    Div()
+                      .class('title')
+                      .text(() => t('task.title')),
                     Div()
                       .class('sub')
                       .text(() => taskFor()?.name ?? ''),
@@ -470,7 +523,9 @@ export function mountApp(): void {
             Div()
               .class('form')
               .children(
-                View('label').class('field-label').text('项目目录'),
+                View('label')
+                  .class('field-label')
+                  .text(() => t('task.dirLabel')),
                 View('select')
                   .id('task-proj')
                   .children(
@@ -483,14 +538,26 @@ export function mountApp(): void {
                       render: (p) =>
                         View('option')
                           .attr('value', p)
-                          .text(p ? shortPath(p) : '(手动输入)'),
+                          .text(() => (p ? shortPath(p) : t('task.dirManual'))),
                     }),
                   ),
-                View('input').id('task-cwd').attr('placeholder', '或手动输入绝对路径，如 /Users/me/dev/xxx'),
-                View('label').class('field-label').text('要做什么'),
-                View('textarea').id('task-prompt').attr('placeholder', '描述任务…'),
-                View('button').id('task-mic').class('mic').text('🎤 语音输入'),
-                View('r-button').attr('type', 'primary').text('派活').on('click', submitTask),
+                View('input')
+                  .id('task-cwd')
+                  .attr('placeholder', () => t('task.dirPlaceholder')),
+                View('label')
+                  .class('field-label')
+                  .text(() => t('task.promptLabel')),
+                View('textarea')
+                  .id('task-prompt')
+                  .attr('placeholder', () => t('task.promptPlaceholder')),
+                View('button')
+                  .id('task-mic')
+                  .class('mic')
+                  .text(() => t('action.voice')),
+                View('r-button')
+                  .attr('type', 'primary')
+                  .text(() => t('task.submit'))
+                  .on('click', submitTask),
               ),
           ),
         // 预览层
@@ -508,7 +575,9 @@ export function mountApp(): void {
                 Div()
                   .class('info')
                   .children(
-                    Div().class('title').text('页面预览'),
+                    Div()
+                      .class('title')
+                      .text(() => t('preview.title')),
                     Div()
                       .class('sub')
                       .text(() => previewFor()?.name ?? ''),
@@ -517,18 +586,22 @@ export function mountApp(): void {
             Div()
               .class('form')
               .children(
-                View('label').class('field-label').text('本机端口（dev server 跑在设备的哪个端口）'),
+                View('label')
+                  .class('field-label')
+                  .text(() => t('preview.portLabel')),
                 View('input').id('preview-port').attr('inputmode', 'numeric').attr('placeholder', '5173'),
                 View('r-button')
                   .attr('type', 'primary')
-                  .text('打开预览')
+                  .text(() => t('preview.open'))
                   .on('click', () => {
                     const dev = previewFor();
                     const port = Number((document.getElementById('preview-port') as HTMLInputElement).value || '5173');
-                    if (!dev || !port) return toast('端口不对');
+                    if (!dev || !port) return toast('preview.badPort');
                     window.open(`/p/${encodeURIComponent(dev.id)}/${port}/`, '_blank');
                   }),
-                Div().class('hint').text('在新标签页打开 /p/设备/端口/;HMR 热更新不生效，手动刷新即可。'),
+                Div()
+                  .class('hint')
+                  .text(() => t('preview.hint')),
               ),
           ),
       );
@@ -538,9 +611,13 @@ export function mountApp(): void {
     // ── 挂载后的命令式接线 (层用 display 切换，元素常驻 DOM) ──────────────
     wireAutosize('msg-input');
     wireAutosize('task-prompt');
-    const voiceError = (m: string): void => message?.error(m);
-    wireVoice('msg-mic', 'msg-input', voiceError);
-    wireVoice('task-mic', 'task-prompt', voiceError);
+    const voiceOpts = {
+      onError: (e: VoiceError) =>
+        message?.error(e.kind === 'denied' ? t('voice.denied') : t('voice.error', { error: e.detail })),
+      lang: currentLocale,
+    };
+    wireVoice('msg-mic', 'msg-input', voiceOpts);
+    wireVoice('task-mic', 'task-prompt', voiceOpts);
     const msgInput = document.getElementById('msg-input') as HTMLTextAreaElement;
     msgInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendMsg();

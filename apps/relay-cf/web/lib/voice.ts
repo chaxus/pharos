@@ -10,11 +10,20 @@ interface SpeechRec {
   stop(): void;
 }
 
+/** 上报给调用方的错误种类 (文案由调用方按当前语言决定，本模块不含任何文案)。 */
+export type VoiceError = { kind: 'denied' } | { kind: 'failed'; detail: string };
+
+export interface VoiceOptions {
+  onError: (e: VoiceError) => void;
+  /** 识别语种，取当前界面语言;每次开始识别时求值。 */
+  lang: () => string;
+}
+
 /**
  * 语音输入 (Web Speech API;不支持的浏览器隐藏按钮)。
- * 错误经 onError 回调上报，本模块不依赖任何 UI 库。
+ * 本模块不依赖任何 UI 库，也不含文案。
  */
-export function wireVoice(btnId: string, inputId: string, onError: (msg: string) => void): void {
+export function wireVoice(btnId: string, inputId: string, opts: VoiceOptions): void {
   const btn = document.getElementById(btnId);
   const input = document.getElementById(inputId) as HTMLTextAreaElement | null;
   if (!btn || !input) return;
@@ -33,7 +42,7 @@ export function wireVoice(btnId: string, inputId: string, onError: (msg: string)
       return;
     }
     rec = new SR();
-    rec.lang = navigator.language || 'zh-CN';
+    rec.lang = opts.lang();
     rec.continuous = true;
     rec.interimResults = true;
     // 追加而不是覆盖：识别期间已有内容保留在前面
@@ -44,8 +53,8 @@ export function wireVoice(btnId: string, inputId: string, onError: (msg: string)
       input.value = base + text;
     };
     rec.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') onError('麦克风权限被拒绝');
-      else if (e.error !== 'no-speech' && e.error !== 'aborted') onError(`语音识别出错:${e.error}`);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') opts.onError({ kind: 'denied' });
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') opts.onError({ kind: 'failed', detail: e.error });
     };
     rec.onend = () => {
       btn.classList.remove('rec');

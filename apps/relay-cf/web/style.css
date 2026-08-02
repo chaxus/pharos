@@ -93,6 +93,27 @@ textarea {
   font-size: 17px;
 }
 
+/* 顶栏图标按钮(语言 / GitHub),视觉上与 r-theme-switch 齐平 */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--ran-color-text, var(--ran-gray-1000));
+  text-decoration: none;
+  transition: background 0.15s;
+}
+.icon-btn:hover {
+  background: var(--ran-gray-alpha-200);
+}
+.icon-btn.lang {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* ── 登录门 ── */
 .gate {
   max-width: 420px;
