@@ -231,16 +231,6 @@ a terminal, where the CLI refuses to ask rather than hang.
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 
-<details>
-<summary>The repository also holds a previous generation (Rust relay + ttyd terminal)</summary>
-
-`apps/relay-rs` (Rust relay with OIDC multi-tenancy), `apps/agent` (ttyd bridge) and
-`apps/web` (xterm terminal) predate the move to Cloudflare. They are kept as a record and are
-not evolved. The reasoning behind the move is in
-[changelog/2026-08-02-pivot-to-cloudflare](./changelog/2026-08-02-pivot-to-cloudflare.md).
-
-</details>
-
 ## Security
 
 - Access is a single shared key, `AGENTS_KEY` (a single-user product — no OIDC, on purpose):

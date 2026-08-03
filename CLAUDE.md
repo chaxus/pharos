@@ -18,11 +18,9 @@
 
 ## 布局
 
-### 当前栈
-
-- `packages/protocol` — 三方线协议类型，**单一事实来源**。`control.ts` 是当前栈用的控制面
-  (CliToRelay/RelayToCli/WebToRelayCtl/RelayToWebCtl，会话事件 user/text/tool/permission/decision/status/result)；
-  `index.ts` 里的 pty 协议属于上一代。纯 TS 消费，**没有 Rust 镜像**。
+- `packages/protocol` — 三方线协议类型，**单一事实来源**。消息形状全在 `control.ts`
+  (CliToRelay/RelayToCli/WebToRelayCtl/RelayToWebCtl，会话事件 user/text/tool/permission/decision/status/result)，
+  `index.ts` 只是入口 + `parseMessage`。纯 TS 消费。
 - `apps/relay-cf` — **中转**：CF Worker(`src/index.ts` 鉴权 + 路由) + 单实例 Durable Object。
   `src/hub.ts` 只做 WS 路由与扇出;所有 SQL 和容量策略在 `src/storage.ts`。
   鉴权 = 单一共享密钥 `AGENTS_KEY`：网页换 HttpOnly cookie，CLI 走 `x-agents-key` 头，常数时间比较。
@@ -47,11 +45,6 @@
   命令行门面在 `src/cli.ts`(参数解析 / `help` / `version` / `status`),**它是给脚本和别的 agent 用的接口**:
   退出码 0 成功 / 1 运行失败 / 2 用法或配置错误;`status --json` 输出机器可读快照且**绝不打印密钥**;
   stdin 不是 TTY 且没配置时直接退 2，不再交互提问 (launchd 下提问 = 永久卡死)。
-
-### 上一代 (保留不演进)
-
-`apps/relay-rs`(Rust 中转 + OIDC 多租户)、`apps/agent`(ttyd 桥接)、`apps/web`(xterm 终端)。
-沉淀资产，勿在其上加新功能；相关约定见 git 历史里的旧版 CLAUDE.md。
 
 ## 工程约定
 
@@ -146,8 +139,3 @@
 - **launchd 两个硬教训**：plist 里不能用 `npx`(stdin 是 /dev/null，一遇询问就永久卡死，
   症状是"连上了但收不到任务")，要写 node 绝对路径直接跑 TS；日志必须经 `tee` 管道
   (Node 对文件是块缓冲，直写 StandardOutPath 会一直是空的)。
-
-## 上一代中转 (仅在维护旧栈时需要)
-
-`cd apps/relay-rs && cargo test`(`tests/auth.rs` 鉴权矩阵、`tests/isolation.rs` 隔离 + 配额+admin)；
-测试自带 mock IdP 和 `tests/fixtures/` 里的**测试专用** RSA 密钥 (故意提交)。

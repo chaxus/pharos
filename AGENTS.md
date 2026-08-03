@@ -16,9 +16,6 @@ A self-hosted console for driving coding agents that run on your own machines. T
 | Device CLI | `apps/cli`          | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK                                |
 | Protocol   | `packages/protocol` | Wire types shared by all three. **Single source of truth** — change it here first                                        |
 
-`apps/relay-rs`, `apps/agent` and `apps/web` are a previous generation (Rust relay + ttyd
-terminal). They are kept, not evolved. Do not add features there.
-
 ## Commands
 
 ```bash

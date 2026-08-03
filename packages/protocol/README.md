@@ -72,35 +72,10 @@ The agent's own transcripts under `~/.claude/projects` are complete and free to 
 Ids are minted by the caller: the browser generates `sessionId` so it can open the session view
 without waiting for a round trip, and `reqId` so several device queries can be in flight at once.
 
-## pty protocol (legacy)
-
-The v1 terminal-streaming protocol, kept for the older Rust relay (`apps/relay-rs`) and the
-xterm web app. Not extended.
-
-```
-browser (web) <--WSS--> relay <--WSS, outbound--> device agent <--> local ttyd
-```
-
-| Type           | Direction     | Messages                                                                     |
-| -------------- | ------------- | ---------------------------------------------------------------------------- |
-| `WebToRelay`   | web → relay   | `web.hello` / `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping` |
-| `RelayToWeb`   | relay → web   | `web.ready` / `devices` / `pty.data` / `pty.exit` / `error` / `pong`         |
-| `AgentToRelay` | agent → relay | `agent.hello` / `pty.data` / `pty.exit` / `pong`                             |
-| `RelayToAgent` | relay → agent | `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping`               |
-
-`deviceId` routes `pty.open` to the target agent; `sid` identifies one terminal session, and the
-relay forwards every later frame in both directions by it. Either side ends it with `pty.close`
-or `pty.exit{sid,code}`, and the relay drops the session.
-
-The Rust relay mirrors these types with serde. One trap when doing that:
-`#[serde(rename_all = "camelCase")]` on an enum renames **variants, not fields** — camelCase
-fields such as `deviceId` need `#[serde(rename_all_fields = "camelCase")]`, or `agent.hello` and
-friends fail to deserialize.
-
 ## Versioning
 
-`CONTROL_VERSION` and `PROTOCOL_VERSION` are sent in the hello frames of their respective
-protocols so a mismatched peer is detected on connect rather than mid-session.
+`CONTROL_VERSION` rides in the hello frames, so a mismatched peer is detected on connect
+rather than mid-session.
 
 ## License
 
