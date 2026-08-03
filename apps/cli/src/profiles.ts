@@ -13,6 +13,14 @@
  * Keys stay here, on the device. The wire protocol carries only a profile's name, the relay
  * stores only its name, and the browser only ever shows its label: a provider key has no
  * business in a Durable Object or in a page's memory.
+ *
+ * Scope, learned by overshooting it: running claude under a profile *locally* needs no
+ * code from us. Claude Code takes `--settings` as a file path or an inline JSON string —
+ *   claude --settings ~/.config/claude-deepseek.json --bare
+ * — which does the whole job without touching ~/.claude/settings.json. An `agents exec`
+ * subcommand was written here and deleted; it reimplemented a built-in flag. What is not
+ * built into anything, and the only reason this file exists, is offering that choice
+ * from a phone at dispatch time.
  */
 
 /** One preset, as written in ~/.config/agents/config.json. */

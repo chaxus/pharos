@@ -109,11 +109,26 @@ Configuration (${CONFIG_PATH}):
                     "profiles": {
                       "deepseek": {
                         "label": "DeepSeek (cheap, long jobs)",
-                        "env": { "ANTHROPIC_BASE_URL": "...", "ANTHROPIC_API_KEY": "..." },
-                        "model": "claude-sonnet-5"
+                        "env": {
+                          "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+                          "ANTHROPIC_AUTH_TOKEN": "sk-..."
+                        },
+                        "model": "claude-sonnet-4-5"
                       }
                     }
                   Keys stay on this machine: only the name and label are sent.
+
+                  Use ANTHROPIC_AUTH_TOKEN, not ANTHROPIC_API_KEY: on a machine
+                  signed in to a Claude subscription a bare API key is ignored
+                  (it needs interactive approval), and the subscription token is
+                  sent to the third-party endpoint instead, which answers 401.
+
+                  Cost figures are dropped for profiled sessions — the SDK prices
+                  them off Anthropic's table whoever answered, measured ~10x out.
+                  Token counts stay accurate.
+
+                  To do the same in a terminal, no wrapper needed:
+                    claude --settings ~/.config/claude-deepseek.json
 
   Permissions, tools and memory are not configured here. A remote session is an
   ordinary local session: it obeys this machine's own claude settings, and where
