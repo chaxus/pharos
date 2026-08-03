@@ -32,6 +32,25 @@ export interface PermissionRequest {
 export type AgentKind = 'claude';
 
 /**
+ * A named provider/model preset the device offers when dispatching.
+ *
+ * Only the name and the label travel: the preset itself — base URL, API key, model —
+ * is resolved on the device from its own config and never leaves it. The browser is
+ * not a trust boundary, and a provider key has no business being in a relay's storage
+ * or in a page's memory.
+ *
+ * Absent from a task means "whatever this machine is already set up to use", which for
+ * most people is their Claude subscription. Nothing is written into the SDK call in that
+ * case — see the CLI's SessionHost.
+ */
+export interface AgentProfileSummary {
+  /** Key in the device's config; the only thing a task carries. */
+  name: string;
+  /** Human-readable, shown in the picker. Falls back to the name. */
+  label: string;
+}
+
+/**
  * Token accounting for one turn, per model.
  *
  * Cache reads and cache writes are kept apart on purpose: they are priced very
@@ -77,6 +96,8 @@ export interface SessionSummary {
   updatedAt: number;
   /** Non-null means the session is parked on this approval. */
   pending: PermissionRequest | null;
+  /** Profile the task was dispatched with; absent = the machine's own default. */
+  profile?: string;
 }
 
 export interface DeviceSummary {
@@ -85,6 +106,8 @@ export interface DeviceSummary {
   online: boolean;
   /** Directories the device chose to advertise; offered as a dropdown when dispatching. */
   projects: string[];
+  /** Provider/model presets the device offers. Empty — the default — means the picker is hidden. */
+  profiles: AgentProfileSummary[];
   sessions: SessionSummary[];
 }
 
@@ -144,7 +167,8 @@ export type DeviceResponse =
 
 // ── Device CLI → relay ──────────────────────────────────────────────────────
 export type CliToRelay =
-  | { t: 'cli.hello'; name: string; projects: string[]; v: number }
+  // profiles is optional on the wire: a device older than the relay simply never sends it
+  | { t: 'cli.hello'; name: string; projects: string[]; profiles?: AgentProfileSummary[]; v: number }
   | { t: 'sess.event'; sessionId: string; cwd: string; event: SessionEvent }
   | { t: 'http.res'; reqId: string; status: number; headers: Record<string, string>; bodyB64: string }
   | { t: 'dev.res'; reqId: string; res: DeviceResponse }
@@ -152,7 +176,7 @@ export type CliToRelay =
 
 // ── Relay → device CLI ──────────────────────────────────────────────────────
 export type RelayToCli =
-  | { t: 'task.new'; sessionId: string; cwd: string; prompt: string }
+  | { t: 'task.new'; sessionId: string; cwd: string; prompt: string; profile?: string }
   | { t: 'task.msg'; sessionId: string; prompt: string }
   | { t: 'task.stop'; sessionId: string }
   | { t: 'perm.decision'; sessionId: string; requestId: string; allow: boolean }
@@ -172,7 +196,8 @@ export type RelayToCli =
 export type WebToRelayCtl =
   // sessionId is minted by the browser (crypto.randomUUID) so it can open the
   // session view immediately, without waiting for a round trip
-  | { t: 'task.new'; sessionId: string; deviceId: string; cwd: string; prompt: string }
+  // profile names one of the device's advertised presets; omitted = the machine's own default
+  | { t: 'task.new'; sessionId: string; deviceId: string; cwd: string; prompt: string; profile?: string }
   | { t: 'task.msg'; deviceId: string; sessionId: string; prompt: string }
   | { t: 'task.stop'; deviceId: string; sessionId: string }
   | { t: 'perm.decision'; deviceId: string; sessionId: string; requestId: string; allow: boolean }

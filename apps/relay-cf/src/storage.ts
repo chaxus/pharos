@@ -12,6 +12,7 @@ import type {
   DeviceSummary,
   PermissionRequest,
   SessionStatus,
+  AgentProfileSummary,
 } from '@alixex/agents-protocol';
 
 /** Newest sessions returned in a board snapshot. */
@@ -40,6 +41,7 @@ interface StoredSessionRow extends Record<string, SqlStorageValue> {
   status: string;
   updated_at: number;
   pending: string | null;
+  profile: string | null;
 }
 
 /**
@@ -67,6 +69,7 @@ export class HubStorage {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         projects TEXT NOT NULL DEFAULT '[]',
+        profiles TEXT NOT NULL DEFAULT '[]',
         last_seen INTEGER NOT NULL,
         disconnected_at INTEGER
       );
@@ -77,7 +80,8 @@ export class HubStorage {
         title TEXT NOT NULL,
         status TEXT NOT NULL,
         updated_at INTEGER NOT NULL,
-        pending TEXT
+        pending TEXT,
+        profile TEXT
       );
       CREATE TABLE IF NOT EXISTS events (
         session_id TEXT NOT NULL,
@@ -87,10 +91,19 @@ export class HubStorage {
       );
       CREATE TABLE IF NOT EXISTS login_fails (ts INTEGER NOT NULL);
     `);
-    try {
-      this.sql.exec(`ALTER TABLE devices ADD COLUMN disconnected_at INTEGER`);
-    } catch {
-      /* column already there */
+    // SQLite has no ADD COLUMN IF NOT EXISTS, so each patch is attempted and its
+    // "duplicate column" error swallowed. One statement per try: a batch would skip
+    // the rest of the columns the moment the first one already existed.
+    for (const patch of [
+      `ALTER TABLE devices ADD COLUMN disconnected_at INTEGER`,
+      `ALTER TABLE devices ADD COLUMN profiles TEXT NOT NULL DEFAULT '[]'`,
+      `ALTER TABLE sessions ADD COLUMN profile TEXT`,
+    ]) {
+      try {
+        this.sql.exec(patch);
+      } catch {
+        /* column already there */
+      }
     }
   }
 
@@ -105,11 +118,12 @@ export class HubStorage {
     );
   }
 
-  updateDeviceInfo(id: string, name: string, projects: string[]): void {
+  updateDeviceInfo(id: string, name: string, projects: string[], profiles: AgentProfileSummary[]): void {
     this.sql.exec(
-      `UPDATE devices SET name = ?, projects = ?, last_seen = ? WHERE id = ?`,
+      `UPDATE devices SET name = ?, projects = ?, profiles = ?, last_seen = ? WHERE id = ?`,
       name,
       JSON.stringify(projects.slice(0, 50)),
+      JSON.stringify(profiles.slice(0, 20)),
       Date.now(),
       id,
     );
@@ -142,16 +156,17 @@ export class HubStorage {
   }
 
   // ── Sessions ──────────────────────────────────────────────────────────
-  createSession(sessionId: string, deviceId: string, cwd: string, title: string): void {
+  createSession(sessionId: string, deviceId: string, cwd: string, title: string, profile?: string): void {
     this.sql.exec(
-      `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending)
-       VALUES (?, ?, ?, ?, 'running', ?, NULL)
+      `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending, profile)
+       VALUES (?, ?, ?, ?, 'running', ?, NULL, ?)
        ON CONFLICT(session_id) DO NOTHING`,
       sessionId,
       deviceId,
       cwd,
       title,
       Date.now(),
+      profile ?? null,
     );
   }
 
@@ -226,11 +241,13 @@ export class HubStorage {
   // ── Snapshot ──────────────────────────────────────────────────────────
   snapshot(isOnline: (deviceId: string) => boolean): DeviceSummary[] {
     const devices = this.sql
-      .exec<{ id: string; name: string; projects: string }>(`SELECT id, name, projects FROM devices ORDER BY name`)
+      .exec<{ id: string; name: string; projects: string; profiles: string }>(
+        `SELECT id, name, projects, profiles FROM devices ORDER BY name`,
+      )
       .toArray();
     const sessions = this.sql
       .exec<StoredSessionRow>(
-        `SELECT session_id, device_id, cwd, title, status, updated_at, pending
+        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile
          FROM sessions ORDER BY updated_at DESC LIMIT ?`,
         SNAPSHOT_SESSION_LIMIT,
       )
@@ -240,6 +257,7 @@ export class HubStorage {
       name: d.name,
       online: isOnline(d.id),
       projects: JSON.parse(d.projects) as string[],
+      profiles: JSON.parse(d.profiles) as AgentProfileSummary[],
       sessions: sessions
         .filter((s) => s.device_id === d.id)
         .map((s): SessionSummary => ({
@@ -250,6 +268,7 @@ export class HubStorage {
           status: s.status as SessionStatus,
           updatedAt: s.updated_at,
           pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
+          ...(s.profile ? { profile: s.profile } : {}),
         })),
     }));
   }

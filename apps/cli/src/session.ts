@@ -62,6 +62,16 @@ export interface SessionHostOptions {
   initialSdkSessionId?: string;
   /** Fired when the SDK session id appears or changes; the CLI persists it for cross-restart resume. */
   onSdkSession?: (sdkSessionId: string) => void;
+  /**
+   * Environment for this session's SDK subprocess, from a dispatched profile.
+   *
+   * Merged over `process.env`, never replacing it: the SDK's `env` option *replaces* the
+   * whole environment when given, so passing only the provider variables would strip PATH
+   * and HOME and leave the subprocess failing for reasons that look nothing like the cause.
+   */
+  env?: Record<string, string>;
+  /** Model override for this session, from a dispatched profile. */
+  model?: string;
 }
 
 export class SessionHost {
@@ -75,6 +85,8 @@ export class SessionHost {
   private readonly pendingPerms = new Map<string, (allow: boolean) => void>();
   /** Only stop() advances this; it invalidates turns queued at the moment of the stop. */
   private epoch = 0;
+  /** Extra query() options from a dispatched profile. Empty object when none was picked. */
+  private readonly profileOptions: { env?: Record<string, string | undefined>; model?: string };
 
   constructor(opts: SessionHostOptions) {
     this.sessionId = opts.sessionId;
@@ -82,6 +94,11 @@ export class SessionHost {
     this.emit = opts.emit;
     this.onSdkSession = opts.onSdkSession;
     this.sdkSessionId = opts.initialSdkSessionId;
+    // Built once, and empty unless a profile was named — see the note in runTurn.
+    this.profileOptions = {
+      ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}),
+      ...(opts.model ? { model: opts.model } : {}),
+    };
   }
 
   /**
@@ -144,6 +161,13 @@ export class SessionHost {
           // conventions and use memory the way it does in a terminal. A session
           // dispatched from a phone should behave like one started on the machine.
           systemPrompt: { type: 'preset', preset: 'claude_code' },
+          // Spread last and empty by default, so a task dispatched without a profile produces
+          // exactly the four options below and nothing else. `env` and `model` differ in kind
+          // from the three named further down: those three are *configuration* the machine
+          // already owns, and naming them means overriding the user; these two are *dispatch
+          // parameters*, the remote equivalent of `ANTHROPIC_BASE_URL=… claude` or `/model` —
+          // per-invocation choices a local session can already make. See CLAUDE.md.
+          ...this.profileOptions,
           // Deliberately absent: permissionMode, allowedTools, settingSources.
           //
           // There is exactly one place permissions are configured, and it is this machine's

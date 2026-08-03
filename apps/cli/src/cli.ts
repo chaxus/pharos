@@ -103,6 +103,17 @@ Configuration (${CONFIG_PATH}):
   key             The AGENTS_KEY the relay was deployed with
   name            Display name for this machine (default: hostname)
   projects        Directories offered when dispatching a task from the phone
+  profiles        Optional named provider presets, offered as a picker on the phone.
+                  Dispatch without picking one — the default — and a task runs on
+                  whatever this machine already uses, exactly as it did before:
+                    "profiles": {
+                      "deepseek": {
+                        "label": "DeepSeek (cheap, long jobs)",
+                        "env": { "ANTHROPIC_BASE_URL": "...", "ANTHROPIC_API_KEY": "..." },
+                        "model": "claude-sonnet-5"
+                      }
+                    }
+                  Keys stay on this machine: only the name and label are sent.
 
   Permissions, tools and memory are not configured here. A remote session is an
   ordinary local session: it obeys this machine's own claude settings, and where

@@ -40,6 +40,8 @@
   i18n 见 `web/lib/i18n.ts`:**英文是基准字典**。
 - `apps/cli` — 设备端 CLI：出站连中转、用 Agent SDK 托管会话 (`src/session.ts`)、权限请求转发到网页、
   预览隧道、launchd 常驻服务。配置 `~/.config/agents/config.json`。
+  `src/profiles.ts` 是**可选的** provider profile(派活时选 DeepSeek 等,不选就是本机默认)——
+  密钥只留设备,线上只走名字,见下面「派活参数 vs 配置」。
   `src/transcripts.ts` 读设备上 agent 自己的 transcript(日志索引 / 分块导出 / token 统计)——
   **日志的权威副本在设备上，不在中转**,见下面「日志与 token」。
   命令行门面在 `src/cli.ts`(参数解析 / `help` / `version` / `status`),**它是给脚本和别的 agent 用的接口**:
@@ -83,7 +85,7 @@
 产品前提：**从手机派的活，就是这台机器上的一次普通会话**,跟直接用 claude CLI / VS Code 插件
 不应有任何可感差异。**配置只有一份——本机的 claude 配置**;agents 不提供第二处地方配权限。
 
-`session.ts` 的 `query()` 里**只传四个选项**:`cwd`、`resume`、`systemPrompt`、`canUseTool`。
+`session.ts` 的 `query()` 里**默认只传四个选项**:`cwd`、`resume`、`systemPrompt`、`canUseTool`。
 这条被单测钉死(`Object.keys(options).sort()`),多传一个都会红。改之前先读完这一段：
 
 - **`settingSources` 不传**。SDK 0.3.220 省略它 = 加载全部来源 (= CLI 默认),
@@ -107,6 +109,25 @@
 **agents 唯一多做的是"批准的传输"**:询问出现在手机上而不是你够不着的终端。
 30 分钟无人应答按拒绝处理(否则会话被永久挂住)——这是仅有的一条 agents 自己的策略,
 它只会更保守,不会放宽。
+
+### 派活参数 vs 配置(2026-08-03 加 provider profile 时定的界)
+
+上面四个之外还有两个选项**可能**出现:`env` 和 `model`。它们只在派活时指定了 provider profile
+才会传,**不指定就一个字节都不多**(单测两边都钉死了)。为什么它们和上面三个禁传项不同:
+
+|                | 禁传的三个 (`settingSources`/`permissionMode`/`allowedTools`) | `env` / `model`                             |
+| -------------- | ------------------------------------------------------------- | ------------------------------------------- |
+| 是什么         | 这台机器已经拥有的**配置**                                     | 一次调用的**派活参数**,同 `cwd`、`prompt`   |
+| 本机能否单次改 | ❌ 只有全局配置文件                                            | ✅ `ANTHROPIC_BASE_URL=… claude`、`/model`  |
+| agents 传了 =  | 替用户做决定、悄悄覆盖用户配置                                 | **保持**"远程 = 本机",因为本机就是这么用的 |
+
+判据只有一条:**本机自己能不能只为这一次调用改掉它**。能,才可以做成派活参数;
+不能,那就是配置,agents 不许碰。**新加选项前先过这一关**,别拿 `env`/`model` 当先例。
+
+profile 的定义(base URL、密钥、模型)在设备的 `~/.config/agents/config.json`,见 `cli/src/profiles.ts`。
+**密钥不上线**:协议只带 profile 的名字,中转只存名字,网页只显示标签。
+**未知的 profile 名直接报错**,不回落到本机默认——静默换 provider = 你以为在用便宜的那个,
+其实在烧订阅(或者反过来),而这种错要到账单上才发现。
 
 ## 安全红线
 

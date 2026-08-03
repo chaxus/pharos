@@ -163,6 +163,82 @@ describe('设备在线状态', () => {
     const dev = snap.devices.find((d) => d.id === 'dev-a');
     expect(dev?.online).toBe(true);
     expect(dev?.projects).toEqual(['/p']);
+    // 老设备不发 profiles,中转要当作"没有"而不是崩掉
+    expect(dev?.profiles).toEqual([]);
+    ws.close();
+    cli.webSocket!.close();
+  });
+
+  it('设备自报的 provider profile 出现在快照里(只有名字和标签)', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-prof&name=Mac`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    cli.webSocket!.accept();
+    cli.webSocket!.send(
+      JSON.stringify({
+        t: 'cli.hello',
+        name: 'Mac',
+        projects: [],
+        profiles: [{ name: 'deepseek', label: 'DeepSeek V4 Flash' }],
+        v: 1,
+      } satisfies CliToRelay),
+    );
+    await settle();
+
+    const { ws, frames } = await openWebSocket();
+    await settle();
+    const snap = frames.find((f) => f.t === 'snapshot');
+    if (snap?.t !== 'snapshot') throw new Error('没收到 snapshot');
+    const dev = snap.devices.find((d) => d.id === 'dev-prof');
+    expect(dev?.profiles).toEqual([{ name: 'deepseek', label: 'DeepSeek V4 Flash' }]);
+    ws.close();
+    cli.webSocket!.close();
+  });
+
+  it('**派活时的 profile 原样转给设备** —— 中转只搬名字,不碰密钥', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-route`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    cli.webSocket!.accept();
+    const toCli: Record<string, unknown>[] = [];
+    cli.webSocket!.addEventListener('message', (e) => toCli.push(JSON.parse(e.data as string)));
+    await settle();
+
+    const { ws } = await openWebSocket();
+    ws.send(
+      JSON.stringify({
+        t: 'task.new',
+        sessionId: 's-prof',
+        deviceId: 'dev-route',
+        cwd: '/p',
+        prompt: 'go',
+        profile: 'deepseek',
+      }),
+    );
+    await settle();
+
+    const dispatched = toCli.find((m) => m.t === 'task.new');
+    expect(dispatched?.profile).toBe('deepseek');
+    ws.close();
+    cli.webSocket!.close();
+  });
+
+  it('不选 profile 时,转给设备的消息里根本没有这个字段', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-noprof`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    cli.webSocket!.accept();
+    const toCli: Record<string, unknown>[] = [];
+    cli.webSocket!.addEventListener('message', (e) => toCli.push(JSON.parse(e.data as string)));
+    await settle();
+
+    const { ws } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'task.new', sessionId: 's-noprof', deviceId: 'dev-noprof', cwd: '/p', prompt: 'go' }));
+    await settle();
+
+    const dispatched = toCli.find((m) => m.t === 'task.new');
+    expect(dispatched).toBeTruthy();
+    expect('profile' in dispatched!).toBe(false);
     ws.close();
     cli.webSocket!.close();
   });

@@ -16,3 +16,4 @@
 - [2026-08-01 — 定位复盘与竞品调研](./2026-08-01-positioning-and-competitive-review.md) ← **动手做新方向前先读这篇**
 - [2026-08-02 — 转向：CF 托管 + 单 CLI](./2026-08-02-pivot-to-cloudflare.md)
 - [2026-08-02 — 上线第一天：真实使用暴露了什么](./2026-08-02-first-day-in-production.md)
+- [2026-08-03 — 多租户（CF 栈）规划](./2026-08-03-multi-tenant-cf.md) ← **规划，未落地**；含 CF 成本模型、WebRTC 量化否决、本地优先候选方案

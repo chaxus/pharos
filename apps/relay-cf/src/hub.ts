@@ -175,7 +175,8 @@ export class Hub extends DurableObject<Env> {
     if (!msg) return;
     switch (msg.t) {
       case 'cli.hello':
-        this.store.updateDeviceInfo(deviceId, msg.name, msg.projects);
+        // profiles is absent from devices older than this field; treat that as "none offered".
+        this.store.updateDeviceInfo(deviceId, msg.name, msg.projects, msg.profiles ?? []);
         this.broadcastSnapshot();
         break;
       case 'sess.event':
@@ -228,8 +229,16 @@ export class Hub extends DurableObject<Env> {
       case 'task.new': {
         const cli = this.requireCli(ws, msg.deviceId);
         if (!cli) return;
-        this.store.createSession(msg.sessionId, msg.deviceId, msg.cwd, msg.prompt.slice(0, 80));
-        this.sendCli(cli, { t: 'task.new', sessionId: msg.sessionId, cwd: msg.cwd, prompt: msg.prompt });
+        this.store.createSession(msg.sessionId, msg.deviceId, msg.cwd, msg.prompt.slice(0, 80), msg.profile);
+        // The profile is a name, not a secret: the device resolves it against its own
+        // config, so no provider key ever reaches the relay.
+        this.sendCli(cli, {
+          t: 'task.new',
+          sessionId: msg.sessionId,
+          cwd: msg.cwd,
+          prompt: msg.prompt,
+          ...(msg.profile ? { profile: msg.profile } : {}),
+        });
         this.recordEvent(msg.deviceId, msg.sessionId, msg.cwd, { kind: 'user', text: msg.prompt, ts: Date.now() });
         break;
       }
