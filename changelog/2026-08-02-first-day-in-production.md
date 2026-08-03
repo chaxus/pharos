@@ -205,7 +205,7 @@ SDK 的 tool_result 是以 `type: 'user'` 消息回来的(标准 Anthropic 格�
   真正报错的是 `vite build`。网页代码的检查以构建为准。
 - **变量动态 import 在 vite 下不可用**。测试想每次拿一份新模块,写了
   `import(\`../src/transcripts.ts?t=${Math.random()}\`)` → "Unknown variable dynamic import"。
-  正确的修法不在测试里而在源码里:`~/.claude/projects` 改成**每次调用时**解析,
+正确的修法不在测试里而在源码里:`~/.claude/projects` 改成**每次调用时**解析,
   而不是模块加载时算一次——HOME 是环境状态,加载时定死本来就是错的。
 - 导出的 Markdown 里工具命令要**围栏**而非内联:Bash 命令可能含反引号和换行,
   内联会破坏整篇文档;围栏长度还要长过命令里最长的反引号串。
