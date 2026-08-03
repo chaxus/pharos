@@ -129,6 +129,18 @@ profile 的定义(base URL、密钥、模型)在设备的 `~/.config/agents/conf
 **未知的 profile 名直接报错**,不回落到本机默认——静默换 provider = 你以为在用便宜的那个,
 其实在烧订阅(或者反过来),而这种错要到账单上才发现。
 
+三条**实测**结论(2026-08-03,对 DeepSeek 的 Anthropic 兼容端点):
+
+1. **必须用 `ANTHROPIC_AUTH_TOKEN`,不能用 `ANTHROPIC_API_KEY`**。机器登录了 Claude 订阅时,
+   裸的 API key 会被忽略(它需要交互式批准),SDK 转而把**订阅的 OAuth 凭据**发给第三方端点,
+   对面回 401——而报错里显示的 key 尾号不是你配的那个,这是唯一的线索。
+2. **profile 会话不报花费**。SDK 按"请求时用的模型名"查 Anthropic 价目表,不知道是谁应答的:
+   实测一句 PONG 报 $0.1466,实际约 $0.013,**差一个数量级**;`modelUsage` 的 key 还是
+   `claude-opus-4-8`,而真正干活的是 `deepseek-v4-pro`。所以 `costIsReal` 为假时整个 costUsd 不发——
+   **错的数字会被采信,缺的数字会被追问**。token 数是准的,照常上报。
+3. **模型名要写 Claude 的名字**。端点按 Claude 名映射(opus→v4-pro、sonnet/haiku→v4-flash),
+   **认不出的名字静默落到 flash**——写 `deepseek-chat` 会以为在用 pro,实际是 flash。
+
 ## 安全红线
 
 - 仓库零密钥：`.env`/`*.local.*`/`.dev.vars`/`.agents-key.local`/`wrangler.local.jsonc` 全在 gitignore。

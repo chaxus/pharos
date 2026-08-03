@@ -8,7 +8,7 @@
  *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
  * Config lives in ~/.config/agents/config.json:
- *   { url, key, name?, projects? }
+ *   { url, key, name?, projects?, profiles? }
  * Created interactively on first run; AGENTS_URL / AGENTS_KEY override it.
  *
  * Note what is *not* in there: anything about permissions, tools or memory. A session

@@ -17,3 +17,4 @@
 - [2026-08-02 — 转向：CF 托管 + 单 CLI](./2026-08-02-pivot-to-cloudflare.md)
 - [2026-08-02 — 上线第一天：真实使用暴露了什么](./2026-08-02-first-day-in-production.md)
 - [2026-08-03 — 多租户（CF 栈）规划](./2026-08-03-multi-tenant-cf.md) ← **规划，未落地**；含 CF 成本模型、WebRTC 量化否决、本地优先候选方案
+- [2026-08-03 — 多 agent 与 provider：实测、判断、落地](./2026-08-03-multi-agent-and-providers.md) ← codex 双接口、DeepSeek 兼容层三个坑、「无缓存翻转 harness 排序」

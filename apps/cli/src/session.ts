@@ -87,6 +87,20 @@ export class SessionHost {
   private epoch = 0;
   /** Extra query() options from a dispatched profile. Empty object when none was picked. */
   private readonly profileOptions: { env?: Record<string, string | undefined>; model?: string };
+  /**
+   * Whether the SDK's cost figures mean anything for this session.
+   *
+   * They do not under a profile. The SDK prices a turn against Anthropic's table using the
+   * model *name it asked for*, with no idea another provider answered — **measured** on
+   * DeepSeek's Anthropic-compatible endpoint: one "PONG" reported $0.1466 against roughly
+   * $0.013 actually billed, and filed the usage under `claude-opus-4-8` when
+   * `deepseek-v4-pro` served it. Reporting that would be worse than reporting nothing:
+   * a wrong number is trusted, a missing one is questioned.
+   *
+   * Token counts are still real, so those keep flowing — the same reasoning that already
+   * keeps this project counting tokens rather than money (see CLAUDE.md).
+   */
+  private readonly costIsReal: boolean;
 
   constructor(opts: SessionHostOptions) {
     this.sessionId = opts.sessionId;
@@ -99,6 +113,8 @@ export class SessionHost {
       ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}),
       ...(opts.model ? { model: opts.model } : {}),
     };
+    // A profile means some other provider may be answering, so the SDK's prices are guesses.
+    this.costIsReal = !opts.env && !opts.model;
   }
 
   /**
@@ -232,13 +248,14 @@ export class SessionHost {
           if (msg.session_id) this.setSdkSession(msg.session_id);
           // Emitted before the result so the feed shows spend alongside the turn that
           // caused it. A turn that touched several models produces one entry each.
-          const usage = toUsageRecords(msg.modelUsage);
+          const usage = toUsageRecords(msg.modelUsage, this.costIsReal);
           if (usage.length) this.emit({ kind: 'usage', usage, ts: Date.now() });
           this.emit({
             kind: 'result',
             ok: msg.subtype === 'success',
             summary: (msg.result ?? '').slice(0, 2000),
-            costUsd: msg.total_cost_usd,
+            // Dropped under a profile: see costIsReal.
+            ...(this.costIsReal && msg.total_cost_usd !== undefined ? { costUsd: msg.total_cost_usd } : {}),
             durationMs: msg.duration_ms ?? Date.now() - started,
             ts: Date.now(),
           });
@@ -267,8 +284,15 @@ export class SessionHost {
   }
 }
 
-/** Flatten the SDK's per-model usage into the protocol's agent-neutral shape. */
-function toUsageRecords(modelUsage: Record<string, SdkModelUsage> | undefined): UsageRecord[] {
+/**
+ * Flatten the SDK's per-model usage into the protocol's agent-neutral shape.
+ *
+ * `withCost` is false under a provider profile: token counts survive a third-party
+ * endpoint intact, prices do not. The model key is left as the SDK reported it — it is
+ * the name that was *requested*, which under a profile is not the model that answered,
+ * but inventing a better one here would be a guess of our own.
+ */
+function toUsageRecords(modelUsage: Record<string, SdkModelUsage> | undefined, withCost: boolean): UsageRecord[] {
   if (!modelUsage) return [];
   return Object.entries(modelUsage).map(([model, u]) => ({
     agent: 'claude' as const,
@@ -277,7 +301,7 @@ function toUsageRecords(modelUsage: Record<string, SdkModelUsage> | undefined): 
     outputTokens: u.outputTokens ?? 0,
     cacheReadTokens: u.cacheReadInputTokens ?? 0,
     cacheCreationTokens: u.cacheCreationInputTokens ?? 0,
-    costUsd: u.costUSD,
+    ...(withCost && u.costUSD !== undefined ? { costUsd: u.costUSD } : {}),
   }));
 }
 

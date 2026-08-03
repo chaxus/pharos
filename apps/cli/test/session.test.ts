@@ -171,6 +171,57 @@ describe('provider profile', () => {
     t.finish();
   });
 
+  /**
+   * SDK 按"请求时用的模型名"查 Anthropic 价目表,不知道是谁应答的。
+   * 实测 DeepSeek 兼容端点:一句 PONG 报 $0.1466,实际约 $0.013,还把用量记在
+   * `claude-opus-4-8` 名下(真正干活的是 deepseek-v4-pro)。
+   * **错的数字会被采信,缺的数字会被追问** —— 所以宁可不报。token 数是准的,照常报。
+   */
+  const resultMsg = {
+    type: 'result',
+    subtype: 'success',
+    result: 'done',
+    total_cost_usd: 0.1466,
+    modelUsage: { 'claude-opus-4-8': { inputTokens: 28867, outputTokens: 15, costUSD: 0.1466 } },
+  };
+
+  it('**profile 会话不报花费**,但 token 照常报', async () => {
+    const events: SessionEvent[] = [];
+    const host = new SessionHost({
+      sessionId: 's1',
+      cwd: '/tmp',
+      emit: (e) => events.push(e),
+      env: { ANTHROPIC_BASE_URL: 'https://example.invalid/anthropic' },
+    });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    t.emit(resultMsg);
+    t.finish();
+    await tick();
+
+    const result = events.find((e) => e.kind === 'result');
+    expect(result?.kind === 'result' && 'costUsd' in result).toBe(false);
+    const usage = events.find((e) => e.kind === 'usage');
+    if (usage?.kind !== 'usage') throw new Error('没收到 usage 事件');
+    expect(usage.usage[0]?.inputTokens).toBe(28867);
+    expect('costUsd' in usage.usage[0]!).toBe(false);
+  });
+
+  it('没有 profile 时花费照常上报 —— 订阅那条路一个字节都没变', async () => {
+    const events: SessionEvent[] = [];
+    const host = new SessionHost({ sessionId: 's1', cwd: '/tmp', emit: (e) => events.push(e) });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    t.emit(resultMsg);
+    t.finish();
+    await tick();
+
+    const result = events.find((e) => e.kind === 'result');
+    expect(result?.kind === 'result' && result.costUsd).toBe(0.1466);
+    const usage = events.find((e) => e.kind === 'usage');
+    expect(usage?.kind === 'usage' && usage.usage[0]?.costUsd).toBe(0.1466);
+  });
+
   it('只给 model 时不会凭空造出 env', async () => {
     const host = new SessionHost({ sessionId: 's1', cwd: '/tmp', emit: () => {}, model: 'claude-opus-5' });
     host.enqueue('go');
