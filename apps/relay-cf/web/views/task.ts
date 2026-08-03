@@ -58,6 +58,37 @@ export function taskView(store: Store) {
           View('input')
             .ref(refs.taskCwd)
             .attr('placeholder', () => t('task.dirPlaceholder')),
+          // Only for devices that advertised presets. Picking nothing is the normal
+          // case and sends no profile at all, so the machine runs on whatever it is
+          // already set up to use — for most people, their Claude subscription.
+          Show({
+            when: () => (taskFor()?.profiles.length ?? 0) > 0,
+            children: () =>
+              Div().children(
+                View('label')
+                  .class('field-label')
+                  .text(() => t('task.profileLabel')),
+                View('r-select')
+                  .attr('trigger', 'click')
+                  .attr('placeholder', () => t('task.profileDefault'))
+                  .on('change', (e) =>
+                    store.setPickedProfile((e as CustomEvent<{ value?: string }>).detail?.value ?? ''),
+                  )
+                  .children(
+                    View('r-option')
+                      .attr('value', '')
+                      .text(() => t('task.profileDefault')),
+                    For<{ name: string; label: string }>({
+                      each: () => taskFor()?.profiles ?? [],
+                      key: (p) => p.name,
+                      render: (p) =>
+                        View('r-option')
+                          .attr('value', p.name)
+                          .text(truncate(p.label, { length: 34 })),
+                    }),
+                  ),
+              ),
+          }),
           View('label')
             .class('field-label')
             .text(() => t('task.promptLabel')),

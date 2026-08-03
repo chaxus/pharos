@@ -54,6 +54,8 @@ export function createStore() {
   const [menuIdx, setMenuIdx] = signal<number>(0);
   /** Directory chosen from the dropdown; a typed-in path takes precedence. */
   const [pickedCwd, setPickedCwd] = signal<string>('');
+  /** Provider profile chosen for the next task; '' means the device's own default. */
+  const [pickedProfile, setPickedProfile] = signal<string>('');
   let feedKey = 0;
 
   // ── DOM refs ────────────────────────────────────────────────────────
@@ -240,6 +242,9 @@ export function createStore() {
   function openTask(d: DeviceSummary): void {
     setTaskFor(d);
     setPickedCwd('');
+    // Never sticky: a profile usually costs money, and silently reusing the last
+    // choice is how you find out a week later that everything ran on the wrong one.
+    setPickedProfile('');
     queueMicrotask(() => refs.taskPrompt.current?.focus());
   }
 
@@ -252,7 +257,8 @@ export function createStore() {
     if (!cwd) return toast('task.needDir');
     if (!prompt) return toast('task.needPrompt');
     const sessionId = crypto.randomUUID();
-    send({ t: 'task.new', sessionId, deviceId: dev.id, cwd, prompt });
+    const profile = pickedProfile();
+    send({ t: 'task.new', sessionId, deviceId: dev.id, cwd, prompt, ...(profile ? { profile } : {}) });
     if (refs.taskPrompt.current) refs.taskPrompt.current.value = '';
     setTaskFor(null);
     openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80) });
@@ -361,6 +367,8 @@ export function createStore() {
     menuIdx,
     setMenu,
     setPickedCwd,
+    pickedProfile,
+    setPickedProfile,
     refs,
     // actions
     login,

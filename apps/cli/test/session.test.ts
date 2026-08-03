@@ -119,6 +119,68 @@ describe('远程 = 本机', () => {
   });
 });
 
+/**
+ * 派活参数 vs 配置。
+ *
+ * env/model 和上面那三个禁传项**性质不同**:那三个是这台机器已经拥有的**配置**,
+ * agents 一旦传就是替用户做决定;env/model 是**派活参数**——本机自己就能
+ * `ANTHROPIC_BASE_URL=… claude` 跑一次、用 `/model` 切一次,手机能做同样的事才叫
+ * "远程 = 本机"。所以两边都要钉死:不选 profile 时**一个字节都不能多**。
+ */
+describe('provider profile', () => {
+  it('不选 profile 时,选项和从前完全一致', async () => {
+    const host = new SessionHost({ sessionId: 's1', cwd: '/tmp', emit: () => {} });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect(Object.keys(t.options).sort()).toEqual(['canUseTool', 'cwd', 'resume', 'systemPrompt']);
+    expect('env' in t.options).toBe(false);
+    expect('model' in t.options).toBe(false);
+    t.finish();
+  });
+
+  it('选了 profile 才多出 env 和 model,且仅此两项', async () => {
+    const host = new SessionHost({
+      sessionId: 's1',
+      cwd: '/tmp',
+      emit: () => {},
+      env: { ANTHROPIC_BASE_URL: 'https://example.invalid/anthropic' },
+      model: 'claude-sonnet-5',
+    });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect(Object.keys(t.options).sort()).toEqual(['canUseTool', 'cwd', 'env', 'model', 'resume', 'systemPrompt']);
+    expect(t.options.model).toBe('claude-sonnet-5');
+    t.finish();
+  });
+
+  it('env 是**合并**进 process.env,不是替换 —— 替换会剥掉 PATH,子进程起不来', async () => {
+    process.env.AGENTS_TEST_MARKER = 'inherited';
+    const host = new SessionHost({
+      sessionId: 's1',
+      cwd: '/tmp',
+      emit: () => {},
+      env: { ANTHROPIC_BASE_URL: 'https://example.invalid/anthropic' },
+    });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    const env = t.options.env as Record<string, string>;
+    expect(env.ANTHROPIC_BASE_URL).toBe('https://example.invalid/anthropic');
+    expect(env.AGENTS_TEST_MARKER).toBe('inherited');
+    expect(env.PATH).toBeTruthy();
+    delete process.env.AGENTS_TEST_MARKER;
+    t.finish();
+  });
+
+  it('只给 model 时不会凭空造出 env', async () => {
+    const host = new SessionHost({ sessionId: 's1', cwd: '/tmp', emit: () => {}, model: 'claude-opus-5' });
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+    expect('env' in t.options).toBe(false);
+    expect(t.options.model).toBe('claude-opus-5');
+    t.finish();
+  });
+});
+
 describe('轮次编排', () => {
   it('消息串行执行:上一轮没完,下一轮不开始', async () => {
     const events: SessionEvent[] = [];

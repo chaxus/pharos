@@ -24,6 +24,7 @@ import { createInterface } from 'node:readline/promises';
 import WebSocket from 'ws';
 import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
 import { SessionHost } from './session.ts';
+import { resolveProfile, profileSummaries, type Profile } from './profiles.ts';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
 import {
   EXIT,
@@ -47,6 +48,8 @@ interface Config {
   key: string;
   name?: string;
   projects?: string[];
+  /** Named provider/model presets offered when dispatching; see profiles.ts. */
+  profiles?: Record<string, Profile>;
   // Deliberately no permission settings here. Permissions live in this machine's claude
   // configuration and nowhere else — a second place to configure them is a second place to
   // get them wrong, and the two would disagree the moment either changed.
@@ -209,6 +212,8 @@ interface StoredSession {
   cwd: string;
   sdkSessionId?: string;
   updatedAt: number;
+  /** Remembered so a revived session resumes against the same provider it started on. */
+  profile?: string;
 }
 
 const sessStore: Record<string, StoredSession> = (() => {
@@ -234,14 +239,17 @@ function saveSessStore(): void {
 }
 
 /** Build a session host — used both for new sessions and for reviving old ones. */
-function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string): SessionHost {
+function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string, profile?: string): SessionHost {
   const host = new SessionHost({
     sessionId,
     cwd,
     initialSdkSessionId,
+    // Resolved once, here, so a profile deleted from the config mid-session fails loudly
+    // at dispatch rather than silently changing provider on the next turn.
+    ...(profile ? resolveProfile(config.profiles, profile) : {}),
     emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
     onSdkSession: (sdkSessionId) => {
-      sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now() };
+      sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now(), profile };
       saveSessStore();
     },
   });
@@ -256,9 +264,10 @@ function findHost(sessionId: string): SessionHost | null {
   const stored = sessStore[sessionId];
   if (!stored) return null;
   console.log(
-    `Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})`,
+    `Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})` +
+      (stored.profile ? ` profile=${stored.profile}` : ''),
   );
-  return makeHost(sessionId, stored.cwd, stored.sdkSessionId);
+  return makeHost(sessionId, stored.cwd, stored.sdkSessionId, stored.profile);
 }
 
 let ws: WebSocket | null = null;
@@ -275,7 +284,13 @@ function connect(): void {
   sock.on('open', () => {
     backoff = 1000;
     console.log(`Connected to ${config.url} as ${DEVICE_NAME}`);
-    up({ t: 'cli.hello', name: DEVICE_NAME, projects: config.projects ?? [], v: CONTROL_VERSION });
+    up({
+      t: 'cli.hello',
+      name: DEVICE_NAME,
+      projects: config.projects ?? [],
+      profiles: profileSummaries(config.profiles),
+      v: CONTROL_VERSION,
+    });
     // NATs and proxies drop idle sockets; protocol-level pings keep it alive
     // (Cloudflare answers pong itself, without waking the DO)
     heartbeat = setInterval(() => sock.ping(), 30_000);
@@ -314,31 +329,48 @@ function connect(): void {
   });
 }
 
+/** Report a session that could not start or continue, so the page stops spinning. */
+function failSession(sessionId: string, cwd: string, detail: string): void {
+  console.error(`Session [${sessionId.slice(0, 8)}] failed: ${detail}`);
+  up({
+    t: 'sess.event',
+    sessionId,
+    cwd,
+    event: { kind: 'status', status: 'error', detail, ts: Date.now() },
+  });
+}
+
 async function handle(msg: RelayToCli): Promise<void> {
   switch (msg.t) {
     case 'task.new': {
-      sessStore[msg.sessionId] = { cwd: msg.cwd, updatedAt: Date.now() };
-      saveSessStore();
-      const host = makeHost(msg.sessionId, msg.cwd);
-      console.log(`New task [${msg.sessionId.slice(0, 8)}] ${msg.cwd}: ${msg.prompt.slice(0, 60)}`);
-      host.enqueue(msg.prompt);
+      try {
+        // Resolve before recording anything: a bad profile must not leave a half-created
+        // session behind that the phone can keep messaging.
+        const host = makeHost(msg.sessionId, msg.cwd, undefined, msg.profile);
+        sessStore[msg.sessionId] = { cwd: msg.cwd, updatedAt: Date.now(), profile: msg.profile };
+        saveSessStore();
+        console.log(
+          `New task [${msg.sessionId.slice(0, 8)}] ${msg.cwd}` +
+            (msg.profile ? ` (profile ${msg.profile})` : '') +
+            `: ${msg.prompt.slice(0, 60)}`,
+        );
+        host.enqueue(msg.prompt);
+      } catch (e) {
+        sessions.delete(msg.sessionId);
+        failSession(msg.sessionId, msg.cwd, e instanceof Error ? e.message : String(e));
+      }
       break;
     }
     case 'task.msg': {
-      const host = findHost(msg.sessionId);
+      let host: SessionHost | null = null;
+      try {
+        host = findHost(msg.sessionId);
+      } catch (e) {
+        failSession(msg.sessionId, '', e instanceof Error ? e.message : String(e));
+        break;
+      }
       if (host) host.enqueue(msg.prompt);
-      else
-        up({
-          t: 'sess.event',
-          sessionId: msg.sessionId,
-          cwd: '',
-          event: {
-            kind: 'status',
-            status: 'error',
-            detail: 'This session is no longer known on the device; start a new task',
-            ts: Date.now(),
-          },
-        });
+      else failSession(msg.sessionId, '', 'This session is no longer known on the device; start a new task');
       break;
     }
     case 'task.stop':
