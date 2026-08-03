@@ -188,15 +188,6 @@ Under Attack 模式，这个脚本不碰那些。
 | **设备 CLI** | `apps/cli`          | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道，npm 包 `@alixex/agents-cli` |
 | **协议**     | `packages/protocol` | 三方共享的线协议类型，**单一事实来源**，npm 包 `@alixex/agents-protocol`                     |
 
-<details>
-<summary>仓库里还有一套上一代实现 (Rust 中转 + ttyd 终端)</summary>
-
-`apps/relay-rs`(Rust 中转，含 OIDC 多租户)、`apps/agent`(ttyd 桥接)、`apps/web`(xterm 终端)
-是转向 CF 之前的实现，作为沉淀保留、不再演进。转向的原因和取舍见
-[changelog/2026-08-02-pivot-to-cloudflare](./changelog/2026-08-02-pivot-to-cloudflare.md)。
-
-</details>
-
 ## 安全
 
 - 访问靠单一共享密钥 `AGENTS_KEY`(自用场景刻意不上 OIDC)：网页登录换 HttpOnly cookie，设备 CLI 走 `x-agents-key` 头，比较用常数时间。

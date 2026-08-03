@@ -67,31 +67,9 @@ pty 协议传的是终端字节流，这套传的是**结构化会话**：消息
 id 由调用方生成：浏览器自己生成 `sessionId`，这样不用等一轮往返就能立刻打开会话页；
 `reqId` 同理，让多个设备查询可以并发在途。
 
-## pty 协议（遗留）
-
-v1 的终端流协议，为旧的 Rust 中转（`apps/relay-rs`）和 xterm 网页保留，**不再演进**。
-
-```
-浏览器(web) <--WSS--> 中转 <--WSS，出站--> 设备 agent <--> 本地 ttyd
-```
-
-| 类型           | 方向         | 消息                                                                         |
-| -------------- | ------------ | ---------------------------------------------------------------------------- |
-| `WebToRelay`   | 网页 → 中转  | `web.hello` / `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping` |
-| `RelayToWeb`   | 中转 → 网页  | `web.ready` / `devices` / `pty.data` / `pty.exit` / `error` / `pong`         |
-| `AgentToRelay` | agent → 中转 | `agent.hello` / `pty.data` / `pty.exit` / `pong`                             |
-| `RelayToAgent` | 中转 → agent | `pty.open` / `pty.input` / `pty.resize` / `pty.close` / `ping`               |
-
-`deviceId` 决定 `pty.open` 路由到哪个 agent；`sid` 标识一次终端会话，之后所有帧中转都按它双向转发。
-任一侧发 `pty.close` 或 `pty.exit{sid,code}` 结束，中转随即清理该会话。
-
-Rust 中转用 serde 镜像这些类型。这里有个坑：enum 上的
-`#[serde(rename_all = "camelCase")]` 只改**变体名，不改字段名**——`deviceId` 这类 camelCase 字段
-必须加 `#[serde(rename_all_fields = "camelCase")]`，否则 `agent.hello` 之类会反序列化失败。
-
 ## 版本
 
-`CONTROL_VERSION` 和 `PROTOCOL_VERSION` 分别在各自协议的 hello 帧里发送，
+`CONTROL_VERSION` 随 hello 帧发送，
 这样版本不匹配在**连接时**就能发现，而不是跑到一半才出问题。
 
 ## 许可
