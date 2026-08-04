@@ -60,6 +60,19 @@ describe('HTTP 鉴权', () => {
     expect(c).toContain('SameSite=Lax');
   });
 
+  /**
+   * cookie 里**不能**是 AGENTS_KEY 本身。
+   *
+   * 从前它就是:于是任何能读到 cookie 的东西(共享的机器、乱装的扩展、将来某个设置页上的
+   * XSS)拿走的不只是一次网页会话,而是**同时能接设备的那把钥匙**。现在它只是一个签名过的
+   * 身份凭证 —— 证明"你是谁",证明不了别的。
+   */
+  it('**cookie 里不含 AGENTS_KEY** —— 网页会话和设备凭据必须是两样东西', async () => {
+    const cookie = await loginCookie();
+    expect(cookie).not.toContain(KEY);
+    expect(cookie.startsWith('agents_session=v1.')).toBe(true);
+  });
+
   it('带 cookie 访问 /api/me 应 204', async () => {
     const cookie = await loginCookie();
     const r = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: cookie } });
@@ -67,8 +80,41 @@ describe('HTTP 鉴权', () => {
   });
 
   it('伪造的 cookie 值应 401', async () => {
-    const r = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: 'agents_key=wrong' } });
+    for (const bad of ['agents_session=wrong', 'agents_session=v1.abc.def', 'agents_session=v1..']) {
+      const r = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: bad } });
+      expect(r.status).toBe(401);
+    }
+  });
+
+  it('**改一个字节签名就不成立** —— 否则等于没签', async () => {
+    const cookie = await loginCookie(); // agents_session=v1.<payload>.<sig>
+    const [name, value] = cookie.split('=');
+    const parts = value!.split('.');
+    // 篡改载荷(把身份换掉),签名保持原样
+    const forged = `${name}=${parts[0]}.${btoa('someone-else.9999999999999')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')}.${parts[2]}`;
+    const r = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: forged } });
     expect(r.status).toBe(401);
+  });
+
+  /**
+   * 旧 cookie(明文密钥)必须**失效**,而不是被当成有效身份。
+   * 它没有 v1. 前缀,所以连解析都进不去 —— 前缀存在的理由就是这个。
+   */
+  it('**旧的明文密钥 cookie 不再被接受**,且登录时会被清掉', async () => {
+    const stale = await SELF.fetch(`${ORIGIN}/api/me`, { headers: { Cookie: `agents_key=${KEY}` } });
+    expect(stale.status).toBe(401);
+
+    const r = await SELF.fetch(`${ORIGIN}/api/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Cookie: `agents_key=${KEY}` },
+      body: JSON.stringify({ key: KEY }),
+    });
+    const all = r.headers.getSetCookie();
+    expect(all.some((c) => c.startsWith('agents_session=v1.'))).toBe(true);
+    expect(all.some((c) => c.startsWith('agents_key=') && c.includes('Max-Age=0'))).toBe(true);
   });
 });
 

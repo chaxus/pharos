@@ -42,8 +42,18 @@
     "html_handling": "auto-trailing-slash",
   },
   "durable_objects": {
-    "bindings": [{ "name": "HUB", "class_name": "Hub" }],
+    "bindings": [
+      { "name": "HUB", "class_name": "Hub" },
+      // 登录限流。单独一个类而不是挂在 Hub 上：**登录发生在身份确立之前**,
+      // 多账号之后没有"该路由到哪个 Hub"这个答案。按客户端 IP 分片,
+      // 于是一个人被限流不再殃及其他人。见 src/limiter.ts。
+      { "name": "LIMITER", "class_name": "Limiter" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  // migration 是**追加**的,不能改写 v1——已部署的实例按 tag 记录自己走到哪一步了。
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Hub"] },
+    { "tag": "v2", "new_sqlite_classes": ["Limiter"] },
+  ],
   "observability": { "enabled": true },
 }

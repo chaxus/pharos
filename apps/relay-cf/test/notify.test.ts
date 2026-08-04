@@ -7,16 +7,19 @@
  */
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import type { Hub } from '../src/hub.ts';
+import type { Limiter } from '../src/limiter.ts';
 import { notifySignIn } from '../src/notify.ts';
 
 const KEY = env.AGENTS_KEY;
 const ORIGIN = 'https://agents.test';
 
+/** 限流按 IP 分片,所以测试要自报一个固定 IP,否则和别的用例挤在兜底分片里。 */
+const IP = '203.0.113.7';
+
 const tryLogin = (key: string): Promise<Response> =>
   SELF.fetch(`${ORIGIN}/api/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': IP },
     body: JSON.stringify({ key }),
   });
 
@@ -35,8 +38,8 @@ function captureWebhook(): { sent: Record<string, unknown>[] } {
 }
 
 beforeEach(async () => {
-  await runInDurableObject(env.HUB.getByName('hub'), async (_i: Hub, state) => {
-    state.storage.sql.exec(`DELETE FROM login_fails`);
+  await runInDurableObject(env.LIMITER.getByName(`ip:${IP}`), async (_i: Limiter, state) => {
+    state.storage.sql.exec(`DELETE FROM fails`);
   });
 });
 
@@ -116,15 +119,14 @@ describe('消息内容', () => {
  */
 describe('失败状态机', () => {
   it('阈值内是 ok,跨过那一次是 justBlocked,之后一律 blocked', async () => {
-    await runInDurableObject(env.HUB.getByName('hub'), async (instance: Hub) => {
-      const note = (): string =>
-        (instance as unknown as { store: { noteLoginFailure: () => string } }).store.noteLoginFailure();
+    await runInDurableObject(env.LIMITER.getByName(`ip:${IP}`), async (instance: Limiter) => {
+      const note = (): Promise<string> => instance.note();
 
-      for (let i = 0; i < 9; i++) expect(note()).toBe('ok');
+      for (let i = 0; i < 9; i++) expect(await note()).toBe('ok');
       // 第 10 次跨过阈值:唯一会发通知的一次
-      expect(note()).toBe('justBlocked');
+      expect(await note()).toBe('justBlocked');
       // 之后无论打多少次,都不再是 justBlocked —— 一个请求换一条消息就是刷屏放大器
-      for (let i = 0; i < 20; i++) expect(note()).toBe('blocked');
+      for (let i = 0; i < 20; i++) expect(await note()).toBe('blocked');
     });
   });
 
