@@ -16,7 +16,7 @@ const hub = () => env.HUB.getByName('hub');
 /** 清空所有表,让每条用例从干净状态开始。 */
 beforeEach(async () => {
   await runInDurableObject(hub(), async (_i: Hub, state) => {
-    for (const t of ['events', 'sessions', 'devices', 'login_fails']) {
+    for (const t of ['events', 'sessions', 'devices']) {
       state.storage.sql.exec(`DELETE FROM ${t}`);
     }
   });

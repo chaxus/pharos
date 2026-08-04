@@ -28,10 +28,6 @@ const HISTORY_BYTE_BUDGET = 700_000;
 const EVENT_TEXT_CAP = 20_000;
 /** Rolling per-session cap so a long-lived session can't grow storage forever. */
 const EVENTS_PER_SESSION_CAP = 1500;
-/** Failed logins older than this stop counting toward the limit. */
-const LOGIN_WINDOW_MS = 10 * 60_000;
-const LOGIN_MAX_FAILS = 10;
-
 /** Index signature is required by SqlStorage's row generic. */
 interface StoredSessionRow extends Record<string, SqlStorageValue> {
   session_id: string;
@@ -43,15 +39,6 @@ interface StoredSessionRow extends Record<string, SqlStorageValue> {
   pending: string | null;
   profile: string | null;
 }
-
-/**
- * Outcome of a failed sign-in.
- *
- * `justBlocked` is separated from `blocked` so a notification can fire on the *transition*
- * only. Alerting on every attempt past the threshold would hand an unauthenticated caller
- * an amplifier: one request in, one chat message out, indefinitely.
- */
-export type LoginFailure = 'ok' | 'justBlocked' | 'blocked';
 
 /** Result of a history read: events plus whether older ones were dropped. */
 export interface History {
@@ -89,7 +76,6 @@ export class HubStorage {
         json TEXT NOT NULL,
         PRIMARY KEY (session_id, seq)
       );
-      CREATE TABLE IF NOT EXISTS login_fails (ts INTEGER NOT NULL);
     `);
     // SQLite has no ADD COLUMN IF NOT EXISTS, so each patch is attempted and its
     // "duplicate column" error swallowed. One statement per try: a batch would skip
@@ -300,30 +286,6 @@ export class HubStorage {
           ...(s.profile ? { profile: s.profile } : {}),
         })),
     }));
-  }
-
-  // ── Login rate limit ──────────────────────────────────────────────────
-  /**
-   * Record a failed login and report whether the limit is now reached.
-   *
-   * Persisted, not held in memory: with WebSocket hibernation the DO sleeps whenever it is
-   * idle and in-memory counters reset, which made an earlier version wave through a dozen
-   * wrong keys in a row.
-   *
-   * **It stops writing once blocked**, which is the difference between a nuisance and an
-   * outage. This is the only unauthenticated path that touches storage, so a flood of wrong
-   * keys lands here; row writes are the scarcest daily quota (100k on the free plan), and an
-   * unbounded one-write-per-guess would let a stranger exhaust it and take out the thing the
-   * writes are actually for — the session history. Past the threshold every further guess is
-   * a read, and the answer is 429 either way.
-   */
-  noteLoginFailure(): LoginFailure {
-    const now = Date.now();
-    this.sql.exec(`DELETE FROM login_fails WHERE ts < ?`, now - LOGIN_WINDOW_MS);
-    const fails = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM login_fails`).one().n;
-    if (fails >= LOGIN_MAX_FAILS) return 'blocked';
-    this.sql.exec(`INSERT INTO login_fails (ts) VALUES (?)`, now);
-    return fails + 1 >= LOGIN_MAX_FAILS ? 'justBlocked' : 'ok';
   }
 }
 

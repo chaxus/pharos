@@ -26,10 +26,19 @@
  * canonical link. The console at /app is noindex on every deployment, always.
  */
 import { Hub, type Env } from './hub.ts';
+import { Limiter } from './limiter.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
-export { Hub };
+import {
+  OWNER,
+  safeEqual,
+  currentUser,
+  mintSession,
+  sessionCookie,
+  hasLegacyCookie,
+  clearLegacyCookie,
+} from './auth.ts';
+export { Hub, Limiter };
 
-const COOKIE = 'agents_key';
 const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
 
 export default {
@@ -38,7 +47,9 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
-    if (url.pathname === '/api/me') return authed(request, env) ? new Response(null, { status: 204 }) : deny();
+    if (url.pathname === '/api/me') {
+      return (await currentUser(request, env)) ? new Response(null, { status: 204 }) : deny();
+    }
 
     if (url.pathname === '/ws') return ws(request, env, url);
 
@@ -50,22 +61,24 @@ export default {
     // The landing page — except for the owner, whose bookmark and installed PWA
     // both point at `/` and should still land in the console.
     if (url.pathname === '/') {
-      if (authed(request, env)) return Response.redirect(new URL('/app', url).toString(), 302);
+      if (await currentUser(request, env)) return Response.redirect(new URL('/app', url).toString(), 302);
       return landing(request, env, url);
     }
 
     const preview = url.pathname.match(PREVIEW_RE);
     if (preview) {
-      if (!authed(request, env)) return deny();
-      return tunnel(request, env, preview[1]!, Number(preview[2]!), (preview[3] ?? '/') + url.search);
+      const user = await currentUser(request, env);
+      if (!user) return deny();
+      return tunnel(request, env, user, preview[1]!, Number(preview[2]!), (preview[3] ?? '/') + url.search);
     }
 
     // Absolute-path requests from a previewed page (/assets/x.js, /@vite/client…)
     const ref = request.headers.get('Referer');
     if (ref) {
       const refMatch = new URL(ref).pathname.match(PREVIEW_RE);
-      if (refMatch && authed(request, env)) {
-        return tunnel(request, env, refMatch[1]!, Number(refMatch[2]!), url.pathname + url.search);
+      if (refMatch) {
+        const user = await currentUser(request, env);
+        if (user) return tunnel(request, env, user, refMatch[1]!, Number(refMatch[2]!), url.pathname + url.search);
       }
     }
 
@@ -154,23 +167,6 @@ function sitemap(env: Env): Response {
   return new Response(body, { headers: { 'content-type': 'application/xml; charset=utf-8' } });
 }
 
-function authed(request: Request, env: Env): boolean {
-  const cookie = request.headers.get('Cookie') ?? '';
-  const m = cookie.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  return !!m && safeEqual(decodeURIComponent(m[1]!), env.AGENTS_KEY);
-}
-
-/** Constant-time compare, so the key cannot be guessed a character at a time. */
-function safeEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i]! ^ bb[i]!;
-  return diff === 0;
-}
-
 async function login(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { key?: string } | null;
   // A correct key always gets in. Rate limiting must not lock the owner out:
@@ -179,7 +175,7 @@ async function login(request: Request, env: Env, ctx: ExecutionContext): Promise
     // One round trip, not two: this path is unauthenticated, so it is the one a flood
     // would target, and it should not cost more than it has to. Past the threshold,
     // answer 429 so automated guessing backs off.
-    const outcome = await hub(env).noteLoginFailure();
+    const outcome = await limiter(env, request).note();
     // Only the moment the limit is crossed is worth a message. Alerting on every attempt
     // past it would turn an unauthenticated endpoint into a chat-flooding amplifier.
     if (outcome === 'justBlocked') ctx.waitUntil(notifyBlocked(env, request));
@@ -189,33 +185,58 @@ async function login(request: Request, env: Env, ctx: ExecutionContext): Promise
   // waitUntil, not await: the webhook is a side channel and must not sit between the
   // user and their session, nor fail the sign-in when Lark is having a bad day.
   ctx.waitUntil(notifySignIn(env, request));
-  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
-  return new Response(null, {
-    status: 204,
-    headers: {
-      'Set-Cookie': `${COOKIE}=${encodeURIComponent(body.key)}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=31536000`,
-    },
-  });
+  const secure = new URL(request.url).protocol === 'https:';
+  // The browser gets a signed session, never the key itself — see auth.ts.
+  const headers = new Headers();
+  headers.append('Set-Cookie', sessionCookie(await mintSession(env.AGENTS_KEY, OWNER), secure));
+  if (hasLegacyCookie(request)) headers.append('Set-Cookie', clearLegacyCookie(secure));
+  return new Response(null, { status: 204, headers });
 }
 
-function ws(request: Request, env: Env, url: URL): Response | Promise<Response> {
+/**
+ * Per-IP limiter for the one unauthenticated path.
+ *
+ * Falls back to a single shared shard when the IP header is missing (local dev, odd proxies):
+ * degrading to the old global behaviour is safe, while trusting a spoofable header for
+ * sharding would hand every attacker their own fresh budget.
+ */
+function limiter(env: Env, request: Request): DurableObjectStub<Limiter> {
+  const ip = request.headers.get('cf-connecting-ip')?.trim();
+  return env.LIMITER.getByName(ip ? `ip:${ip}` : 'ip:unknown');
+}
+
+async function ws(request: Request, env: Env, url: URL): Promise<Response> {
   if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
   const role = url.searchParams.get('role');
   const headers = new Headers(request.headers);
+  let userId: string;
   if (role === 'cli') {
     if (!safeEqual(request.headers.get('x-agents-key') ?? '', env.AGENTS_KEY)) return deny();
     headers.delete('x-agents-key'); // consumed here; never forwarded to the DO
     headers.set('x-agents-role', 'cli');
+    // Still self-reported, and still only safe because the key *is* the tenant. Once devices
+    // carry their own tokens this comes from the token record instead — see the multi-tenant
+    // plan §4: within a tenant a device can currently claim to be another one.
     headers.set('x-agents-device', url.searchParams.get('device') ?? 'unknown');
     headers.set('x-agents-name', url.searchParams.get('name') ?? '');
+    userId = OWNER;
   } else {
-    if (!authed(request, env)) return deny();
+    const user = await currentUser(request, env);
+    if (!user) return deny();
     headers.set('x-agents-role', 'web');
+    userId = user;
   }
-  return hub(env).fetch(new Request(request.url, { headers }));
+  return hub(env, userId).fetch(new Request(request.url, { headers }));
 }
 
-async function tunnel(request: Request, env: Env, deviceId: string, port: number, path: string): Promise<Response> {
+async function tunnel(
+  request: Request,
+  env: Env,
+  userId: string,
+  deviceId: string,
+  port: number,
+  path: string,
+): Promise<Response> {
   const headers: Record<string, string> = {};
   for (const [k, v] of request.headers) {
     // Host and Cookie are not forwarded: the target is a local dev server
@@ -227,7 +248,7 @@ async function tunnel(request: Request, env: Env, deviceId: string, port: number
   }
   let res: { status: number; headers: Record<string, string>; bodyB64: string };
   try {
-    res = await hub(env).tunnel(deviceId, port, request.method, path, headers, bodyB64);
+    res = await hub(env, userId).tunnel(deviceId, port, request.method, path, headers, bodyB64);
   } catch {
     return new Response('preview tunnel timed out (is the device online? right port?)', { status: 504 });
   }
@@ -245,8 +266,16 @@ async function tunnel(request: Request, env: Env, deviceId: string, port: number
   return new Response(unb64(res.bodyB64), { status: res.status, headers: out });
 }
 
-function hub(env: Env): DurableObjectStub<Hub> {
-  return env.HUB.getByName('hub');
+/**
+ * The Hub for one tenant.
+ *
+ * ⚠️ OWNER keeps the bare name `'hub'`. A Durable Object's name *is* its identity, so
+ * renaming it points at a brand-new, empty instance — every existing deployment's session
+ * history would still be on disk with nothing routing to it. Keeping the old name is a
+ * zero-migration path; real users get `u:<id>` and start empty anyway.
+ */
+function hub(env: Env, userId: string): DurableObjectStub<Hub> {
+  return env.HUB.getByName(userId === OWNER ? 'hub' : `u:${userId}`);
 }
 
 function deny(): Response {

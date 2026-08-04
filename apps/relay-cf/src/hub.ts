@@ -8,8 +8,9 @@
  * Persistence lives in storage.ts. Events are both fanned out to every browser
  * and appended to the log, so a page can replay history at any time.
  *
- * One instance on purpose: this is a single-user product (the shared key *is*
- * the identity), so there is no cross-tenant fan-out to design for.
+ * One instance per tenant: the Worker resolves who is asking and routes to their Hub, so
+ * everything in here is already scoped to one account and never has to say so. Today there
+ * is exactly one tenant (OWNER, proven by the shared key) — see auth.ts.
  */
 import { DurableObject } from 'cloudflare:workers';
 import {
@@ -23,11 +24,14 @@ import {
   type SessionStatus,
 } from '@alixex/agents-protocol';
 import { deferred, withTimeout } from 'ranuts/utils';
-import { HubStorage, type LoginFailure } from './storage.ts';
+import { HubStorage } from './storage.ts';
+import type { Limiter } from './limiter.ts';
 
 export interface Env {
   ASSETS: Fetcher;
   HUB: DurableObjectNamespace<Hub>;
+  /** Login rate limiting, sharded by client IP. Separate because login precedes identity. */
+  LIMITER: DurableObjectNamespace<Limiter>;
   AGENTS_KEY: string;
   /**
    * Public URL of this deployment, e.g. https://agents.example.com. Optional and
@@ -366,19 +370,6 @@ export class Hub extends DurableObject<Env> {
       message: 'tunnel timeout',
       onTimeout: () => this.pendingHttp.delete(reqId),
     });
-  }
-
-  // ── Login rate limit (called over RPC by the Worker) ───────────────────
-  /**
-   * Record a failed login and report whether the limit is now reached — in **one** round trip.
-   *
-   * This is the most expensive unauthenticated path in the whole app, so it is the one an
-   * attacker would flood. It used to be two RPCs (note, then check), which meant every wrong
-   * guess cost two Durable Object requests: the rate limiter was amplifying the cost of the
-   * abuse it exists to discourage.
-   */
-  async noteLoginFailure(): Promise<LoginFailure> {
-    return this.store.noteLoginFailure();
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────
