@@ -209,6 +209,19 @@ export type WebToRelayCtl =
 // ── Relay → browser ─────────────────────────────────────────────────────────
 export type RelayToWebCtl =
   | { t: 'snapshot'; devices: DeviceSummary[] }
+  /**
+   * One session changed — sent instead of a whole snapshot on every status change.
+   *
+   * A snapshot re-reads every device and the newest 50 sessions; a status change already
+   * knows which single session moved, so re-reading the rest is work the relay does purely
+   * to tell the browser things it already has. Row reads are the scarcest thing a Durable
+   * Object spends, and status changes are the most frequent trigger there is.
+   *
+   * Browsers merge by sessionId: replace when present, insert when not, so this doubles as
+   * the "a session just appeared" signal. `snapshot` remains authoritative and still
+   * arrives on connect and whenever a device goes on- or offline.
+   */
+  | { t: 'sess.update'; deviceId: string; session: SessionSummary }
   | { t: 'sess.event'; deviceId: string; sessionId: string; cwd: string; event: SessionEvent }
   // truncated = history was too long, only the tail was sent
   | { t: 'sess.history'; sessionId: string; events: SessionEvent[]; truncated?: boolean }

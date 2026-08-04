@@ -170,6 +170,35 @@ export class HubStorage {
     );
   }
 
+  /**
+   * One session row, for a `sess.update` delta.
+   *
+   * Deliberately not `snapshot()` filtered down: this reads a single row by primary key,
+   * where a snapshot reads every device plus the newest 50 sessions. Status changes are the
+   * most frequent event there is, so the difference is most of this object's read budget.
+   */
+  sessionSummary(sessionId: string): SessionSummary | null {
+    const rows = this.sql
+      .exec<StoredSessionRow>(
+        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile
+         FROM sessions WHERE session_id = ?`,
+        sessionId,
+      )
+      .toArray();
+    const s = rows[0];
+    if (!s) return null;
+    return {
+      sessionId: s.session_id,
+      deviceId: s.device_id,
+      cwd: s.cwd,
+      title: s.title,
+      status: s.status as SessionStatus,
+      updatedAt: s.updated_at,
+      pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
+      ...(s.profile ? { profile: s.profile } : {}),
+    };
+  }
+
   sessionCwd(sessionId: string): string {
     const rows = this.sql.exec<{ cwd: string }>(`SELECT cwd FROM sessions WHERE session_id = ?`, sessionId).toArray();
     return rows[0]?.cwd ?? '';

@@ -61,6 +61,10 @@ const TUNNEL_TIMEOUT_MS = 20_000;
 const MAX_PENDING_DEV = 64;
 /** CLI reconnect backoff tops out at 30s; wait twice that before declaring sessions dead. */
 const OFFLINE_GRACE_MS = 75_000;
+/** How stale a session's `updated_at` may get before it is worth another row write. */
+const TOUCH_INTERVAL_MS = 10_000;
+/** Ceiling on the throttle map, for the same reason as pendingDev: it is keyed by session id. */
+const MAX_TOUCH_TRACKED = 200;
 
 export class Hub extends DurableObject<Env> {
   private readonly store: HubStorage;
@@ -72,6 +76,8 @@ export class Hub extends DurableObject<Env> {
    * query and never answers would otherwise leave an entry behind every time.
    */
   private pendingDev = new Map<string, WebSocket>();
+  /** sessionId → when `updated_at` was last persisted. Memory-only; see shouldTouch. */
+  private lastTouch = new Map<string, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -212,13 +218,48 @@ export class Hub extends DurableObject<Env> {
     this.store.createSession(sessionId, deviceId, cwd, event.kind === 'user' ? event.text.slice(0, 80) : '(session)');
 
     const { status, pending } = statusFromEvent(stored);
-    if (status !== null) this.store.setSessionStatus(sessionId, status, pending);
-    else this.store.touchSession(sessionId, Date.now());
+    if (status !== null) {
+      this.store.setSessionStatus(sessionId, status, pending);
+      // That statement wrote updated_at too, so the throttle clock restarts here.
+      this.noteTouched(sessionId);
+    } else if (this.shouldTouch(sessionId)) {
+      this.store.touchSession(sessionId, Date.now());
+    }
     if (stored.kind === 'user') this.store.titleFromFirstMessage(sessionId, stored.text);
 
     this.broadcastWeb({ t: 'sess.event', deviceId, sessionId, cwd, event: stored });
-    // Status changes drive the colour dots on the board.
-    if (status !== null) this.broadcastSnapshot();
+    // Status changes drive the colour dots on the board — but only this session moved,
+    // so send the one row rather than re-reading every device and 50 sessions.
+    if (status !== null) {
+      const session = this.store.sessionSummary(sessionId);
+      if (session) this.broadcastWeb({ t: 'sess.update', deviceId, session });
+    }
+  }
+
+  /**
+   * Whether `updated_at` has drifted far enough to be worth a row write.
+   *
+   * It feeds only the board's `ORDER BY updated_at DESC` and a relative timestamp, so a few
+   * seconds of drift is invisible — while writing it on *every* event spent about a third of
+   * this object's entire write budget on a column nobody reads precisely.
+   *
+   * Memory-only, and correct when it is lost: hibernation clears the map, the next event
+   * writes once, and the clock restarts. The cap is the same reasoning as pendingDev —
+   * a map keyed by session id would otherwise grow for as long as the object lives.
+   */
+  private shouldTouch(sessionId: string): boolean {
+    const last = this.lastTouch.get(sessionId);
+    if (last !== undefined && Date.now() - last < TOUCH_INTERVAL_MS) return false;
+    this.noteTouched(sessionId);
+    return true;
+  }
+
+  private noteTouched(sessionId: string): void {
+    if (this.lastTouch.size >= MAX_TOUCH_TRACKED && !this.lastTouch.has(sessionId)) {
+      const oldest = this.lastTouch.keys().next().value;
+      if (oldest !== undefined) this.lastTouch.delete(oldest);
+    }
+    this.lastTouch.set(sessionId, Date.now());
   }
 
   // ── Messages from a browser ───────────────────────────────────────────
