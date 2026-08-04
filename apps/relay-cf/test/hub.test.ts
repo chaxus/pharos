@@ -147,6 +147,114 @@ describe('会话历史', () => {
   });
 });
 
+/**
+ * 行读写是 DO 最稀缺的额度,而这两处优化**失效时都是静默的**:
+ * 节流没生效只是账单变贵,增量丢了则是看板状态卡住。所以都要钉死。
+ */
+describe('写入与读取节流', () => {
+  /** updated_at 的当前值,用来判断"到底写没写"。 */
+  const readUpdatedAt = async (id: string): Promise<number> => {
+    let v = 0;
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      v = state.storage.sql
+        .exec<{ updated_at: number }>(`SELECT updated_at FROM sessions WHERE session_id = ?`, id)
+        .one().updated_at;
+    });
+    return v;
+  };
+
+  it('**状态没变的事件不再每条都写 updated_at** —— 这曾占掉约三分之一的写入预算', async () => {
+    await seedEvents('s-touch', [textEvent('first')]);
+    const first = await readUpdatedAt('s-touch');
+    expect(first).toBeGreaterThan(0);
+
+    // 节流窗口是 10s,所以紧接着的事件不该再落一次写
+    await settle();
+    await seedEvents('s-touch', [textEvent('second'), textEvent('third')]);
+    expect(await readUpdatedAt('s-touch')).toBe(first);
+  });
+
+  it('节流只挡写入,事件本身照常入库 —— 别把省钱做成丢数据', async () => {
+    await seedEvents('s-keep', [textEvent('a'), textEvent('b'), textEvent('c')]);
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const n = state.storage.sql
+        .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE session_id = 's-keep'`)
+        .one().n;
+      expect(n).toBe(3);
+    });
+  });
+
+  it('**改状态的事件仍然立刻落库** —— 否则看板会停在旧状态', async () => {
+    await seedEvents('s-status', [textEvent('working'), { kind: 'status', status: 'waiting', ts: Date.now() }]);
+    await runInDurableObject(hub(), async (_i: Hub, state) => {
+      const row = state.storage.sql
+        .exec<{ status: string }>(`SELECT status FROM sessions WHERE session_id = 's-status'`)
+        .one();
+      expect(row.status).toBe('waiting');
+    });
+  });
+
+  it('sessionSummary 单行读出的内容和 snapshot 里那条一致', async () => {
+    await seedEvents('s-one', [textEvent('x'), { kind: 'status', status: 'done', ts: Date.now() }]);
+    await runInDurableObject(hub(), async (instance: Hub, _state) => {
+      const store = (instance as unknown as { store: { sessionSummary: (id: string) => unknown } }).store;
+      const one = store.sessionSummary('s-one') as { sessionId: string; status: string } | null;
+      expect(one?.sessionId).toBe('s-one');
+      expect(one?.status).toBe('done');
+      expect(store.sessionSummary('does-not-exist')).toBeNull();
+    });
+  });
+});
+
+describe('状态变化推增量', () => {
+  it('**状态变化发 sess.update 而不是整份 snapshot** —— 每次重读 50 行是最大的读取来源', async () => {
+    const { ws, frames } = await openWebSocket();
+    await settle();
+    frames.length = 0; // 丢掉连接时那份 snapshot
+
+    await seedEvents('s-delta', [{ kind: 'status', status: 'waiting', ts: Date.now() }]);
+    await settle();
+
+    const update = frames.find((f) => f.t === 'sess.update');
+    if (update?.t !== 'sess.update') throw new Error('没收到 sess.update');
+    expect(update.session.sessionId).toBe('s-delta');
+    expect(update.session.status).toBe('waiting');
+    expect(update.deviceId).toBe('dev-1');
+    // 关键:这一路不应再广播全量快照
+    expect(frames.some((f) => f.t === 'snapshot')).toBe(false);
+    ws.close();
+  });
+
+  it('不改状态的事件不发 sess.update,只发 sess.event', async () => {
+    const { ws, frames } = await openWebSocket();
+    await settle();
+    frames.length = 0;
+
+    await seedEvents('s-plain', [textEvent('just text')]);
+    await settle();
+
+    expect(frames.some((f) => f.t === 'sess.event')).toBe(true);
+    expect(frames.some((f) => f.t === 'sess.update')).toBe(false);
+    ws.close();
+  });
+
+  it('设备上下线仍然广播全量 snapshot —— 那时确实有多行变了', async () => {
+    const { ws, frames } = await openWebSocket();
+    await settle();
+    frames.length = 0;
+
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-snap`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    cli.webSocket!.accept();
+    await settle();
+
+    expect(frames.some((f) => f.t === 'snapshot')).toBe(true);
+    ws.close();
+    cli.webSocket!.close();
+  });
+});
+
 describe('设备在线状态', () => {
   it('CLI 连上后设备出现在快照里且在线', async () => {
     const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-a&name=Mac`, {

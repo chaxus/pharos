@@ -143,6 +143,22 @@ export function createStore() {
         }
         break;
       }
+      // One session moved. Merge by id — replace when present, insert when not — so this
+      // also covers "a session just appeared" without waiting for the next full snapshot.
+      case 'sess.update': {
+        setDevices(
+          devices().map((d) => {
+            if (d.id !== msg.deviceId) return d;
+            const rest = d.sessions.filter((s) => s.sessionId !== msg.session.sessionId);
+            // Newest first, matching the order a snapshot arrives in.
+            return { ...d, sessions: [msg.session, ...rest].sort((a, b) => b.updatedAt - a.updatedAt) };
+          }),
+        );
+        if (sess()?.sessionId === msg.session.sessionId) {
+          setWorking(msg.session.status === 'running' ? 'run' : msg.session.status === 'waiting' ? 'perm' : null);
+        }
+        break;
+      }
       case 'sess.event':
         if (sess()?.sessionId === msg.sessionId) appendEvent(msg.event);
         break;
