@@ -133,8 +133,9 @@ generous.** There is no service here to run. Everyone deploys their own relay to
 Cloudflare account and runs the CLI on their own machines; a fork's traffic is billed to the
 fork. Nobody's usage lands on anybody else's bill, and no data passes through a third party.
 
-For **your own** deployment, it is a single-user tool and the free plan is sized for many
-multiples of that:
+For **your own** deployment, the free plan is sized for many multiples of one account's real
+usage — see [`changelog/2026-08-09-communication-transport.md`](./changelog/2026-08-09-communication-transport.md)
+for how that holds up as the number of accounts on one deployment grows.
 
 | Resource                | Free plan per day         | What a day of real use looks like               |
 | ----------------------- | ------------------------- | ----------------------------------------------- |
@@ -148,6 +149,10 @@ console's own JS, CSS and icons stay on that free path rather than becoming bill
 invocations.
 
 ### Nobody else can use your deployment
+
+This section describes the default key-only mode. (With GitHub sign-in on, isolation comes
+from routing instead — each account's data lives in its own storage, unreachable by any other
+account's session regardless of who finds the URL. Both modes can be on at once.)
 
 Not "shouldn't" — **cannot**. The console, the WebSocket and the preview tunnel all return
 `401` without your `AGENTS_KEY`; a stranger who finds the URL gets the landing page and
@@ -233,9 +238,15 @@ Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 
 ## Security
 
-- Access is a single shared key, `AGENTS_KEY` (a single-user product — no OIDC, on purpose):
-  the browser exchanges it for an HttpOnly cookie, the CLI sends it in an `x-agents-key`
-  header, and comparisons are constant-time.
+- Access is a single shared key, `AGENTS_KEY`, by default: the browser exchanges it for an
+  HttpOnly cookie, the CLI sends it in an `x-agents-key` header, and comparisons are
+  constant-time. This is what keeps a fork deployable with one command — no identity
+  provider to register, no account system to run.
+- Optionally, sign in with GitHub through a shared identity service instead. Each account
+  gets its own devices and history, routed to its own storage rather than filtered out of a
+  shared one — isolation is structural, not a permission check that could be missed. Off by
+  default, and the shared key keeps working when it's on, so a fork never has to choose.
+  **In progress** — design in [`changelog/2026-08-09-github-login-cli-pairing.md`](./changelog/2026-08-09-github-login-cli-pairing.md).
 - Devices only ever connect **outbound**: no inbound port, no public IP, no tunnel.
 - Key hygiene: `.dev.vars`, `*.local.*`, `.agents-key.local` and `wrangler.local.jsonc` are
   gitignored and must never be committed.

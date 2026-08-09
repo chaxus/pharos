@@ -34,11 +34,14 @@ pnpm --filter @agents/relay-cf test  # 先 vite build 再跑(有用例读构建�
 
 ## 鉴权模型
 
-单一共享密钥 `AGENTS_KEY`(自用产品，故意不上 OIDC，见 2026-08-02-pivot-to-cloudflare §2.3):
+默认单一共享密钥 `AGENTS_KEY`(见 2026-08-02-pivot-to-cloudflare §2.3):
 
 - 网页：`POST /api/login` 换 HttpOnly cookie，之后 WS / 预览隧道全靠 cookie
 - 设备 CLI：WS 走 **`x-agents-key` 请求头**(不是查询串——URL 会进请求日志)
 - 比较用常数时间，防时序侧信道
+
+可选：接共享身份服务走 GitHub 登录，`AUTH_PUBLIC_KEY` 配了才开，两种鉴权可以同时存在。
+见 `changelog/2026-08-09-github-login-cli-pairing.md`。
 
 ## 收录 (逐部署 opt-in，默认关)
 
