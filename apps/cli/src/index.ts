@@ -8,8 +8,11 @@
  *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
  * Config lives in ~/.config/agents/config.json:
- *   { url, key, name?, projects?, profiles? }
- * Created interactively on first run; AGENTS_URL / AGENTS_KEY override it.
+ *   { url, key?, deviceToken?, name?, projects?, profiles? }
+ * Created interactively on first run; AGENTS_URL / AGENTS_KEY / AGENTS_TOKEN override it.
+ * `agents login` (device authorization grant, on deployments that offer GitHub sign-in)
+ * writes deviceToken instead of asking for key; either credential connects, token wins if
+ * both are present.
  *
  * Note what is *not* in there: anything about permissions, tools or memory. A session
  * dispatched from a phone is an ordinary local session, governed entirely by this machine's
@@ -57,7 +60,10 @@ const TUNNEL_BODY_LIMIT = 750_000;
 
 interface Config {
   url: string;
-  key: string;
+  /** Shared-secret credential. Either this or deviceToken must be present — never neither. */
+  key?: string;
+  /** Written by `agents login`. Takes priority over key — see connect(). */
+  deviceToken?: string;
   name?: string;
   projects?: string[];
   /** Named provider/model presets offered when dispatching; see profiles.ts. */
@@ -97,25 +103,31 @@ async function loadConfig(): Promise<Config> {
   }
   if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
   if (process.env.AGENTS_KEY) cfg.key = process.env.AGENTS_KEY;
+  if (process.env.AGENTS_TOKEN) cfg.deviceToken = process.env.AGENTS_TOKEN;
 
-  if (!cfg.url || !cfg.key) {
+  if (!cfg.url || (!cfg.key && !cfg.deviceToken)) {
     // Never prompt where nobody can answer. Under launchd stdin is /dev/null,
     // and a script or another agent has no one at the keyboard either: asking
     // there does not fail, it hangs forever ("connected but gets no tasks").
     if (!process.stdin.isTTY) {
       console.error(
         `Not configured and stdin is not a terminal, so there is nobody to ask.\n` +
-          `Set AGENTS_URL and AGENTS_KEY in the environment, or run \`agents\` once interactively to write ${CONFIG_PATH}.`,
+          `Set AGENTS_URL and AGENTS_KEY (or AGENTS_TOKEN) in the environment, or run \`agents\` — ` +
+          `or \`agents login\`, on a deployment that offers it — once interactively to write ${CONFIG_PATH}.`,
       );
       process.exit(EXIT.CONFIG);
     }
     console.log(`agents first-run setup (writes ${CONFIG_PATH})`);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://agents.xxx.workers.dev): ')).trim();
-    cfg.key = cfg.key || (await rl.question('Access key (AGENTS_KEY): ')).trim();
+    // Only ask for a key if login hasn't already supplied a device token — asking here for
+    // something `agents login` already solved would be the tool contradicting itself.
+    if (!cfg.key && !cfg.deviceToken) {
+      cfg.key = (await rl.question('Access key (AGENTS_KEY): ')).trim();
+    }
     rl.close();
-    if (!cfg.url || !cfg.key) {
-      console.error('Both the URL and the key are required');
+    if (!cfg.url || (!cfg.key && !cfg.deviceToken)) {
+      console.error('A relay URL and either an access key or a device token are required');
       process.exit(EXIT.CONFIG);
     }
     writeConfigFile(CONFIG_PATH, cfg);
@@ -179,6 +191,106 @@ function uninstallDaemon(): void {
   console.log('Background service removed');
 }
 
+// ── `agents login`: device authorization grant (RFC 8628) ──────────────────
+// The device (this CLI) never sees a GitHub credential. It gets a short code, a human
+// approves it somewhere already signed in, and the device redeems a long code it held
+// privately the whole time for a token of its own. See the relay's api.ts for the other
+// half of this exchange, and changelog/2026-08-09-github-login-cli-pairing.md for why.
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Best-effort only. Headless machines, SSH sessions and CI have no handler for this and
+ * that's fine — the link printed to stdout is the real fallback, not this.
+ */
+function tryOpenBrowser(url: string): void {
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
+  try {
+    execSync(`${cmd} ${JSON.stringify(url)}`, { stdio: 'ignore' });
+  } catch {
+    /* no browser handler here — the printed link is what the person actually uses */
+  }
+}
+
+interface DeviceCodeStart {
+  deviceCode: string;
+  userCode: string;
+  verifyUrl: string;
+  interval: number;
+  expiresIn: number;
+}
+
+async function loginCommand(): Promise<void> {
+  let cfg: Partial<Config> = readJsonFile<Partial<Config>>(CONFIG_PATH) ?? {};
+  if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
+
+  if (!cfg.url) {
+    if (!process.stdin.isTTY) {
+      console.error(`No relay URL configured and stdin is not a terminal.\nSet AGENTS_URL, or run \`agents\` once interactively first.`);
+      process.exit(EXIT.CONFIG);
+    }
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    cfg.url = (await rl.question('Relay URL (e.g. https://agents.example.com): ')).trim();
+    rl.close();
+    if (!cfg.url) {
+      console.error('A relay URL is required');
+      process.exit(EXIT.CONFIG);
+    }
+  }
+
+  const base = cfg.url.replace(/\/$/, '');
+  const deviceName = cfg.name || hostname().replace(/\.local$/, '');
+
+  const startRes = await fetch(`${base}/api/device/code`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: deviceName }),
+  });
+  if (!startRes.ok) {
+    // 429 here means this machine's IP has been flooding the endpoint, not a config problem —
+    // worth naming, since "pairing failed" alone would send someone straight to their firewall.
+    const why = startRes.status === 429 ? ' (too many attempts from this network — wait and retry)' : '';
+    console.error(`Could not start pairing: ${startRes.status}${why}. Is the relay URL right?`);
+    process.exit(EXIT.ERROR);
+  }
+  const start = (await startRes.json()) as DeviceCodeStart;
+
+  console.log(`\nApprove "${deviceName}" here:\n\n  ${start.verifyUrl}\n`);
+  console.log(`(code: ${start.userCode} — shown on the approval page too, just for cross-checking)`);
+  tryOpenBrowser(start.verifyUrl);
+  console.log(`\nWaiting for approval (expires in ${Math.round(start.expiresIn / 60)} min)…`);
+
+  const deadline = Date.now() + start.expiresIn * 1000;
+  const intervalMs = Math.max(start.interval, 1) * 1000;
+
+  while (Date.now() < deadline) {
+    await sleep(intervalMs);
+    const tokenRes = await fetch(`${base}/api/device/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ deviceCode: start.deviceCode }),
+    });
+    if (tokenRes.status === 202) continue; // still waiting on a human — not a failure, see api.ts
+
+    if (tokenRes.status === 200) {
+      const claimed = (await tokenRes.json()) as { token: string; deviceId: string; userId: string };
+      // deviceToken added, key left alone rather than deleted: switching back to the shared
+      // key (or a different login) later is then a config edit, not a re-run of setup.
+      const next: Partial<Config> = { ...cfg, deviceToken: claimed.token };
+      writeConfigFile(CONFIG_PATH, next);
+      console.log(`\nLinked to ${claimed.userId}.`);
+      console.log(`Saved ${CONFIG_PATH} — run \`agents\` to connect.`);
+      process.exit(EXIT.OK);
+    }
+
+    const body = (await tokenRes.json().catch(() => ({}))) as { status?: string; error?: string };
+    console.error(`\nPairing did not succeed: ${body.error ?? body.status ?? tokenRes.status}`);
+    process.exit(EXIT.ERROR);
+  }
+  console.error('\nCode expired before it was approved. Run `agents login` again.');
+  process.exit(EXIT.ERROR);
+}
+
 // ── Dispatch ──────────────────────────────────────────────────────────────
 // Everything except `run` answers and exits, so scripts can ask questions
 // (is it configured? is the service installed?) without starting an agent.
@@ -207,6 +319,11 @@ switch (args.command) {
   case 'uninstall':
     uninstallDaemon();
     process.exit(EXIT.OK);
+  case 'login':
+    // Every path through loginCommand() ends in process.exit() — success, a rejected/expired
+    // code, or a network error are all reported and exited from inside it, never returned.
+    await loginCommand();
+    process.exit(EXIT.ERROR); // unreachable in practice; here so a future bug fails loud, not by falling into loadConfig()
   case 'run':
     break; // fall through to the agent loop below
 }
@@ -288,9 +405,12 @@ let heartbeat: ReturnType<typeof setInterval> | null = null;
 
 function connect(): void {
   const base = config.url.replace(/^http/, 'ws').replace(/\/$/, '');
-  // Key goes in a header, not the query string: URLs end up in request logs
+  // Key or token goes in a header, not the query string: URLs end up in request logs.
+  // Token wins when both are set — a login supersedes the shared key it followed, and the
+  // relay derives deviceId from the token record rather than trusting the query string here.
   const q = new URLSearchParams({ role: 'cli', device: DEVICE_ID, name: DEVICE_NAME });
-  const sock = new WebSocket(`${base}/ws?${q}`, { headers: { 'x-agents-key': config.key } });
+  const headers = config.deviceToken ? { 'x-agents-token': config.deviceToken } : { 'x-agents-key': config.key! };
+  const sock = new WebSocket(`${base}/ws?${q}`, { headers });
   ws = sock;
 
   sock.on('open', () => {
