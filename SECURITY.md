@@ -16,15 +16,15 @@ agents 让一个远程网页在你的机器上启动编码 agent，而 agent 能
 
 | 边界            | 保障                                                                             |
 | --------------- | -------------------------------------------------------------------------------- |
-| 浏览器 → 中转   | 单一共享密钥 `AGENTS_KEY`，换成 HttpOnly + SameSite=Lax cookie；WSS/TLS          |
+| 浏览器 → 中转   | 默认单一共享密钥 `AGENTS_KEY`，换成 HttpOnly + SameSite=Lax cookie；WSS/TLS；可选 GitHub 登录见下 |
 | 设备 CLI → 中转 | 同一把密钥走 `x-agents-key` 请求头（**不放查询串**，URL 会进日志）；常数时间比较 |
 | 中转 → 设备     | 设备只做**出站**连接：没有入站端口、不用公网 IP、不用隧道软件                    |
 | 中转存储        | DO SQLite 存会话事件；有损且有上限（每会话 1500 条、单条 2 万字符）              |
 | agent 的权限    | 完全由**这台机器自己的 claude 配置**决定；agents 不加也不减（见下）              |
 
-## 认证模型：一把密钥就是全部
+## 认证模型：默认一把密钥，可选 GitHub 多账号
 
-这是刻意的取舍——单人自用的工具，不上 OIDC。代价必须说清楚：
+默认模式（`AUTH_PUBLIC_KEY` 未配置时，fork 出来的样子）：
 
 - **`AGENTS_KEY` 就是身份。** 拿到它的人能看到你所有机器、读会话历史、派新任务、
   批准工具调用、导出日志、通过预览隧道访问你机器上的 `localhost`。
@@ -33,6 +33,17 @@ agents 让一个远程网页在你的机器上启动编码 agent，而 agent 能
   `wrangler secret put AGENTS_KEY` 然后重新配置每台设备的 CLI。
 - 生成方式：`openssl rand -hex 16`（128 位，不可穷举）。
   别用容易记的字符串，别贴进 issue、截图、聊天记录或任何共享配置。
+
+可选模式（配了 `AUTH_PUBLIC_KEY`，通过共享身份服务走 GitHub 登录，见
+`changelog/2026-08-09-github-login-cli-pairing.md`）：
+
+- 身份由独立的 `chaxus/auth` 服务用 Ed25519 签发，这个 Worker 只验证公钥签名，不持有能
+  签发身份的密钥——被攻破也伪造不出新账号。
+- **有多用户、有按设备吊销**：`DELETE /api/devices/:id` 吊销单台设备，不影响账号下其他设备；
+  `DELETE /api/account` 注销整个账号，Directory 记录和该账号的 Hub 存储一起真删。
+- 隔离靠路由，不靠过滤：每个账号路由到自己的 Hub DO 实例，物理上没有代码路径能碰到别的账号
+  ——见 `test/isolation.test.ts`。
+- 两种模式可以同时开着：AGENTS_KEY 一直有效，不因为开了 GitHub 登录就失效。
 
 ## 权限：只有一份配置
 
