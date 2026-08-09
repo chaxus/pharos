@@ -34,6 +34,8 @@ const en = {
   'login.placeholder': 'Key',
   'login.submit': 'Enter',
   'login.wrongKey': 'Wrong key',
+  'login.or': 'or',
+  'login.github': 'Sign in with GitHub',
 
   // Consent gate — shown once per browser, before any data is sent
   'consent.title': 'Before you continue',
@@ -168,6 +170,8 @@ const zhCN: Record<MsgKey, string> = {
   'login.placeholder': '密钥',
   'login.submit': '进入',
   'login.wrongKey': '密钥不对',
+  'login.or': '或',
+  'login.github': '用 GitHub 登录',
 
   // Consent gate — 每个浏览器只弹一次,在发送任何数据之前
   'consent.title': '开始之前',

@@ -122,6 +122,7 @@ export function mountApp(): void {
 
     container.replaceChildren(root.build());
     wireImperativeBits(store);
+    void store.loadConfig();
     void store.restoreSession();
 
     return dispose;
