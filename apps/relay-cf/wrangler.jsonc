@@ -18,6 +18,16 @@
 // WAF 和速率限制规则是按 zone 生效的,`*.workers.dev` 不是你的 zone——留着它就等于
 // 留了一个绕过所有防护规则的入口,你在自定义域名上配的限流对它一概无效。
 // 见 README 的「有人一直爆破怎么办」。
+//
+// 要打开 GitHub 登录(可选,默认关闭,详见 changelog/2026-08-09-github-login-cli-pairing.md):
+// 部署一份 `chaxus/auth` 身份服务、`npm run keys` 拿到公钥,在 wrangler.local.jsonc 里加
+//   "vars": { "AUTH_PUBLIC_KEY": "<身份服务给的公钥,base64,不是密钥不用 wrangler secret>" }
+// 不加这个 var,GitHub 登录路径完全不存在——只有 AGENTS_KEY 一种身份,现有行为不变。
+//
+// 开了 GitHub 登录之后,新账号数量默认封顶 20(accounts.ts 的 DEFAULT_MAX_USERS,邀请制阶段
+// 的数量级,不是打算公开注册的数量)。要改:
+//   "vars": { "MAX_USERS": "50" }
+// 已注册过的账号不受这条限制,只影响"从没见过的账号"能不能首次登录成功。
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "agents",
@@ -48,12 +58,16 @@
       // 多账号之后没有"该路由到哪个 Hub"这个答案。按客户端 IP 分片,
       // 于是一个人被限流不再殃及其他人。见 src/limiter.ts。
       { "name": "LIMITER", "class_name": "Limiter" },
+      // 账号 / 设备 / 配对码。**一个实例**,不是 D1——理由见 src/directory.ts 顶部：
+      // D1 要 `wrangler d1 create` 再把 id 填进配置,而"fork 一条命令部署"是硬约束。
+      { "name": "DIRECTORY", "class_name": "Directory" },
     ],
   },
   // migration 是**追加**的,不能改写 v1——已部署的实例按 tag 记录自己走到哪一步了。
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Hub"] },
     { "tag": "v2", "new_sqlite_classes": ["Limiter"] },
+    { "tag": "v3", "new_sqlite_classes": ["Directory"] },
   ],
   "observability": { "enabled": true },
 }

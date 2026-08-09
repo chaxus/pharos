@@ -26,13 +26,25 @@ import {
 import { deferred, withTimeout } from 'ranuts/utils';
 import { HubStorage } from './storage.ts';
 import type { Limiter } from './limiter.ts';
+import type { Directory } from './directory.ts';
 
 export interface Env {
   ASSETS: Fetcher;
   HUB: DurableObjectNamespace<Hub>;
   /** Login rate limiting, sharded by client IP. Separate because login precedes identity. */
   LIMITER: DurableObjectNamespace<Limiter>;
+  /** Accounts, devices and pairing codes. One instance — see directory.ts. */
+  DIRECTORY: DurableObjectNamespace<Directory>;
   AGENTS_KEY: string;
+  /**
+   * Base64 Ed25519 public key (raw, not PKCS8/SPKI) of the shared identity service
+   * (`chaxus/auth`). Unset by default — GitHub sign-in is off, only AGENTS_KEY works.
+   * Not a secret: a public key gives no way to mint sessions, only verify them.
+   * See `changelog/2026-08-09-github-login-cli-pairing.md`.
+   */
+  AUTH_PUBLIC_KEY?: string;
+  /** Cap on distinct registered accounts. See accounts.ts for the default when unset. */
+  MAX_USERS?: string;
   /**
    * Public URL of this deployment, e.g. https://agents.example.com. Optional and
    * unset by default: it controls whether the landing page may be indexed (see the
@@ -370,6 +382,25 @@ export class Hub extends DurableObject<Env> {
       message: 'tunnel timeout',
       onTimeout: () => this.pendingHttp.delete(reqId),
     });
+  }
+
+  /**
+   * Account deletion, the real kind — called over RPC when a user deletes their account.
+   * `deleteAll()` drops every table this instance owns (sessions, events, everything the
+   * multi-tenant plan §11 calls out as data this deployment holds in trust); there's nothing
+   * partial about it, because a "delete most of it" is the kind of bug that survives review.
+   * Closing every open socket first means a browser or device that was mid-session doesn't
+   * keep talking to a Hub whose storage is about to disappear out from under it.
+   */
+  async wipe(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(1000, 'account deleted');
+      } catch {
+        /* already closing/closed */
+      }
+    }
+    await this.ctx.storage.deleteAll();
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────

@@ -4,19 +4,30 @@
  * Routes:
  *   GET  /                     public landing page (or a redirect to /app when signed in)
  *   GET  /app                  the console itself (app.html)
+ *   GET  /link?code=           device pairing approval screen (same app.html, see web/app.ts)
  *   GET  /robots.txt           generated; see "Indexing" below
  *   GET  /sitemap.xml          generated, public deployments only
  *   POST /api/login            {key} → HttpOnly cookie (used afterwards by WS and preview)
  *   GET  /api/me               204 when signed in, else 401
  *   GET  /ws?role=web          browser socket (cookie auth)
- *   GET  /ws?role=cli          device socket (key in the x-agents-key header —
- *                              not the query string, which lands in request logs)
+ *   POST /api/device/code      start pairing (no credential — the device has none yet)
+ *   POST /api/device/token     redeem an approved pairing for a device token
+ *   GET  /api/pairing?code=    what the approval screen shows
+ *   POST /api/pairing/decide   approve or deny a pending code
+ *   GET  /api/devices          this account's devices
+ *   DEL  /api/devices/:id      revoke one
+ *   DEL  /api/account          delete this account for good — Directory row, devices, and
+ *                              the account's own Hub storage. Not available to owner.
+ *   GET  /ws?role=cli          device socket. x-agents-token (paired device) or
+ *                              x-agents-key (shared key). Headers, not the query
+ *                              string, which lands in request logs.
  *   ANY  /p/:device/:port/*    dev-server preview tunnel (cookie auth)
  *   everything else            static assets; unmatched paths with a /p/ Referer fall
  *                              back to the tunnel, which is how absolute-path
  *                              assets inside a previewed page get through.
  *
- * Auth is one shared secret, AGENTS_KEY (single-user product, deliberately no OIDC).
+ * Auth defaults to one shared secret, AGENTS_KEY. Optionally, GitHub sign-in through a
+ * shared identity service (see auth.ts) — off unless AUTH_PUBLIC_KEY is set.
  *
  * Indexing is opt-in and off by default. Every fork of this repo can deploy the
  * same landing page, and identical copy on many hosts helps nobody, so a
@@ -27,7 +38,10 @@
  */
 import { Hub, type Env } from './hub.ts';
 import { Limiter } from './limiter.ts';
+import { Directory } from './directory.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
+import { deviceCode, deviceToken, pairingLookup, pairingDecide, devicesList, deviceRevoke, deleteAccount } from './api.ts';
+import { identifyDevice, upsertUser } from './accounts.ts';
 import {
   OWNER,
   safeEqual,
@@ -37,7 +51,7 @@ import {
   hasLegacyCookie,
   clearLegacyCookie,
 } from './auth.ts';
-export { Hub, Limiter };
+export { Hub, Limiter, Directory };
 
 const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
 
@@ -48,7 +62,52 @@ export default {
 
     if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
     if (url.pathname === '/api/me') {
-      return (await currentUser(request, env)) ? new Response(null, { status: 204 }) : deny();
+      const userId = await currentUser(request, env);
+      if (!userId) return deny();
+      // Owner has no registration concept — it's the one identity that exists without
+      // accounts at all. A gh:<id> identity registers itself here, on its first authenticated
+      // call after signing in: this is the earliest point the Worker can react to "this is a
+      // GitHub account we've never seen", and it's cheap — every later call for the same
+      // account is a no-op update, not a fresh registration.
+      if (userId !== OWNER) {
+        // Handle is a placeholder (userId itself) until the shared session carries a real
+        // GitHub login name — see changelog/2026-08-09-github-login-cli-pairing.md. The cap
+        // only cares about distinct accounts, not display names, so this doesn't block it.
+        const user = await upsertUser(env, userId, userId);
+        if (!user) return new Response('this deployment is not accepting new accounts', { status: 403 });
+      }
+      return new Response(null, { status: 204 });
+    }
+
+    // Pairing. The first two carry no credential by necessity — the device has none yet.
+    if (url.pathname === '/api/device/code' && request.method === 'POST') return deviceCode(request, env, url.origin);
+    if (url.pathname === '/api/device/token' && request.method === 'POST') return deviceToken(request, env);
+
+    // Everything below needs a session.
+    if (url.pathname.startsWith('/api/pairing') || url.pathname.startsWith('/api/devices')) {
+      const user = await currentUser(request, env);
+      if (!user) return deny();
+      if (url.pathname === '/api/pairing' && request.method === 'GET') return pairingLookup(request, env, url);
+      if (url.pathname === '/api/pairing/decide' && request.method === 'POST') {
+        return pairingDecide(request, env, user);
+      }
+      if (url.pathname === '/api/devices' && request.method === 'GET') return devicesList(env, user);
+      const revoke = url.pathname.match(/^\/api\/devices\/([^/]+)$/);
+      if (revoke && request.method === 'DELETE') return deviceRevoke(env, user, revoke[1]!);
+      return new Response('not found', { status: 404 });
+    }
+
+    if (url.pathname === '/api/account' && request.method === 'DELETE') {
+      const user = await currentUser(request, env);
+      if (!user) return deny();
+      // Owner isn't a Directory account — it's the identity AGENTS_KEY proves, with no row
+      // to delete and a Hub named 'hub' that every other owner-mode feature depends on.
+      // "Delete the owner account" from a web button would either no-op confusingly or wipe
+      // the one Hub a key-only deployment actually uses; neither is what a fork's only user
+      // meant by clicking it. Real accounts don't have this ambiguity, so they're the only
+      // ones this route serves.
+      if (user === OWNER) return new Response('owner is not a deletable account', { status: 400 });
+      return deleteAccount(env, user);
     }
 
     if (url.pathname === '/ws') return ws(request, env, url);
@@ -58,6 +117,10 @@ export default {
     // The console. Its assets are hashed and served from the root, so only the
     // document itself needs the rewrite.
     if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app');
+    // The device pairing approval screen — same document as the console (see web/app.ts,
+    // which switches on location.pathname), so it gets the console's auth gate and consent
+    // gate for free instead of a second, thinner copy of both.
+    if (url.pathname === '/link') return page(request, env, url, '/app');
     // The landing page — except for the owner, whose bookmark and installed PWA
     // both point at `/` and should still land in the console.
     if (url.pathname === '/') {
@@ -211,15 +274,29 @@ async function ws(request: Request, env: Env, url: URL): Promise<Response> {
   const headers = new Headers(request.headers);
   let userId: string;
   if (role === 'cli') {
-    if (!safeEqual(request.headers.get('x-agents-key') ?? '', env.AGENTS_KEY)) return deny();
-    headers.delete('x-agents-key'); // consumed here; never forwarded to the DO
+    const token = request.headers.get('x-agents-token');
+    headers.delete('x-agents-token'); // consumed here; never forwarded to the DO
+    headers.delete('x-agents-key');
     headers.set('x-agents-role', 'cli');
-    // Still self-reported, and still only safe because the key *is* the tenant. Once devices
-    // carry their own tokens this comes from the token record instead — see the multi-tenant
-    // plan §4: within a tenant a device can currently claim to be another one.
-    headers.set('x-agents-device', url.searchParams.get('device') ?? 'unknown');
-    headers.set('x-agents-name', url.searchParams.get('name') ?? '');
-    userId = OWNER;
+
+    if (token) {
+      // A paired device. **deviceId comes from the record the token unlocks**, never from
+      // the client — which is what closes the impersonation hole the shared key leaves open
+      // (multi-tenant plan §4). Revoked tokens resolve to null, so revocation bites here.
+      const device = await identifyDevice(env, token);
+      if (!device) return deny();
+      headers.set('x-agents-device', device.deviceId);
+      headers.set('x-agents-name', url.searchParams.get('name') || device.name);
+      userId = device.userId;
+    } else {
+      // Shared-key device, as before. The id is self-reported and stays that way: there is
+      // no record to derive it from. Safe only because with one shared key there is exactly
+      // one tenant, so the only machine it could impersonate is your own.
+      if (!safeEqual(request.headers.get('x-agents-key') ?? '', env.AGENTS_KEY)) return deny();
+      headers.set('x-agents-device', url.searchParams.get('device') ?? 'unknown');
+      headers.set('x-agents-name', url.searchParams.get('name') ?? '');
+      userId = OWNER;
+    }
   } else {
     const user = await currentUser(request, env);
     if (!user) return deny();
@@ -252,6 +329,7 @@ async function tunnel(
   } catch {
     return new Response('preview tunnel timed out (is the device online? right port?)', { status: 504 });
   }
+  meterPreview(request, path, res);
   const out = new Headers();
   for (const [k, v] of Object.entries(res.headers)) {
     // The CLI already decoded the body; length must match what we actually send
@@ -264,6 +342,38 @@ async function tunnel(
     out.append(k, v);
   }
   return new Response(unb64(res.bodyB64), { status: res.status, headers: out });
+}
+
+/**
+ * One structured line per previewed asset, so "is preview actually the cost centre?" stops
+ * being a guess.
+ *
+ * Preview is the only path that bills per *asset* rather than per action: one page load is
+ * hundreds of Worker + Durable Object requests, which is why every proposal to make it
+ * cheaper — WebRTC included — keeps coming back. Those proposals cost a lot to build and
+ * would save an amount nobody has measured. This is the measurement.
+ *
+ * `console.log` and nothing else: counters would need storage, and spending row writes — the
+ * scarcest quota here — to find out whether requests are expensive would be its own joke.
+ * Observability is already on (wrangler.jsonc), so these land in the dashboard for free and
+ * this whole function can be deleted once the question is answered.
+ *
+ * `conditional` is the one that matters: a high share of conditional requests answered 304
+ * means the browser is already caching and there is nothing to win. A low share means a
+ * plain Service Worker cache would help — no p2p required. See the multi-tenant plan,
+ * 附录 A「追问」⑤.
+ */
+function meterPreview(request: Request, path: string, res: { status: number; bodyB64: string }): void {
+  console.log(
+    JSON.stringify({
+      m: 'preview',
+      path: path.split('?')[0]?.slice(0, 120),
+      status: res.status,
+      // Bytes actually delivered, not the base64 that carried them.
+      bytes: Math.floor((res.bodyB64.length * 3) / 4),
+      conditional: request.headers.has('if-none-match') || request.headers.has('if-modified-since'),
+    }),
+  );
 }
 
 /**
