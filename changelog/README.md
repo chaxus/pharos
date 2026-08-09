@@ -20,3 +20,4 @@
 - [2026-08-03 — 多 agent 与 provider：实测、判断、落地](./2026-08-03-multi-agent-and-providers.md) ← codex 双接口、DeepSeek 兼容层三个坑、「无缓存翻转 harness 排序」
 - [2026-08-09 — GitHub 登录如何跟 CLI 配对：方案讨论](./2026-08-09-github-login-cli-pairing.md) ← **讨论中，未落地**；OAuth 只答身份、配对协议答设备归属，CLI 不碰 GitHub；同日追加修正：身份服务是跨项目共享的，不归 agents 自己持有
 - [2026-08-09 — 通信方案：确认 WebSocket + DO，否决 WebRTC（补充实测数字）](./2026-08-09-communication-transport.md) ← **已确认**；免费额度真实天花板是约 1000 活跃用户（不是 10 万）；新增缺口：离线唤醒用 Web Push（VAPID），还没实现
+- [2026-08-09 — 多租户端到端跑通并部署：一天的记录](./2026-08-09-shipped-multi-tenant.md) ← **已完成**；身份服务+agents 后端+网页+CLI 全部部署，用真实 GitHub 账号验证通过；踩坑记录（GitHub App 配置、Ed25519 verify 抛异常）
