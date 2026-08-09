@@ -22,13 +22,15 @@
 | 写入/读取优化 ①② | ✅ **已落地**（2026-08-03） | — | 本篇 §10 阶梯 |
 | 预览隧道二进制帧 | ⏸ **已暂停**（不省钱，见下表） | — | 本篇 附录 A |
 | **P0 多租户重构** | ✅ **已落地**（2026-08-04） | — | 本篇 §13 |
-| **P1 多账户** | 🚧 **进行中**（2026-08-09），见下面拆项 | P0 | 本篇 §13 |
+| **P1 多账户** | 🚧 **端到端跑通**（2026-08-09），只剩设置页和预览限流 | P0 | 本篇 §13 |
 | ├ 配对流程(短码/令牌/吊销) | ✅ **已落地**（2026-08-09） | — | `test/accounts.test.ts`、`test/pairing.test.ts` |
 | ├ 设备配额 / 吊销 | ✅ 已支持 | — | 本篇 §5 |
 | ├ **注册上限** | ✅ **已落地**（2026-08-09，不做白名单） | — | `accounts.ts` `DEFAULT_MAX_USERS` |
-| ├ **agents 侧验证身份服务 session** | ✅ **已落地**（2026-08-09） | 身份服务 | `auth.ts`、changelog 2026-08-09 |
-| ├ **GitHub OAuth 本身**(`/start`/`/callback`) | 🚧 代码已写,**未部署** | — | `chaxus/auth` 仓库 |
-| ├ **`/link` 批准页**(网页 UI) | 📋 只有 API,没有页面 | GitHub OAuth | 本篇 §9 |
+| ├ **agents 侧验证身份服务 session** | ✅ **已落地并部署**（2026-08-09） | 身份服务 | `auth.ts`、`agents.example.com` |
+| ├ **GitHub OAuth 本身**(`/start`/`/callback`) | ✅ **已部署**（2026-08-09,`auth.example.com`） | — | `chaxus/auth` 仓库 |
+| ├ 登录页 "Sign in with GitHub" 按钮 | ✅ **已落地并部署**（2026-08-09） | GitHub OAuth | `GET /api/config`、`web/views/login.ts` |
+| ├ **`/link` 批准页**(网页 UI) | ✅ **已落地并部署**（2026-08-09） | GitHub OAuth | `web/views/link.ts` |
+| ├ **CLI `agents login`**(设备授权码流程) | ✅ **已落地**（2026-08-09,本机真实跑通登录→批准→存 token→重连全链路） | `/link` | `apps/cli/src/index.ts` |
 | ├ **设置页**(账号 + 设备) | 📋 | P1 | [多 agent 篇](./2026-08-03-multi-agent-and-providers.md) §8 |
 | └ **预览按账户限流** | 📋 | P1 | 本篇 §10、附录 A |
 | P2 运营化 | 🚧 **进行中**（2026-08-09） | P1 | 本篇 §13 |
