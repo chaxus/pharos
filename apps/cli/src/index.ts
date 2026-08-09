@@ -41,7 +41,19 @@ import {
   PLIST_PATH,
   LOG_PATH,
 } from './cli.ts';
-const TUNNEL_BODY_LIMIT = 8 * 1024 * 1024;
+/**
+ * Largest preview response body this can carry back.
+ *
+ * Bounded by the relay, not by us: a Durable Object WebSocket frame caps at 1 MiB and
+ * **silently drops** anything larger. The body rides inside a JSON envelope as base64, which
+ * inflates it by a third, so the real ceiling is about (1 MiB − envelope) × ¾.
+ *
+ * This used to be 8 MiB, which meant anything between here and there was dropped without a
+ * word: the browser sat until the 20-second timeout and was then told the device might be
+ * offline or the port wrong — while the device was fine and the port was right. Refusing at
+ * the true limit turns a misleading hang into an accurate answer.
+ */
+const TUNNEL_BODY_LIMIT = 750_000;
 
 interface Config {
   url: string;
@@ -447,10 +459,19 @@ async function tunnel(msg: Extract<RelayToCli, { t: 'http.req' }>): Promise<void
     const res = await fetch(`http://127.0.0.1:${msg.port}${msg.path}`, init);
     const body = new Uint8Array(await res.arrayBuffer());
     if (body.length > TUNNEL_BODY_LIMIT) {
+      // Say what actually happened and what it applies to. "Too large" alone reads as a bug
+      // in the page; naming the path and the ceiling makes it obvious this is the tunnel's
+      // limit and which asset tripped it.
+      const kb = Math.round(body.length / 1024);
+      const capKb = Math.round(TUNNEL_BODY_LIMIT / 1024);
       return respond(
         502,
         { 'content-type': 'text/plain; charset=utf-8' },
-        new TextEncoder().encode('Response too large — the preview tunnel is meant for dev servers'),
+        new TextEncoder().encode(
+          `Preview tunnel: ${msg.path} is ${kb} KB, over the ${capKb} KB per-response limit.\n` +
+            `The relay carries each response in a single WebSocket frame, which caps at 1 MiB.\n` +
+            `Dev-server code and styles fit; large media does not — open it directly on the machine.`,
+        ),
       );
     }
     const headers: Record<string, string> = {};
