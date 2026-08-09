@@ -55,6 +55,21 @@
 - 仓库仍是 private，落地页 GitHub 链接还是 404
 - npm 包仍未发布
 
+## 7. 同一天后来又加了：Google 作为第二个登录方式
+
+身份服务这边设计得足够干净，加第二个 provider 基本是照抄 `github.ts` 的形状——但有两处真实差异，照抄错了会在生产才炸：
+
+- Google 的 token 端点要 `application/x-www-form-urlencoded`，GitHub 是 JSON——两家不一样，不是选择
+- Google 的稳定用户 id 叫 `sub`，不叫 `id`；只请求 `openid` scope 就够，不用 `email`/`profile`
+- **Google 走独立的 `/callback/google`，不复用 `/callback`**——GitHub 那条路径已经在生产跑着，改动它会连累已经工作的东西；新 provider 各自开路径，`/start?provider=` 决定去哪
+- userId 按 provider 加前缀（`gh:<id>` / `google:<sub>`），**不做跨 provider 账号合并**——同一个人用两种方式登录就是两个独立账号，合并需要邮箱验证等复杂度，现在不需要
+
+Session 签名/验证这一层完全没改——设计之初就是 provider 无关的（只签一个 userId 字符串），这正是"身份服务只管签发、消费方只管验证"这个分层的价值：加一个新的身份来源，签名机制不用碰。
+
+同样走了 headless Chrome 实测：点击 agents.chaxus.com 登录页的 "Sign in with Google" 按钮，落到 Google 真实的登录页，`client_id`/`redirect_uri` 都对——如果 Google Cloud Console 那边 redirect URI 配错了，会在这一步直接报错（跟 GitHub 那次一样的报错类型），而不是等用户真的登录完才发现。
+
+Google Cloud Console 那边的操作路径，供以后参考：Google Auth Platform → Audience 选 **External**（Internal 需要 Google Workspace 组织，个人项目用不了）→ Testing 模式，把要用的 Google 邮箱加进测试用户名单（不加会登录不了，无审核也无所谓，邀请制场景本来就不需要面向所有人开放）→ Clients → Create OAuth client ID → Web application → Authorized redirect URI 填 `https://auth.chaxus.com/callback/google`。
+
 ## 相关
 
 - [`changelog/2026-08-09-github-login-cli-pairing.md`](./2026-08-09-github-login-cli-pairing.md) — 设计过程
