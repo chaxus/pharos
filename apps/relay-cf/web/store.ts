@@ -44,6 +44,8 @@ export type Store = ReturnType<typeof createStore>;
 export function createStore() {
   // ── State ───────────────────────────────────────────────────────────
   const [authed, setAuthed] = signal<boolean>(false);
+  /** null = don't know yet / not offered on this deployment. Set by loadConfig() below. */
+  const [githubAuthUrl, setGithubAuthUrl] = signal<string | null>(null);
   /**
    * Read once at store creation, not on every render: localStorage is synchronous but still
    * an I/O call, and this only ever needs to change via acceptTos() below.
@@ -241,6 +243,22 @@ export function createStore() {
   }
 
   // ── Actions ─────────────────────────────────────────────────────────
+  /** Whether this deployment offers GitHub sign-in — unauthenticated, so it's safe before login. */
+  async function loadConfig(): Promise<void> {
+    const r = await fetch('/api/config');
+    if (!r.ok) return;
+    const body = (await r.json()) as { githubAuthUrl: string | null };
+    setGithubAuthUrl(body.githubAuthUrl);
+  }
+
+  /** Full-page navigation, not a fetch: /start ends in a 302 chain to GitHub and back. */
+  function loginWithGithub(): void {
+    const base = githubAuthUrl();
+    if (!base) return;
+    const returnTo = `${location.origin}/app`;
+    location.href = `${base}/start?return_to=${encodeURIComponent(returnTo)}`;
+  }
+
   async function login(): Promise<void> {
     const key = refs.loginKey.current?.value ?? '';
     const r = await fetch('/api/login', {
@@ -446,6 +464,7 @@ export function createStore() {
     // state
     authed,
     tosAccepted,
+    githubAuthUrl,
     isLinkRoute,
     pairingStatus,
     pairingInfo,
@@ -468,6 +487,8 @@ export function createStore() {
     refs,
     // actions
     login,
+    loginWithGithub,
+    loadConfig,
     restoreSession,
     acceptTos,
     decideLinkPairing,

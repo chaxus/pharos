@@ -21,8 +21,12 @@
 //
 // 要打开 GitHub 登录(可选,默认关闭,详见 changelog/2026-08-09-github-login-cli-pairing.md):
 // 部署一份 `chaxus/auth` 身份服务、`npm run keys` 拿到公钥,在 wrangler.local.jsonc 里加
-//   "vars": { "AUTH_PUBLIC_KEY": "<身份服务给的公钥,base64,不是密钥不用 wrangler secret>" }
-// 不加这个 var,GitHub 登录路径完全不存在——只有 AGENTS_KEY 一种身份,现有行为不变。
+//   "vars": {
+//     "AUTH_PUBLIC_KEY": "<身份服务给的公钥,base64,不是密钥不用 wrangler secret>",
+//     "AUTH_SERVICE_URL": "<身份服务的地址,如 https://auth.你的域名>"
+//   }
+// 两个都要配,登录页才会出现"用 GitHub 登录"按钮——只配一个等于没配,见 src/hub.ts Env 注释。
+// 都不配,GitHub 登录路径完全不存在,只有 AGENTS_KEY 一种身份,现有行为不变。
 //
 // 开了 GitHub 登录之后,新账号数量默认封顶 20(accounts.ts 的 DEFAULT_MAX_USERS,邀请制阶段
 // 的数量级,不是打算公开注册的数量)。要改:

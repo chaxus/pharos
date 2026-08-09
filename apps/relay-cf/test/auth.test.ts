@@ -215,6 +215,22 @@ describe('预览隧道鉴权', () => {
   });
 });
 
+describe('GET /api/config', () => {
+  it('不需要登录就能读', async () => {
+    const r = await SELF.fetch(`${ORIGIN}/api/config`);
+    expect(r.status).toBe(200);
+  });
+
+  it('**只配了 AUTH_PUBLIC_KEY、没配 AUTH_SERVICE_URL 时,githubAuthUrl 是 null** —— 半配等于没配,不能让登录页出现一个死路按钮', async () => {
+    // 测试环境(vitest.config.ts)本来就是这个状态:公钥有,身份服务地址没有。
+    expect(env.AUTH_PUBLIC_KEY).toBeTruthy();
+    expect((env as { AUTH_SERVICE_URL?: string }).AUTH_SERVICE_URL).toBeFalsy();
+    const r = await SELF.fetch(`${ORIGIN}/api/config`);
+    const body = (await r.json()) as { githubAuthUrl: string | null };
+    expect(body.githubAuthUrl).toBeNull();
+  });
+});
+
 describe('共享身份服务的 session(GitHub 登录,§2026-08-09 设计)', () => {
   // Directory 是全局单实例,users 表跨测试文件共用存储(见 pairing.test.ts/accounts.test.ts
   // 的同一条约定)。这里只涉及 shared session 的测试会经过 /api/me 真实创建用户行,

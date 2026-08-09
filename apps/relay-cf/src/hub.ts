@@ -43,6 +43,15 @@ export interface Env {
    * See `changelog/2026-08-09-github-login-cli-pairing.md`.
    */
   AUTH_PUBLIC_KEY?: string;
+  /**
+   * Origin of the shared identity service, e.g. `https://auth.example.com` — where the login
+   * page sends the browser to start GitHub sign-in. Kept separate from AUTH_PUBLIC_KEY rather
+   * than derived from it: one says *where* to send the browser, the other *whose signature*
+   * to trust once it's back, and a migration (new domain, same key) is a real scenario these
+   * being independent handles for free. The login button only renders when both are set —
+   * either alone is a dead end, not a degraded mode.
+   */
+  AUTH_SERVICE_URL?: string;
   /** Cap on distinct registered accounts. See accounts.ts for the default when unset. */
   MAX_USERS?: string;
   /**
