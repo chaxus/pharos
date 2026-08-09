@@ -12,6 +12,8 @@ import { t, speechLang, currentLocale } from './lib/i18n.ts';
 import { createStore, type Store } from './store.ts';
 import { appbarView } from './views/appbar.ts';
 import { loginView } from './views/login.ts';
+import { consentView } from './views/consent.ts';
+import { linkView } from './views/link.ts';
 import { boardView } from './views/board.ts';
 import { sessionView } from './views/session.ts';
 import { taskView } from './views/task.ts';
@@ -103,7 +105,15 @@ export function mountApp(): void {
       .children(
         appbarView(store),
         Show({ when: () => !store.authed(), children: () => loginView(store) }),
-        Show({ when: () => store.authed(), children: () => boardView(store) }),
+        Show({ when: () => store.authed() && !store.tosAccepted(), children: () => consentView(store) }),
+        Show({
+          when: () => store.authed() && store.tosAccepted() && store.isLinkRoute,
+          children: () => linkView(store),
+        }),
+        Show({
+          when: () => store.authed() && store.tosAccepted() && !store.isLinkRoute,
+          children: () => boardView(store),
+        }),
         sessionView(store),
         taskView(store),
         previewView(store),
