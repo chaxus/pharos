@@ -4,6 +4,9 @@
  * what did it print, and what exit code do I get.
  */
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseArgs, helpText, statusReport, formatStatus, EXIT } from '../src/cli.ts';
 
 describe('parseArgs', () => {
@@ -12,7 +15,7 @@ describe('parseArgs', () => {
   });
 
   it('accepts every documented command', () => {
-    for (const c of ['run', 'install', 'uninstall', 'status', 'help', 'version'] as const) {
+    for (const c of ['run', 'login', 'install', 'uninstall', 'status', 'help', 'version'] as const) {
       expect(parseArgs([c])?.command).toBe(c);
     }
   });
@@ -81,5 +84,41 @@ describe('statusReport', () => {
     const r = statusReport({ ...nowhere, env: { AGENTS_URL: 'https://from-env.example.com' } });
     expect(r.url).toBe('https://from-env.example.com');
     expect(r.source.url).toBe('env');
+  });
+
+  it('**a device token alone is enough** — `agents login` never writes a key, and status must not call that "unconfigured"', () => {
+    const r = statusReport({
+      ...nowhere,
+      env: { AGENTS_URL: 'https://relay.example.com', AGENTS_TOKEN: 'agt_super-secret' },
+    });
+    expect(r.configured).toBe(true);
+    expect(r.source.token).toBe('env');
+    expect(r.source.key).toBe('none');
+    expect(JSON.stringify(r)).not.toContain('agt_super-secret');
+    expect(formatStatus(r)).toContain('device token');
+    expect(formatStatus(r)).not.toContain('agt_super-secret');
+  });
+
+  it('token outranks key in what `credential` reports — matches connect()\'s own priority', () => {
+    const r = statusReport({
+      ...nowhere,
+      env: { AGENTS_URL: 'https://relay.example.com', AGENTS_KEY: 'a-key', AGENTS_TOKEN: 'agt_a-token' },
+    });
+    expect(formatStatus(r)).toContain('device token');
+    expect(formatStatus(r)).not.toMatch(/credential\s+access key/);
+  });
+
+  it('reads a device token written to the config file, not just the environment', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agents-cli-status-'));
+    const configPath = join(dir, 'config.json');
+    writeFileSync(configPath, JSON.stringify({ url: 'https://relay.example.com', deviceToken: 'agt_from-file' }));
+    try {
+      const r = statusReport({ ...nowhere, configPath, env: {} });
+      expect(r.configured).toBe(true);
+      expect(r.source.token).toBe('file');
+      expect(JSON.stringify(r)).not.toContain('agt_from-file');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -23,7 +23,7 @@ export const EXIT = {
   CONFIG: 2,
 } as const;
 
-export type Command = 'run' | 'install' | 'uninstall' | 'status' | 'help' | 'version';
+export type Command = 'run' | 'login' | 'install' | 'uninstall' | 'status' | 'help' | 'version';
 
 export interface Args {
   command: Command;
@@ -31,7 +31,7 @@ export interface Args {
   json: boolean;
 }
 
-const COMMANDS = new Set<Command>(['run', 'install', 'uninstall', 'status', 'help', 'version']);
+const COMMANDS = new Set<Command>(['run', 'login', 'install', 'uninstall', 'status', 'help', 'version']);
 
 /**
  * Parse `process.argv.slice(2)`. Unknown input is not guessed at: the caller
@@ -91,6 +91,10 @@ export function helpText(): string {
 
 Usage:
   agents [run]            Connect to the relay and wait for tasks (default).
+  agents login            Link this device to a GitHub account instead of a
+                          shared key — only on deployments that offer it.
+                          Prints a link, opens it if it can, waits for you to
+                          approve on your phone or in a browser.
   agents install          Install a background service that keeps it running
                           (launchd, macOS): starts at login, restarts on crash.
   agents uninstall        Remove that background service.
@@ -100,7 +104,10 @@ Usage:
 
 Configuration (${CONFIG_PATH}):
   url             Relay URL, e.g. https://agents.example.workers.dev
-  key             The AGENTS_KEY the relay was deployed with
+  key             The AGENTS_KEY the relay was deployed with — one of two ways
+                  to authenticate; \`agents login\` writes the other
+  deviceToken     Written by \`agents login\`. Takes priority over key if both
+                  are present: a login supersedes the shared key it followed.
   name            Display name for this machine (default: hostname)
   projects        Directories offered when dispatching a task from the phone
   profiles        Optional named provider presets, offered as a picker on the phone.
@@ -137,9 +144,11 @@ Configuration (${CONFIG_PATH}):
 Environment:
   AGENTS_URL      Overrides url — set this to configure without prompting
   AGENTS_KEY      Overrides key — same
+  AGENTS_TOKEN    Overrides deviceToken — same, and outranks AGENTS_KEY too
 
-  Both must be set when stdin is not a terminal (a service, a CI job, another
-  agent): agents refuses to prompt where nobody can answer.
+  AGENTS_URL and one of AGENTS_KEY/AGENTS_TOKEN must be set when stdin is not
+  a terminal (a service, a CI job, another agent): agents refuses to prompt
+  where nobody can answer.
 
 Exit codes:
   ${EXIT.OK}  success
@@ -152,10 +161,10 @@ Docs: https://github.com/chaxus/agents`;
 export interface StatusReport {
   version: string;
   configPath: string;
-  /** Whether a relay URL and key could be resolved (file or environment). */
+  /** Whether a relay URL and *some* credential (key or device token) could be resolved. */
   configured: boolean;
   /** Where each value came from, so "why is it using that relay?" is answerable. */
-  source: { url: 'env' | 'file' | 'none'; key: 'env' | 'file' | 'none' };
+  source: { url: 'env' | 'file' | 'none'; key: 'env' | 'file' | 'none'; token: 'env' | 'file' | 'none' };
   /** Relay URL. Never the key — status output ends up in logs and issue reports. */
   url: string | null;
   deviceName: string | null;
@@ -204,6 +213,7 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
   }
   const url = env.AGENTS_URL || (typeof file.url === 'string' ? file.url : '') || null;
   const key = env.AGENTS_KEY || (typeof file.key === 'string' ? file.key : '') || null;
+  const token = env.AGENTS_TOKEN || (typeof file.deviceToken === 'string' ? file.deviceToken : '') || null;
 
   let sessions = 0;
   try {
@@ -215,10 +225,12 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
   return {
     version: version(),
     configPath,
-    configured: !!url && !!key,
+    // Either credential is enough — a device that logged in has no key, and that's fine.
+    configured: !!url && (!!key || !!token),
     source: {
       url: env.AGENTS_URL ? 'env' : typeof file.url === 'string' && file.url ? 'file' : 'none',
       key: env.AGENTS_KEY ? 'env' : typeof file.key === 'string' && file.key ? 'file' : 'none',
+      token: env.AGENTS_TOKEN ? 'env' : typeof file.deviceToken === 'string' && file.deviceToken ? 'file' : 'none',
     },
     url,
     deviceName: typeof file.name === 'string' ? file.name : null,
@@ -230,11 +242,19 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
 
 /** Human-readable rendering of the same snapshot `--json` returns. */
 export function formatStatus(r: StatusReport): string {
+  // Token outranks key when both are present (same priority `agents run` uses to connect),
+  // so this reports whichever one would actually be used, not just whether either exists.
+  const credential =
+    r.source.token !== 'none'
+      ? `device token (from ${r.source.token})`
+      : r.source.key !== 'none'
+        ? `access key (from ${r.source.key})`
+        : 'missing';
   return [
     `agents ${r.version}`,
     `config      ${r.configPath}${r.configured ? '' : ' (not configured yet)'}`,
     `relay       ${r.url ?? '—'}${r.url ? ` (from ${r.source.url})` : ''}`,
-    `key         ${r.source.key === 'none' ? 'missing' : `set (from ${r.source.key})`}`,
+    `credential  ${credential}`,
     `device      ${r.deviceName ?? '(hostname)'}`,
     `projects    ${r.projects.length ? r.projects.join(', ') : '—'}`,
     `sessions    ${r.sessionStore.sessions} remembered`,
