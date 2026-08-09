@@ -52,6 +52,14 @@ export interface Env {
    * either alone is a dead end, not a degraded mode.
    */
   AUTH_SERVICE_URL?: string;
+  /**
+   * Any non-empty value: whether the identity service at AUTH_SERVICE_URL has Google sign-in
+   * configured (it verifies sessions the same way regardless of provider — this only decides
+   * whether the login page's Google button is worth showing). Two deployments, two secrets
+   * each side manages independently, so this one has to be told rather than derived — same
+   * reasoning as AUTH_PUBLIC_KEY/AUTH_SERVICE_URL being separate handles.
+   */
+  GOOGLE_LOGIN_ENABLED?: string;
   /** Cap on distinct registered accounts. See accounts.ts for the default when unset. */
   MAX_USERS?: string;
   /**

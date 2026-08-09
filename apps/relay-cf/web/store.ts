@@ -46,6 +46,7 @@ export function createStore() {
   const [authed, setAuthed] = signal<boolean>(false);
   /** null = don't know yet / not offered on this deployment. Set by loadConfig() below. */
   const [githubAuthUrl, setGithubAuthUrl] = signal<string | null>(null);
+  const [googleAuthUrl, setGoogleAuthUrl] = signal<string | null>(null);
   /**
    * Read once at store creation, not on every render: localStorage is synchronous but still
    * an I/O call, and this only ever needs to change via acceptTos() below.
@@ -243,20 +244,24 @@ export function createStore() {
   }
 
   // ── Actions ─────────────────────────────────────────────────────────
-  /** Whether this deployment offers GitHub sign-in — unauthenticated, so it's safe before login. */
+  /** Which OAuth buttons this deployment offers — unauthenticated, so it's safe before login. */
   async function loadConfig(): Promise<void> {
     const r = await fetch('/api/config');
     if (!r.ok) return;
-    const body = (await r.json()) as { githubAuthUrl: string | null };
+    const body = (await r.json()) as { githubAuthUrl: string | null; googleAuthUrl: string | null };
     setGithubAuthUrl(body.githubAuthUrl);
+    setGoogleAuthUrl(body.googleAuthUrl);
   }
 
-  /** Full-page navigation, not a fetch: /start ends in a 302 chain to GitHub and back. */
-  function loginWithGithub(): void {
-    const base = githubAuthUrl();
+  /**
+   * Full-page navigation, not a fetch: /start ends in a 302 chain to the provider and back.
+   * One function for both buttons — they differ only in which base URL and provider they pass,
+   * and the identity service is the same one either way.
+   */
+  function loginWithProvider(provider: 'github' | 'google', base: string | null): void {
     if (!base) return;
     const returnTo = `${location.origin}/app`;
-    location.href = `${base}/start?return_to=${encodeURIComponent(returnTo)}`;
+    location.href = `${base}/start?provider=${provider}&return_to=${encodeURIComponent(returnTo)}`;
   }
 
   async function login(): Promise<void> {
@@ -465,6 +470,7 @@ export function createStore() {
     authed,
     tosAccepted,
     githubAuthUrl,
+    googleAuthUrl,
     isLinkRoute,
     pairingStatus,
     pairingInfo,
@@ -487,7 +493,7 @@ export function createStore() {
     refs,
     // actions
     login,
-    loginWithGithub,
+    loginWithProvider,
     loadConfig,
     restoreSession,
     acceptTos,

@@ -7,9 +7,10 @@
  *   GET  /link?code=           device pairing approval screen (same app.html, see web/app.ts)
  *   GET  /robots.txt           generated; see "Indexing" below
  *   GET  /sitemap.xml          generated, public deployments only
- *   GET  /api/config           unauthenticated: { githubAuthUrl } — null unless AUTH_PUBLIC_KEY
- *                              and AUTH_SERVICE_URL are both set, so the login page knows
- *                              whether to offer a GitHub button
+ *   GET  /api/config           unauthenticated: { githubAuthUrl, googleAuthUrl } — each null
+ *                              unless configured (AUTH_PUBLIC_KEY + AUTH_SERVICE_URL for
+ *                              GitHub, plus GOOGLE_LOGIN_ENABLED for Google), so the login
+ *                              page knows which buttons to offer
  *   POST /api/login            {key} → HttpOnly cookie (used afterwards by WS and preview)
  *   GET  /api/me               204 when signed in, else 401
  *   GET  /ws?role=web          browser socket (cookie auth)
@@ -66,11 +67,13 @@ export default {
     if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
     if (url.pathname === '/api/config') {
       // Unauthenticated on purpose — the login page needs this before anyone has signed in,
-      // and neither value is sensitive: a service origin and whether it's wired up are not
-      // secrets. Both configured or neither: showing a GitHub button that leads nowhere
-      // useful is worse than not showing one.
-      const github = env.AUTH_PUBLIC_KEY && env.AUTH_SERVICE_URL ? env.AUTH_SERVICE_URL : null;
-      return new Response(JSON.stringify({ githubAuthUrl: github }), {
+      // and none of these values are sensitive: a service origin and whether it's wired up
+      // are not secrets. A button that leads nowhere useful is worse than not showing one, so
+      // each provider's URL is null unless everything it needs is actually configured.
+      const identityConfigured = env.AUTH_PUBLIC_KEY && env.AUTH_SERVICE_URL;
+      const github = identityConfigured ? env.AUTH_SERVICE_URL : null;
+      const google = identityConfigured && env.GOOGLE_LOGIN_ENABLED ? env.AUTH_SERVICE_URL : null;
+      return new Response(JSON.stringify({ githubAuthUrl: github, googleAuthUrl: google }), {
         headers: { 'content-type': 'application/json' },
       });
     }

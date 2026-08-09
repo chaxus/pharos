@@ -36,6 +36,7 @@ const en = {
   'login.wrongKey': 'Wrong key',
   'login.or': 'or',
   'login.github': 'Sign in with GitHub',
+  'login.google': 'Sign in with Google',
 
   // Consent gate — shown once per browser, before any data is sent
   'consent.title': 'Before you continue',
@@ -172,6 +173,7 @@ const zhCN: Record<MsgKey, string> = {
   'login.wrongKey': '密钥不对',
   'login.or': '或',
   'login.github': '用 GitHub 登录',
+  'login.google': '用 Google 登录',
 
   // Consent gate — 每个浏览器只弹一次,在发送任何数据之前
   'consent.title': '开始之前',
