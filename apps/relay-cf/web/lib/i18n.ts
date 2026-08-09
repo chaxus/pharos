@@ -35,6 +35,25 @@ const en = {
   'login.submit': 'Enter',
   'login.wrongKey': 'Wrong key',
 
+  // Consent gate — shown once per browser, before any data is sent
+  'consent.title': 'Before you continue',
+  'consent.body':
+    'This deployment stores your session history — the commands run and the agent’s replies — on its server, so you can pick up a session from a different device. It is kept isolated to your account: no other account on this deployment can read it. Deleting your account deletes it for good, immediately. There is no separate backup — if the deployment’s storage is lost, this history is lost with it.',
+  'consent.accept': 'I understand, continue',
+
+  // Device pairing approval — reached via /link?code=..., opened from `agents login`
+  'link.title': 'Approve this device?',
+  'link.loading': 'Loading…',
+  'link.device': 'Device: {name}',
+  'link.origin': 'Requested from: {ip}',
+  'link.originUnknown': 'unknown',
+  'link.warning': 'Only approve this if you just ran `agents login` yourself, on the device named above. If you didn’t, deny it.',
+  'link.approved': 'Approved — you can close this page and go back to your device.',
+  'link.denied': 'Denied.',
+  'link.notFound': 'This code doesn’t exist, was already used, or has expired.',
+  'link.tooMany': 'Too many attempts from here — try again in a few minutes.',
+  'link.error': 'Something went wrong. Try opening the link again.',
+
   // Board
   'board.noDevice': 'No devices yet. Run the CLI once on each machine to connect it.',
   'board.noSession': 'No sessions',
@@ -149,6 +168,25 @@ const zhCN: Record<MsgKey, string> = {
   'login.placeholder': '密钥',
   'login.submit': '进入',
   'login.wrongKey': '密钥不对',
+
+  // Consent gate — 每个浏览器只弹一次,在发送任何数据之前
+  'consent.title': '开始之前',
+  'consent.body':
+    '这个部署会把你的会话历史(执行过的命令、agent 的回复)存在服务器上,这样你换一台设备也能接着看。它只对你自己的账号可见,这个部署上的其他账号读不到。注销账号会立刻真删这份数据。没有额外的备份——如果这个部署的存储丢了,这份历史也会一起丢。',
+  'consent.accept': '我知道了,继续',
+
+  // 设备配对批准 —— 通过 /link?code=... 打开,入口是 `agents login`
+  'link.title': '批准这台设备?',
+  'link.loading': '加载中…',
+  'link.device': '设备:{name}',
+  'link.origin': '发起于:{ip}',
+  'link.originUnknown': '未知',
+  'link.warning': '只有你自己刚在上面这台设备上运行过 `agents login`,才应该批准。不是你自己发起的,请拒绝。',
+  'link.approved': '已批准 —— 可以关闭这个页面,回去看你的设备了。',
+  'link.denied': '已拒绝。',
+  'link.notFound': '这个码不存在、已经用过,或者已经过期了。',
+  'link.tooMany': '这里尝试太多次了,过几分钟再试。',
+  'link.error': '出错了,试着重新打开这个链接。',
 
   // Board
   'board.noDevice': '还没有设备。在每台 Mac 上跑一次 CLI 即可接入。',

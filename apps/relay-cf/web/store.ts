@@ -33,12 +33,39 @@ export interface FeedItem {
 export type WorkingMode = 'sent' | 'run' | 'perm' | 'offline' | null;
 
 const RECONNECT_MAX_MS = 15_000;
+/**
+ * Bumped in the key, not migrated in place, if the copy ever changes in a way that matters —
+ * a stale "yes I agreed" from a different, older notice is not consent to this one.
+ */
+const TOS_KEY = 'agents:tos-accepted-v1';
 
 export type Store = ReturnType<typeof createStore>;
 
 export function createStore() {
   // ── State ───────────────────────────────────────────────────────────
   const [authed, setAuthed] = signal<boolean>(false);
+  /**
+   * Read once at store creation, not on every render: localStorage is synchronous but still
+   * an I/O call, and this only ever needs to change via acceptTos() below.
+   */
+  const [tosAccepted, setTosAccepted] = signal<boolean>(
+    typeof localStorage !== 'undefined' && localStorage.getItem(TOS_KEY) === '1',
+  );
+
+  /**
+   * True for the whole life of this page load: there is no client-side router here, `/link`
+   * is a distinct page load (see index.ts, which serves it the same app.html as `/app`), so
+   * the path can't change out from under a mounted store — reading it once is enough.
+   */
+  const isLinkRoute = typeof location !== 'undefined' && location.pathname === '/link';
+  const [linkCode] = signal<string>(
+    typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('code') ?? '') : '',
+  );
+  const [pairingStatus, setPairingStatus] = signal<
+    'idle' | 'loading' | 'ready' | 'deciding' | 'approved' | 'denied' | 'error'
+  >('idle');
+  const [pairingInfo, setPairingInfo] = signal<{ deviceName: string; originIp: string | null } | null>(null);
+  const [pairingError, setPairingError] = signal<string>('');
   const [conn, setConn] = signal<boolean>(false);
   const [devices, setDevices] = signal<DeviceSummary[]>([]);
   const [sess, setSess] = signal<ActiveSess | null>(null);
@@ -234,7 +261,49 @@ export function createStore() {
     const r = await fetch('/api/me');
     if (r.status === 204) {
       setAuthed(true);
-      connect();
+      // The link route shows one card and a decision, not the board — it never opens a
+      // WebSocket, which is otherwise what `connect()` is for on every other authed page.
+      if (isLinkRoute) void loadPairing();
+      else connect();
+    }
+  }
+
+  /** What the approval screen shows, for the code in the URL. Requires a session — see /link routing in index.ts. */
+  async function loadPairing(): Promise<void> {
+    const code = linkCode();
+    if (!code) {
+      setPairingStatus('error');
+      setPairingError(t('link.notFound'));
+      return;
+    }
+    setPairingStatus('loading');
+    const r = await fetch(`/api/pairing?code=${encodeURIComponent(code)}`);
+    if (r.status === 200) {
+      setPairingInfo((await r.json()) as { deviceName: string; originIp: string | null });
+      setPairingStatus('ready');
+    } else if (r.status === 429) {
+      setPairingStatus('error');
+      setPairingError(t('link.tooMany'));
+    } else {
+      // 404 (expired/unknown/already used) and anything else land here — same message,
+      // because none of those distinctions change what the person looking at this page
+      // should do next, which is nothing: there's no retry that fixes an expired code.
+      setPairingStatus('error');
+      setPairingError(t('link.notFound'));
+    }
+  }
+
+  async function decideLinkPairing(approve: boolean): Promise<void> {
+    setPairingStatus('deciding');
+    const r = await fetch('/api/pairing/decide', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: linkCode(), approve }),
+    });
+    if (r.status === 200) setPairingStatus(approve ? 'approved' : 'denied');
+    else {
+      setPairingStatus('error');
+      setPairingError(t('link.error'));
     }
   }
 
@@ -367,9 +436,20 @@ export function createStore() {
 
   const deviceName = (id: string): string => devices().find((d) => d.id === id)?.name ?? id;
 
+  /** The only action this gate needs — persisted, so it doesn't ask again on the next visit. */
+  function acceptTos(): void {
+    setTosAccepted(true);
+    localStorage.setItem(TOS_KEY, '1');
+  }
+
   return {
     // state
     authed,
+    tosAccepted,
+    isLinkRoute,
+    pairingStatus,
+    pairingInfo,
+    pairingError,
     conn,
     devices,
     sess,
@@ -389,6 +469,8 @@ export function createStore() {
     // actions
     login,
     restoreSession,
+    acceptTos,
+    decideLinkPairing,
     openSession,
     closeSession,
     stopSession,
