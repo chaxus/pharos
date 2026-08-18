@@ -4,7 +4,7 @@
  * 这两条断言都是**回归测试**,对应实际写错并被自测抓到的两版实现:
  *   1. 计数曾放在 DO 内存里 —— hibernation 一休眠就清零,连发 12 次错误密钥全部放行。
  *   2. 曾经"先查限流再验密钥" —— 结果任何人狂发错误请求就能把唯一的合法用户锁在门外。
- * 详见 changelog/2026-08-02-first-day-in-production §7③。
+ * 详见 notes/postmortem/2026-08-02-first-day-in-production §7③。
  */
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, beforeEach } from 'vitest';

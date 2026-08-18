@@ -7,9 +7,10 @@
  *   GET  /link?code=           device pairing approval screen (same app.html, see web/app.ts)
  *   GET  /robots.txt           generated; see "Indexing" below
  *   GET  /sitemap.xml          generated, public deployments only
- *   GET  /api/config           unauthenticated: { githubAuthUrl } — null unless AUTH_PUBLIC_KEY
- *                              and AUTH_SERVICE_URL are both set, so the login page knows
- *                              whether to offer a GitHub button
+ *   GET  /api/config           unauthenticated: { githubAuthUrl, googleAuthUrl } — each null
+ *                              unless configured (AUTH_PUBLIC_KEY + AUTH_SERVICE_URL for
+ *                              GitHub, plus GOOGLE_LOGIN_ENABLED for Google), so the login
+ *                              page knows which buttons to offer
  *   POST /api/login            {key} → HttpOnly cookie (used afterwards by WS and preview)
  *   GET  /api/me               204 when signed in, else 401
  *   GET  /ws?role=web          browser socket (cookie auth)
@@ -39,6 +40,7 @@
  * publishes a sitemap, and swaps the landing page's `noindex` meta tag for a
  * canonical link. The console at /app is noindex on every deployment, always.
  */
+import { bytesToBase64, base64ToBytes } from 'ranuts/utils';
 import { Hub, type Env } from './hub.ts';
 import { Limiter } from './limiter.ts';
 import { Directory } from './directory.ts';
@@ -66,11 +68,13 @@ export default {
     if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
     if (url.pathname === '/api/config') {
       // Unauthenticated on purpose — the login page needs this before anyone has signed in,
-      // and neither value is sensitive: a service origin and whether it's wired up are not
-      // secrets. Both configured or neither: showing a GitHub button that leads nowhere
-      // useful is worse than not showing one.
-      const github = env.AUTH_PUBLIC_KEY && env.AUTH_SERVICE_URL ? env.AUTH_SERVICE_URL : null;
-      return new Response(JSON.stringify({ githubAuthUrl: github }), {
+      // and none of these values are sensitive: a service origin and whether it's wired up
+      // are not secrets. A button that leads nowhere useful is worse than not showing one, so
+      // each provider's URL is null unless everything it needs is actually configured.
+      const identityConfigured = env.AUTH_PUBLIC_KEY && env.AUTH_SERVICE_URL;
+      const github = identityConfigured ? env.AUTH_SERVICE_URL : null;
+      const google = identityConfigured && env.GOOGLE_LOGIN_ENABLED ? env.AUTH_SERVICE_URL : null;
+      return new Response(JSON.stringify({ githubAuthUrl: github, googleAuthUrl: google }), {
         headers: { 'content-type': 'application/json' },
       });
     }
@@ -84,7 +88,7 @@ export default {
       // account is a no-op update, not a fresh registration.
       if (userId !== OWNER) {
         // Handle is a placeholder (userId itself) until the shared session carries a real
-        // GitHub login name — see changelog/2026-08-09-github-login-cli-pairing.md. The cap
+        // GitHub login name — see notes/implemented/feature/2026-08-09-github-login-cli-pairing.md. The cap
         // only cares about distinct accounts, not display names, so this doesn't block it.
         const user = await upsertUser(env, userId, userId);
         if (!user) return new Response('this deployment is not accepting new accounts', { status: 403 });
@@ -334,7 +338,7 @@ async function tunnel(
   }
   let bodyB64: string | undefined;
   if (request.method !== 'GET' && request.method !== 'HEAD') {
-    bodyB64 = b64(new Uint8Array(await request.arrayBuffer()));
+    bodyB64 = bytesToBase64(new Uint8Array(await request.arrayBuffer()));
   }
   let res: { status: number; headers: Record<string, string>; bodyB64: string };
   try {
@@ -354,7 +358,7 @@ async function tunnel(
     }
     out.append(k, v);
   }
-  return new Response(unb64(res.bodyB64), { status: res.status, headers: out });
+  return new Response(base64ToBytes(res.bodyB64), { status: res.status, headers: out });
 }
 
 /**
@@ -405,18 +409,4 @@ function deny(): Response {
   return new Response('unauthorized', { status: 401 });
 }
 
-function b64(bytes: Uint8Array): string {
-  let bin = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin);
-}
 
-function unb64(s: string): Uint8Array {
-  const bin = atob(s);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}

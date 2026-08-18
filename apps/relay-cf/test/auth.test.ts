@@ -221,13 +221,15 @@ describe('GET /api/config', () => {
     expect(r.status).toBe(200);
   });
 
-  it('**只配了 AUTH_PUBLIC_KEY、没配 AUTH_SERVICE_URL 时,githubAuthUrl 是 null** —— 半配等于没配,不能让登录页出现一个死路按钮', async () => {
+  it('**只配了 AUTH_PUBLIC_KEY、没配 AUTH_SERVICE_URL 时,两个按钮的 URL 都是 null** —— 半配等于没配,不能让登录页出现一个死路按钮', async () => {
     // 测试环境(vitest.config.ts)本来就是这个状态:公钥有,身份服务地址没有。
     expect(env.AUTH_PUBLIC_KEY).toBeTruthy();
     expect((env as { AUTH_SERVICE_URL?: string }).AUTH_SERVICE_URL).toBeFalsy();
     const r = await SELF.fetch(`${ORIGIN}/api/config`);
-    const body = (await r.json()) as { githubAuthUrl: string | null };
+    const body = (await r.json()) as { githubAuthUrl: string | null; googleAuthUrl: string | null };
     expect(body.githubAuthUrl).toBeNull();
+    // Google 依赖同一个 identityConfigured 前提,身份服务没配好,Google 也不该单独放行。
+    expect(body.googleAuthUrl).toBeNull();
   });
 });
 

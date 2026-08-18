@@ -35,7 +35,7 @@ agents 让一个远程网页在你的机器上启动编码 agent，而 agent 能
   别用容易记的字符串，别贴进 issue、截图、聊天记录或任何共享配置。
 
 可选模式（配了 `AUTH_PUBLIC_KEY`，通过共享身份服务走 GitHub 登录，见
-`changelog/2026-08-09-github-login-cli-pairing.md`）：
+`notes/implemented/feature/2026-08-09-github-login-cli-pairing.md`）：
 
 - 身份由独立的 `chaxus/auth` 服务用 Ed25519 签发，这个 Worker 只验证公钥签名，不持有能
   签发身份的密钥——被攻破也伪造不出新账号。

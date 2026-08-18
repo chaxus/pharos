@@ -4,32 +4,47 @@ import { t } from '../lib/i18n.ts';
 import type { Store, FeedItem } from '../store.ts';
 import type { PermissionRequest } from '@alixex/agents-protocol';
 
-/** Approval card: stays in place after a decision, greyed out with the verdict. */
-function permCard(store: Store, req: PermissionRequest) {
-  const { decided, decide } = store;
+/**
+ * The record of an approval, once it has been answered.
+ *
+ * A pending one renders nothing here: it has taken over the composer, where a thumb already
+ * is. Leaving a second copy in the flow would mean two places to answer the same question,
+ * and the one that scrolled away is the one people hunt for.
+ */
+function permRecord(store: Store, req: PermissionRequest) {
+  const { decided } = store;
   return Div()
-    .class(() => (decided()[req.requestId] === undefined ? 'ev perm' : 'ev perm decided'))
+    .class(() => (decided()[req.requestId] === undefined ? 'ev perm pending' : 'ev perm decided'))
+    .text(() => {
+      const verdict = decided()[req.requestId];
+      if (verdict === undefined) return t('feed.permWaiting', { tool: req.tool });
+      return `${verdict ? t('feed.permAllowed') : t('feed.permDenied')} · ${req.summary}`;
+    });
+}
+
+/**
+ * Reasoning: collapsed, with the latest line as its summary.
+ *
+ * Collapsed because a chain of thought is not the answer and should never push the answer off
+ * a phone screen; the moving summary because the alternative — a spinner — cannot tell a
+ * thinking agent apart from a stuck one, which is the single most common thing a reader wants
+ * to know while waiting.
+ */
+function thinkingRow(item: FeedItem, text: () => string) {
+  const latestLine = (): string => {
+    const lines = text().split('\n').filter((l) => l.trim());
+    return lines[lines.length - 1] ?? '';
+  };
+  return View('details')
+    .class('ev thinking')
     .children(
-      Div()
-        .class('q')
-        .text(() => {
-          const v = decided()[req.requestId];
-          if (v === undefined) return t('feed.permRequest', { tool: req.tool });
-          return v ? t('feed.permAllowed') : t('feed.permDenied');
-        }),
-      Div().class('cmd').text(req.summary),
-      Div()
-        .class('btns')
-        .children(
-          View('r-button')
-            .attr('type', 'warning')
-            .text(() => t('action.deny'))
-            .on('click', () => decide(req.requestId, false)),
-          View('r-button')
-            .attr('type', 'primary')
-            .text(() => t('action.allow'))
-            .on('click', () => decide(req.requestId, true)),
-        ),
+      View('summary').children(
+        View('span').class('think-label').text(() => t('feed.thinking')),
+        View('span')
+          .class('think-tail')
+          .text(() => latestLine()),
+      ),
+      View('pre').class('think-body').text(text),
     );
 }
 
@@ -40,6 +55,17 @@ export function feedItem(store: Store, item: FeedItem) {
       return Div().class('ev user').text(ev.text);
     case 'text':
       return Div().class('ev text').text(ev.text);
+    case 'thinking':
+      // Read through the store so a merged continuation updates the row in place: the event
+      // captured here is the one that opened the block, not the one that ends it.
+      return thinkingRow(item, () => {
+        const live = store.feed().find((i) => i.k === item.k);
+        return live?.ev.kind === 'thinking' ? live.ev.text : ev.text;
+      });
+    case 'plan':
+      // The plan strip above the composer owns this; a row per revision would bury the
+      // conversation under its own bookkeeping.
+      return null;
     case 'tool':
       // The result may still be pending, so render the call row now and let the
       // reactive body fill in once the matching toolResult arrives.
@@ -55,7 +81,7 @@ export function feedItem(store: Store, item: FeedItem) {
       // Handled by the branch above — never its own row.
       return null;
     case 'permission':
-      return permCard(store, ev.req);
+      return permRecord(store, ev.req);
     case 'status':
       return Div()
         .class('ev meta')

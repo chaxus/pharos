@@ -109,3 +109,45 @@
 .ev.perm.decided .btns {
   display: none;
 }
+
+/* ── Reasoning row ────────────────────────────────────────────────────────
+   Collapsed by default with the latest line as its summary: a spinner cannot
+   tell a thinking agent from a stuck one, and the full chain of thought is
+   not the answer. */
+.ev.thinking {
+  color: var(--ran-color-text-secondary);
+  font-size: var(--text-sm);
+}
+.ev.thinking summary {
+  display: flex;
+  gap: var(--ran-space-2);
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+.ev.thinking summary::-webkit-details-marker {
+  display: none;
+}
+.think-label {
+  flex: none;
+  opacity: 0.7;
+}
+.think-tail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: italic;
+}
+.ev.thinking[open] .think-tail {
+  display: none;
+}
+.think-body {
+  margin: var(--ran-space-2) 0 0;
+  white-space: pre-wrap;
+  font-size: var(--text-sm);
+}
+.ev.perm.pending,
+.ev.perm.decided {
+  font-size: var(--text-sm);
+  color: var(--ran-color-text-secondary);
+}

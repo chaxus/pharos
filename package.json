@@ -15,8 +15,12 @@
     "deploy": "pnpm --filter @agents/relay-cf deploy",
     "typecheck": "pnpm -r typecheck",
     "lint": "oxlint .",
+    "lint:ci": "oxlint . --deny-warnings",
     "format": "prettier --write .",
-    "test": "pnpm -r --filter @agents/relay-cf --filter @alixex/agents-cli test"
+    "test": "pnpm -r --filter @agents/relay-cf --filter @alixex/agents-cli test",
+    "check": "pnpm typecheck && pnpm lint:ci && pnpm verify && pnpm test",
+    "verify": "node scripts/verify-notes.mjs && node scripts/verify-md-links.mjs && node scripts/verify-doc-pairing.mjs && node scripts/verify-file-size.mjs",
+    "readback": "node scripts/readback.mjs"
   },
   "devDependencies": {
     "oxlint": "catalog:",

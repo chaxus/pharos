@@ -1,5 +1,7 @@
 # 2026-08-01 · 多租户（P0）
 
+Status: superseded — VPS + SQLite 的多租户方案被 [多租户（CF 栈）](../../implemented/architecture/2026-08-03-multi-tenant-cf.md) 取代；限额与隔离的教训仍然有效。
+
 > 从「自托管单实例」向「一个服务给多人用」演进。完整设计见 `docs/multi-tenant-design.md`。
 
 ## 决策脉络
