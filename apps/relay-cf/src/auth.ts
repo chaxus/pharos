@@ -14,7 +14,7 @@
  *   - **`gh:<id>`**, proven by a session the shared identity service (`chaxus/auth`) signed
  *     with Ed25519. Verifying it needs only a public key — `AUTH_PUBLIC_KEY`, unset by
  *     default, which is what keeps this mode off unless a deployment opts in. See
- *     `changelog/2026-08-09-github-login-cli-pairing.md` for why a second service holds the
+ *     `notes/implemented/feature/2026-08-09-github-login-cli-pairing.md` for why a second service holds the
  *     private key instead of this one: a shared HMAC secret handed to every consumer would
  *     let a single compromised consumer forge sessions for every other one.
  *
@@ -22,6 +22,7 @@
  * only the signature algorithm and the cookie they travel in differ — so the parsing half
  * of this file is shared and only `verifyOwner`/`verifyShared` differ.
  */
+import { base64ToBytes, base64UrlToBytes as unb64url, bytesToBase64Url as b64url, safeEqual } from 'ranuts/utils';
 
 /** The identity `AGENTS_KEY` proves. Never a real user id. */
 export const OWNER = 'owner';
@@ -43,32 +44,12 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 const KEY_LABEL = 'agents:session:v1';
 
 /** Constant-time compare, so a value cannot be guessed a character at a time. */
-export function safeEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i]! ^ bb[i]!;
-  return diff === 0;
-}
+// Re-exported so every caller keeps importing it from here, where they already look.
+export { safeEqual };
 
-function b64url(bytes: Uint8Array): string {
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
-function unb64url(s: string): Uint8Array | null {
-  try {
-    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  } catch {
-    return null;
-  }
-}
+
+
 
 async function signingKey(secret: string): Promise<CryptoKey> {
   const material = new TextEncoder().encode(`${KEY_LABEL}:${secret}`);
@@ -125,10 +106,8 @@ export async function readSession(secret: string, value: string, now = Date.now(
 let authPublicKey: Promise<CryptoKey> | null = null;
 function importAuthPublicKey(base64: string): Promise<CryptoKey> {
   authPublicKey ??= (async () => {
-    const bin = atob(base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return crypto.subtle.importKey('raw', bytes, { name: 'Ed25519' }, false, ['verify']);
+    // Standard base64 here, not base64url: this is the key as the identity service publishes it.
+    return crypto.subtle.importKey('raw', base64ToBytes(base64), { name: 'Ed25519' }, false, ['verify']);
   })();
   return authPublicKey;
 }

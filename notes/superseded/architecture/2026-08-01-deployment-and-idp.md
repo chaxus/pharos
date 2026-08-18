@@ -1,5 +1,7 @@
 # 2026-08-01 · 部署形态与身份服务选型（P2b 前置决策）
 
+Status: superseded — 身份最终落在跨项目共享的身份服务上，见 [GitHub 登录与 CLI 配对](../../implemented/feature/2026-08-09-github-login-cli-pairing.md)；此处保留的是 IdP 选型的比较过程。
+
 > 本篇记录"agents 的登录怎么做、部署在哪、身份服务用什么"的完整决策链与踩坑。
 > 仓库遵守零个人标识：下文域名一律用 `auth.example.com` / `term.example.com` / `api.example.com` 占位，真实值只进各自 VPS 的配置。
 

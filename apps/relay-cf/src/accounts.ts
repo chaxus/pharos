@@ -7,6 +7,7 @@
  * caller noticing.
  */
 import type { Directory, ClaimResult, DeviceRow, PairingView } from './directory.ts';
+import { secureRandomString } from 'ranuts/utils';
 
 /**
  * Alphabet for the code a human retypes: no 0/O/1/I/L.
@@ -39,28 +40,20 @@ function directory(env: Env): DurableObjectStub<Directory> {
   return env.DIRECTORY.getByName('directory');
 }
 
-function randomChars(n: number, alphabet: string): string {
-  const bytes = new Uint8Array(n);
-  crypto.getRandomValues(bytes);
-  let out = '';
-  // Rejection-free modulo is fine here: the alphabet is small and the bias is far below
-  // anything that matters against a 10-minute, rate-limited window.
-  for (const b of bytes) out += alphabet[b % alphabet.length];
-  return out;
-}
+
 
 /** `WXYZ-1234` — hyphenated because people read it aloud and type it wrong otherwise. */
 export function newUserCode(): string {
-  const raw = randomChars(USER_CODE_LEN, CODE_ALPHABET);
+  const raw = secureRandomString(USER_CODE_LEN, CODE_ALPHABET);
   return `${raw.slice(0, 4)}-${raw.slice(4)}`;
 }
 
 export function newDeviceCode(): string {
-  return randomChars(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+  return secureRandomString(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
 }
 
 export function newDeviceToken(): string {
-  return TOKEN_PREFIX + randomChars(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+  return TOKEN_PREFIX + secureRandomString(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
 }
 
 /** Only hashes are stored. Random 43-char secrets need no KDF — there is nothing to guess. */

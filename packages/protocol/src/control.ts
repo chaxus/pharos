@@ -25,11 +25,57 @@ export interface PermissionRequest {
 /**
  * Which agent produced a session or a usage figure.
  *
- * Only 'claude' is hosted today. The field exists so that adding another backend
- * does not change the shape of anything stored or rendered — token accounting,
- * transcripts and the stats screen are all keyed by it already.
+ * `claude` is the built-in host (the Claude Agent SDK, in-process). `acp` is any harness
+ * the device drives over the Agent Client Protocol as a subprocess — DeepSeek Harness is
+ * the first one configured, but nothing here names it: the device owns the launch command,
+ * and the wire carries only a harness name.
+ *
+ * Token accounting, transcripts and the stats screen are all keyed by this already.
  */
-export type AgentKind = 'claude';
+export type AgentKind = 'claude' | 'acp';
+
+/**
+ * What a harness actually reports, so the browser can degrade knowingly instead of
+ * rendering an empty panel and letting the reader conclude the agent is stuck.
+ *
+ * Every flag is a statement about the harness, not about a session: two sessions on the
+ * same harness always answer the same. ACP agents differ widely — the protocol carries
+ * thoughts, plans, tool calls and usage, and each agent chooses how much of that it sends.
+ */
+export interface HarnessCapabilities {
+  /** A session survives a CLI restart. False means reviving one starts a fresh context. */
+  resume: boolean;
+  /** Tool calls and their results reach the feed. */
+  toolActivity: boolean;
+  /** Token usage is reported, so the stats strip and the token screen have data. */
+  usage: boolean;
+  /** Approvals are routed to the browser. False means the harness decides on its own. */
+  approvals: boolean;
+  /** Reasoning is streamed, so the thinking row has something to show. */
+  thinking: boolean;
+  /** A task plan is reported, so the plan strip has something to show. */
+  plan: boolean;
+}
+
+/**
+ * One harness the device can dispatch to.
+ *
+ * `name` is what a task carries. The built-in host is always advertised as `claude`;
+ * every other entry is a key in the device's own config, whose launch command, environment
+ * and credentials never leave the machine — the same boundary provider profiles keep.
+ */
+export interface HarnessSummary {
+  name: string;
+  label: string;
+  kind: AgentKind;
+  capabilities: HarnessCapabilities;
+}
+
+/** One item of a task plan: an agent's own todo list, as it currently stands. */
+export interface PlanEntry {
+  title: string;
+  status: 'pending' | 'in_progress' | 'completed';
+}
 
 /**
  * A named provider/model preset the device offers when dispatching.
@@ -75,6 +121,21 @@ export interface UsageRecord {
 export type SessionEvent =
   | { kind: 'user'; text: string; ts: number }
   | { kind: 'text'; text: string; ts: number }
+  /**
+   * Reasoning, streamed in whatever pieces the harness emits.
+   *
+   * Kept apart from `text` because it is displayed apart: a collapsed row that follows the
+   * latest line while it runs. Merging the two would put a chain of thought in the reply.
+   */
+  | { kind: 'thinking'; text: string; ts: number }
+  /**
+   * The agent's current plan, in full — each one replaces the last.
+   *
+   * A snapshot rather than a delta on purpose: both sources (Claude's TodoWrite tool and
+   * ACP's `plan` update) already send the whole list, and a viewer that joins mid-session
+   * or replays a trimmed history still lands on the right state.
+   */
+  | { kind: 'plan'; entries: PlanEntry[]; ts: number }
   // id is the SDK's tool_use_id, used to pair a result back to its call
   | { kind: 'tool'; tool: string; summary: string; ts: number; id?: string }
   // Tool output, already truncated on the device (see the CLI's TOOL_RESULT_CAP)
@@ -98,6 +159,8 @@ export interface SessionSummary {
   pending: PermissionRequest | null;
   /** Profile the task was dispatched with; absent = the machine's own default. */
   profile?: string;
+  /** Harness the task was dispatched to; absent = the built-in `claude` host. */
+  harness?: string;
 }
 
 export interface DeviceSummary {
@@ -108,6 +171,13 @@ export interface DeviceSummary {
   projects: string[];
   /** Provider/model presets the device offers. Empty — the default — means the picker is hidden. */
   profiles: AgentProfileSummary[];
+  /**
+   * Harnesses the device can dispatch to, built-in host first.
+   *
+   * Absent from a device older than this field; the browser then assumes the built-in host
+   * alone, which is exactly what such a device does.
+   */
+  harnesses?: HarnessSummary[];
   sessions: SessionSummary[];
 }
 
@@ -168,7 +238,14 @@ export type DeviceResponse =
 // ── Device CLI → relay ──────────────────────────────────────────────────────
 export type CliToRelay =
   // profiles is optional on the wire: a device older than the relay simply never sends it
-  | { t: 'cli.hello'; name: string; projects: string[]; profiles?: AgentProfileSummary[]; v: number }
+  | {
+        t: 'cli.hello'
+        name: string
+        projects: string[]
+        profiles?: AgentProfileSummary[]
+        harnesses?: HarnessSummary[]
+        v: number
+      }
   | { t: 'sess.event'; sessionId: string; cwd: string; event: SessionEvent }
   | { t: 'http.res'; reqId: string; status: number; headers: Record<string, string>; bodyB64: string }
   | { t: 'dev.res'; reqId: string; res: DeviceResponse }
@@ -176,7 +253,7 @@ export type CliToRelay =
 
 // ── Relay → device CLI ──────────────────────────────────────────────────────
 export type RelayToCli =
-  | { t: 'task.new'; sessionId: string; cwd: string; prompt: string; profile?: string }
+  | { t: 'task.new'; sessionId: string; cwd: string; prompt: string; profile?: string; harness?: string }
   | { t: 'task.msg'; sessionId: string; prompt: string }
   | { t: 'task.stop'; sessionId: string }
   | { t: 'perm.decision'; sessionId: string; requestId: string; allow: boolean }
@@ -197,7 +274,15 @@ export type WebToRelayCtl =
   // sessionId is minted by the browser (crypto.randomUUID) so it can open the
   // session view immediately, without waiting for a round trip
   // profile names one of the device's advertised presets; omitted = the machine's own default
-  | { t: 'task.new'; sessionId: string; deviceId: string; cwd: string; prompt: string; profile?: string }
+  | {
+      t: 'task.new';
+      sessionId: string;
+      deviceId: string;
+      cwd: string;
+      prompt: string;
+      profile?: string;
+      harness?: string;
+    }
   | { t: 'task.msg'; deviceId: string; sessionId: string; prompt: string }
   | { t: 'task.stop'; deviceId: string; sessionId: string }
   | { t: 'perm.decision'; deviceId: string; sessionId: string; requestId: string; allow: boolean }

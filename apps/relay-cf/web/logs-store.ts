@@ -103,10 +103,10 @@ export function createLogsStore(send: (msg: WebToRelayCtl) => void) {
     try {
       const raw = await readTranscript(queries, id, entry.path, setExporting);
       if (format === 'jsonl') {
-        download(exportFilename(entry.title, 'jsonl'), raw, 'application/x-ndjson');
+        await download(exportFilename(entry.title, 'jsonl'), raw, 'application/x-ndjson');
       } else {
         const { markdown } = transcriptToMarkdown(raw, entry.title);
-        download(exportFilename(entry.title, 'md'), markdown, 'text/markdown');
+        await download(exportFilename(entry.title, 'md'), markdown, 'text/markdown');
       }
       message?.success(t('logs.exported'));
     } catch (e) {
@@ -120,11 +120,14 @@ export function createLogsStore(send: (msg: WebToRelayCtl) => void) {
   function exportUsage(): void {
     const rows = usageRows();
     if (!rows.length) return;
-    download(
+    // Called straight from a click, so the save-location picker still has its user gesture.
+    // Not awaited — the caller is a click handler — but a rejection has to surface somewhere,
+    // or a failed save looks exactly like a successful one.
+    void download(
       exportFilename(`usage-${sinceDays()}d`, 'csv'),
       usageToCsv(rows as unknown as Array<Record<string, string | number>>),
       'text/csv',
-    );
+    ).catch((e: unknown) => message?.error(e instanceof Error ? e.message : String(e)));
   }
 
   return {

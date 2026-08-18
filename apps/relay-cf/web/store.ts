@@ -13,62 +13,42 @@ import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
 import { matchCommands, type SlashCommand } from './lib/commands.ts';
 import { createLogsStore } from './logs-store.ts';
-import type { DeviceSummary, SessionEvent, RelayToWebCtl, WebToRelayCtl } from '@alixex/agents-protocol';
+import { createAuthStore } from './auth-store.ts';
+import {
+  emptyStats,
+  foldUsage,
+  pendingApprovalIn,
+  queuedIn,
+  type FeedItem,
+  type SessionStats,
+  type WorkingMode,
+} from './session-derive.ts';
+import type {
+  DeviceSummary,
+  HarnessSummary,
+  PermissionRequest,
+  PlanEntry,
+  SessionEvent,
+  RelayToWebCtl,
+  WebToRelayCtl,
+} from '@alixex/agents-protocol';
 
-/** The session currently open in the session layer. */
+export type { FeedItem, SessionStats, WorkingMode };
+
 export interface ActiveSess {
   sessionId: string;
   deviceId: string;
   cwd: string;
   title: string;
+  /** Harness the task was dispatched to; absent means the device's built-in Claude host. */
+  harness?: string;
 }
-
-/** One entry in the session feed. `k` is a monotonic key for `For`. */
-export interface FeedItem {
-  k: number;
-  ev: SessionEvent;
-}
-
-/** What the status bar above the composer is showing. */
-export type WorkingMode = 'sent' | 'run' | 'perm' | 'offline' | null;
 
 const RECONNECT_MAX_MS = 15_000;
-/**
- * Bumped in the key, not migrated in place, if the copy ever changes in a way that matters —
- * a stale "yes I agreed" from a different, older notice is not consent to this one.
- */
-const TOS_KEY = 'agents:tos-accepted-v1';
-
 export type Store = ReturnType<typeof createStore>;
 
 export function createStore() {
   // ── State ───────────────────────────────────────────────────────────
-  const [authed, setAuthed] = signal<boolean>(false);
-  /** null = don't know yet / not offered on this deployment. Set by loadConfig() below. */
-  const [githubAuthUrl, setGithubAuthUrl] = signal<string | null>(null);
-  const [googleAuthUrl, setGoogleAuthUrl] = signal<string | null>(null);
-  /**
-   * Read once at store creation, not on every render: localStorage is synchronous but still
-   * an I/O call, and this only ever needs to change via acceptTos() below.
-   */
-  const [tosAccepted, setTosAccepted] = signal<boolean>(
-    typeof localStorage !== 'undefined' && localStorage.getItem(TOS_KEY) === '1',
-  );
-
-  /**
-   * True for the whole life of this page load: there is no client-side router here, `/link`
-   * is a distinct page load (see index.ts, which serves it the same app.html as `/app`), so
-   * the path can't change out from under a mounted store — reading it once is enough.
-   */
-  const isLinkRoute = typeof location !== 'undefined' && location.pathname === '/link';
-  const [linkCode] = signal<string>(
-    typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('code') ?? '') : '',
-  );
-  const [pairingStatus, setPairingStatus] = signal<
-    'idle' | 'loading' | 'ready' | 'deciding' | 'approved' | 'denied' | 'error'
-  >('idle');
-  const [pairingInfo, setPairingInfo] = signal<{ deviceName: string; originIp: string | null } | null>(null);
-  const [pairingError, setPairingError] = signal<string>('');
   const [conn, setConn] = signal<boolean>(false);
   const [devices, setDevices] = signal<DeviceSummary[]>([]);
   const [sess, setSess] = signal<ActiveSess | null>(null);
@@ -86,6 +66,12 @@ export function createStore() {
   const [pickedCwd, setPickedCwd] = signal<string>('');
   /** Provider profile chosen for the next task; '' means the device's own default. */
   const [pickedProfile, setPickedProfile] = signal<string>('');
+  /** Harness chosen for the next task; '' means the device's built-in Claude host. */
+  const [pickedHarness, setPickedHarness] = signal<string>('');
+  /** Latest plan the agent published for the open session; empty hides the strip. */
+  const [plan, setPlan] = signal<PlanEntry[]>([]);
+  /** Token totals for the open session, folded as usage events arrive. */
+  const [stats, setStats] = signal<SessionStats>(emptyStats());
   let feedKey = 0;
 
   // ── DOM refs ────────────────────────────────────────────────────────
@@ -107,6 +93,8 @@ export function createStore() {
 
   // Logs and token stats own their own slice; `send` is threaded in so they share this socket.
   const logs = createLogsStore((msg) => send(msg));
+  // Sign-in and pairing own theirs; they reach back only to open the socket once a session is real.
+  const auth = createAuthStore({ loginKey: () => refs.loginKey.current, connect: () => connect() });
 
   // ── Relay connection ────────────────────────────────────────────────
   let ws: WebSocket | null = null;
@@ -118,7 +106,7 @@ export function createStore() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const sock = new WebSocket(`${proto}://${location.host}/ws?role=web`);
     ws = sock;
-    sock.onopen = () => {
+    sock.addEventListener('open', () => {
       backoff = 1000;
       setConn(true);
       // Reconnected: drop the offline hint and replay history to resync.
@@ -127,20 +115,20 @@ export function createStore() {
         setWorking(null);
         send({ t: 'sess.load', sessionId: s.sessionId });
       }
-    };
-    sock.onmessage = (e) => {
+    });
+    sock.addEventListener('message', (e) => {
       try {
         handle(JSON.parse(e.data as string) as RelayToWebCtl);
       } catch {
         /* ignore non-JSON frames */
       }
-    };
-    sock.onclose = () => {
+    });
+    sock.addEventListener('close', () => {
       setConn(false);
       if (sess()) setWorking('offline');
       reconnectTimer = setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, RECONNECT_MAX_MS);
-    };
+    });
   }
 
   // Mobile browsers kill the socket when the tab goes to the background;
@@ -196,6 +184,8 @@ export function createStore() {
         if (sess()?.sessionId === msg.sessionId) {
           setFeed([]);
           setDecided({});
+          setPlan([]);
+          setStats(emptyStats());
           // Say so when history was clipped, otherwise it reads as lost messages.
           if (msg.truncated) {
             setFeed([{ k: feedKey++, ev: { kind: 'status', status: 'error', detail: t('feed.truncated'), ts: 0 } }]);
@@ -214,6 +204,32 @@ export function createStore() {
     }
   }
 
+  /**
+   * The approval the composer is currently standing in for, or null.
+   *
+   * Derived rather than stored: the feed already holds every request and every decision, and
+   * a second copy would be the thing that goes stale when history replays after a reconnect.
+   */
+  const pendingApproval = (): PermissionRequest | null => pendingApprovalIn(feed(), decided());
+
+  /**
+   * Messages sent but not yet taken up by the agent.
+   *
+   * A turn ends with a result, so any user message after the last one is still waiting. This
+   * is derived from the same feed everyone else reads, which is why a reconnect cannot leave
+   * a phantom row queued forever.
+   */
+  const queued = (): string[] => queuedIn(feed(), working());
+
+  /** Capabilities of the harness that ran the open session, or the built-in host's. */
+  const sessHarness = (): HarnessSummary | null => {
+    const s = sess();
+    if (!s) return null;
+    const device = devices().find((d) => d.id === s.deviceId);
+    const list = device?.harnesses ?? [];
+    return list.find((h) => h.name === (s.harness || 'claude')) ?? null;
+  };
+
   function appendEvent(ev: SessionEvent): void {
     // Status bar follows the event stream.
     if (ev.kind === 'user' || ev.kind === 'tool') setWorking('run');
@@ -226,6 +242,16 @@ export function createStore() {
       setDecided({ ...decided(), [ev.requestId]: ev.allow });
       return;
     }
+    // A plan is a whole snapshot, so the strip shows the latest and the feed shows none:
+    // a row per revision would bury the conversation under its own bookkeeping.
+    if (ev.kind === 'plan') {
+      setPlan(ev.entries);
+      return;
+    }
+    if (ev.kind === 'usage') {
+      setStats(foldUsage(stats(), ev.usage));
+      return;
+    }
     // Tool results don't get their own row; they fill the matching call's
     // disclosure area (see views/feed.ts).
     if (ev.kind === 'toolResult') {
@@ -236,7 +262,17 @@ export function createStore() {
       return;
     }
     if (ev.kind === 'status' && ev.status !== 'error' && ev.status !== 'interrupted') return;
-    setFeed([...feed(), { k: feedKey++, ev }]);
+
+    // Consecutive reasoning merges into the row already on screen. The device sends it in
+    // whatever pieces the harness produced, and a row per piece would turn one thought into
+    // a wall of collapsed rows — the thing the collapsed row exists to prevent.
+    const items = feed();
+    const last = items[items.length - 1];
+    if (ev.kind === 'thinking' && last?.ev.kind === 'thinking') {
+      setFeed([...items.slice(0, -1), { k: last.k, ev: { ...last.ev, text: last.ev.text + ev.text } }]);
+      return;
+    }
+    setFeed([...items, { k: feedKey++, ev }]);
     queueMicrotask(() => {
       const el = refs.feed.current;
       if (el) el.scrollTop = el.scrollHeight;
@@ -244,96 +280,12 @@ export function createStore() {
   }
 
   // ── Actions ─────────────────────────────────────────────────────────
-  /** Which OAuth buttons this deployment offers — unauthenticated, so it's safe before login. */
-  async function loadConfig(): Promise<void> {
-    const r = await fetch('/api/config');
-    if (!r.ok) return;
-    const body = (await r.json()) as { githubAuthUrl: string | null; googleAuthUrl: string | null };
-    setGithubAuthUrl(body.githubAuthUrl);
-    setGoogleAuthUrl(body.googleAuthUrl);
-  }
-
-  /**
-   * Full-page navigation, not a fetch: /start ends in a 302 chain to the provider and back.
-   * One function for both buttons — they differ only in which base URL and provider they pass,
-   * and the identity service is the same one either way.
-   */
-  function loginWithProvider(provider: 'github' | 'google', base: string | null): void {
-    if (!base) return;
-    const returnTo = `${location.origin}/app`;
-    location.href = `${base}/start?provider=${provider}&return_to=${encodeURIComponent(returnTo)}`;
-  }
-
-  async function login(): Promise<void> {
-    const key = refs.loginKey.current?.value ?? '';
-    const r = await fetch('/api/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key }),
-    });
-    if (r.status === 204) {
-      setAuthed(true);
-      connect();
-    } else {
-      message?.error(t('login.wrongKey'));
-    }
-  }
-
-  /** Probe the session cookie on boot; falls through to the login gate. */
-  async function restoreSession(): Promise<void> {
-    const r = await fetch('/api/me');
-    if (r.status === 204) {
-      setAuthed(true);
-      // The link route shows one card and a decision, not the board — it never opens a
-      // WebSocket, which is otherwise what `connect()` is for on every other authed page.
-      if (isLinkRoute) void loadPairing();
-      else connect();
-    }
-  }
-
-  /** What the approval screen shows, for the code in the URL. Requires a session — see /link routing in index.ts. */
-  async function loadPairing(): Promise<void> {
-    const code = linkCode();
-    if (!code) {
-      setPairingStatus('error');
-      setPairingError(t('link.notFound'));
-      return;
-    }
-    setPairingStatus('loading');
-    const r = await fetch(`/api/pairing?code=${encodeURIComponent(code)}`);
-    if (r.status === 200) {
-      setPairingInfo((await r.json()) as { deviceName: string; originIp: string | null });
-      setPairingStatus('ready');
-    } else if (r.status === 429) {
-      setPairingStatus('error');
-      setPairingError(t('link.tooMany'));
-    } else {
-      // 404 (expired/unknown/already used) and anything else land here — same message,
-      // because none of those distinctions change what the person looking at this page
-      // should do next, which is nothing: there's no retry that fixes an expired code.
-      setPairingStatus('error');
-      setPairingError(t('link.notFound'));
-    }
-  }
-
-  async function decideLinkPairing(approve: boolean): Promise<void> {
-    setPairingStatus('deciding');
-    const r = await fetch('/api/pairing/decide', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code: linkCode(), approve }),
-    });
-    if (r.status === 200) setPairingStatus(approve ? 'approved' : 'denied');
-    else {
-      setPairingStatus('error');
-      setPairingError(t('link.error'));
-    }
-  }
-
   function openSession(s: ActiveSess): void {
     setSess(s);
     setFeed([]);
     setDecided({});
+    setPlan([]);
+    setStats(emptyStats());
     setWorking(null);
     send({ t: 'sess.load', sessionId: s.sessionId });
   }
@@ -353,6 +305,7 @@ export function createStore() {
     // Never sticky: a profile usually costs money, and silently reusing the last
     // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
+    setPickedHarness('');
     queueMicrotask(() => refs.taskPrompt.current?.focus());
   }
 
@@ -366,10 +319,19 @@ export function createStore() {
     if (!prompt) return toast('task.needPrompt');
     const sessionId = crypto.randomUUID();
     const profile = pickedProfile();
-    send({ t: 'task.new', sessionId, deviceId: dev.id, cwd, prompt, ...(profile ? { profile } : {}) });
+    const harness = pickedHarness();
+    send({
+      t: 'task.new',
+      sessionId,
+      deviceId: dev.id,
+      cwd,
+      prompt,
+      ...(profile ? { profile } : {}),
+      ...(harness ? { harness } : {}),
+    });
     if (refs.taskPrompt.current) refs.taskPrompt.current.value = '';
     setTaskFor(null);
-    openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80) });
+    openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80), ...(harness ? { harness } : {}) });
     setWorking('sent');
   }
 
@@ -459,22 +421,10 @@ export function createStore() {
 
   const deviceName = (id: string): string => devices().find((d) => d.id === id)?.name ?? id;
 
-  /** The only action this gate needs — persisted, so it doesn't ask again on the next visit. */
-  function acceptTos(): void {
-    setTosAccepted(true);
-    localStorage.setItem(TOS_KEY, '1');
-  }
-
   return {
+    // sign-in, terms gate and device pairing
+    ...auth,
     // state
-    authed,
-    tosAccepted,
-    githubAuthUrl,
-    googleAuthUrl,
-    isLinkRoute,
-    pairingStatus,
-    pairingInfo,
-    pairingError,
     conn,
     devices,
     sess,
@@ -487,17 +437,18 @@ export function createStore() {
     menu,
     menuIdx,
     setMenu,
+    plan,
+    stats,
+    pendingApproval,
+    queued,
+    sessHarness,
+    pickedHarness,
+    setPickedHarness,
     setPickedCwd,
     pickedProfile,
     setPickedProfile,
     refs,
     // actions
-    login,
-    loginWithProvider,
-    loadConfig,
-    restoreSession,
-    acceptTos,
-    decideLinkPairing,
     openSession,
     closeSession,
     stopSession,

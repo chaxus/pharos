@@ -1,5 +1,7 @@
 # 2026-08-01 · OIDC 返工落地（P2b）+ 补回归测试
 
+Status: superseded — Rust 中转连同这次 OIDC 返工一起被 [转向 CF](../../implemented/architecture/2026-08-02-pivot-to-cloudflare.md) 取代；保留的是「文档比代码乐观」这一类教训。
+
 > 把 2026-08-01-deployment-and-idp 定下的决策真正写进代码：中转从「自签 HS256 + 管理员密码」改成「验外部 OIDC」，
 > 网页补上 PKCE 登录，并把此前只做过一次性手工验证的鉴权/隔离固化成 `cargo test`。
 

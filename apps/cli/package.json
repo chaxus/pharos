@@ -16,10 +16,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.220",
+    "@agentclientprotocol/sdk": "0.25.1",
     "@alixex/agents-protocol": "workspace:*",
-    "ws": "catalog:",
-    "ranuts": "0.4.0-alpha.2"
+    "@anthropic-ai/claude-agent-sdk": "^0.3.220",
+    "ranuts": "0.4.1-alpha.1",
+    "ws": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

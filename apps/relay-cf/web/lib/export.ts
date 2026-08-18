@@ -9,7 +9,7 @@
  * Both are built from the device's transcript rather than the relay's copy of the feed,
  * so an export is complete even where the board's history was trimmed.
  */
-import { formatDate } from 'ranuts/utils';
+import { csvEscape, fenceCode, formatDate, saveFileToDisk, slugify } from 'ranuts/utils';
 
 /** The subset of a transcript line this module renders. */
 interface TranscriptLine {
@@ -54,12 +54,6 @@ const toolLine = (block: Block): string => {
 };
 
 /** Fenced code block, with a fence long enough to survive backticks in the content. */
-const fence = (body: string, lang = ''): string => {
-  const longest = [...body.matchAll(/`+/g)].reduce((n, m) => Math.max(n, m[0].length), 0);
-  const ticks = '`'.repeat(Math.max(3, longest + 1));
-  return `${ticks}${lang}\n${body}\n${ticks}`;
-};
-
 export interface TranscriptSummary {
   markdown: string;
   /** Totals across the session, for the export dialog to show before downloading. */
@@ -115,7 +109,7 @@ export function transcriptToMarkdown(raw: string, title: string): TranscriptSumm
         // Fenced, not inline: a Bash command can contain backticks and newlines, either of
         // which would break out of inline formatting and garble the rest of the document.
         else if (block.type === 'tool_use' && block.name)
-          parts.push(`**🔧 ${block.name}**\n\n${fence(toolLine(block))}`);
+          parts.push(`**🔧 ${block.name}**\n\n${fenceCode(toolLine(block))}`);
       }
       if (!parts.length) continue;
       totals.messages++;
@@ -149,31 +143,28 @@ export function usageToCsv(rows: Array<Record<string, string | number>>): string
   const [first] = rows;
   if (!first) return '';
   const columns = Object.keys(first);
-  const escape = (value: string | number): string => {
-    const text = String(value);
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  return [columns.join(','), ...rows.map((row) => columns.map((c) => escape(row[c] ?? '')).join(','))].join('\n');
+  // csvEscape also defuses a leading =/+/-/@, which a spreadsheet would run as a formula.
+  // Model names come from a provider, so they are not ours to vouch for.
+  return [columns.join(','), ...rows.map((row) => columns.map((c) => csvEscape(row[c] ?? '')).join(','))].join('\n');
 }
 
-/** Hand a string to the browser as a file download. */
-export function download(filename: string, content: string, mime: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: `${mime};charset=utf-8` }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  // Revoking immediately can cancel the download in Safari; one turn of the loop is enough.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/**
+ * Hand text to the browser as a file.
+ *
+ * Wraps ranuts' `saveFileToDisk`, which offers a real save-location picker where the browser
+ * supports one and there is still a live user gesture, and falls back to an anchor download
+ * otherwise. The transcript exports await a multi-round-trip device read first, so their
+ * gesture has expired by the time this runs and they always take the fallback — which is what
+ * they did before this existed. The CSV export is synchronous and gets the picker.
+ */
+export function download(filename: string, content: string, mime: string): Promise<boolean> {
+  return saveFileToDisk(new Blob([content], { type: `${mime};charset=utf-8` }), filename, { mimeType: mime });
 }
 
 /** `agents-2026-08-02-my-session.md` — sortable, and safe on every filesystem. */
 export function exportFilename(title: string, extension: string): string {
-  const slug =
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40) || 'session';
+  // slugify trims again after cutting, so a title clipped mid-separator cannot leave
+  // `agents-2026-08-18-my-report-.md`.
+  const slug = slugify(title, 40) || 'session';
   return `agents-${formatDate(Date.now(), 'YYYY-MM-DD')}-${slug}.${extension}`;
 }
