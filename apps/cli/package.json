@@ -12,6 +12,8 @@
   },
   "scripts": {
     "start": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -59,7 +61,7 @@
   },
   "files": [
     "bin",
-    "src",
+    "dist",
     "README.md",
     "README.zh-CN.md"
   ]
