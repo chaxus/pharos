@@ -8,6 +8,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs, helpText, statusReport, formatStatus, EXIT } from '../src/cli.ts';
+import { plistFor } from '../src/daemon.ts';
 
 describe('parseArgs', () => {
   it('defaults to running the agent', () => {
@@ -99,7 +100,7 @@ describe('statusReport', () => {
     expect(formatStatus(r)).not.toContain('agt_super-secret');
   });
 
-  it('token outranks key in what `credential` reports — matches connect()\'s own priority', () => {
+  it("token outranks key in what `credential` reports — matches connect()'s own priority", () => {
     const r = statusReport({
       ...nowhere,
       env: { AGENTS_URL: 'https://relay.example.com', AGENTS_KEY: 'a-key', AGENTS_TOKEN: 'agt_a-token' },
@@ -120,5 +121,32 @@ describe('statusReport', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('launchd plist', () => {
+  const plist = plistFor('/opt/agents-cli', '/usr/local/bin/node', '/tmp/agents.log');
+
+  // The reason this test exists: the plist used to name `src/index.ts`, which works from a
+  // checkout and cannot work from node_modules, where Node refuses to strip types. That
+  // failure only ever shows up as a background service that quietly never starts.
+  it('launches bin/agents.js, never the TypeScript source', () => {
+    expect(plist).toContain('"/opt/agents-cli/bin/agents.js"');
+    expect(plist).not.toContain('src/index.ts');
+  });
+
+  it('uses an absolute node path rather than npx, which hangs under launchd', () => {
+    expect(plist).toContain('"/usr/local/bin/node"');
+    expect(plist).not.toContain('npx');
+  });
+
+  it('pipes through tee, because Node block-buffers into a plain file', () => {
+    expect(plist).toContain('tee -a "/tmp/agents.log"');
+  });
+
+  it('escapes the shell command for XML', () => {
+    expect(plist).toContain('&amp;&amp;');
+    expect(plist).toContain('2&gt;&amp;1');
+    expect(plist).not.toMatch(/<string>[^<]*[^&;]&&/);
   });
 });

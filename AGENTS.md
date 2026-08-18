@@ -245,6 +245,16 @@ session count, service state. **It must never print the access key** — there i
 When stdin is not a TTY and the config is missing, the CLI exits 2 with an explanation instead
 of prompting; under launchd a prompt hangs forever and looks like "connected but idle".
 
+**The published package is JavaScript, not TypeScript.** `prepack` compiles `src/` to `dist/`
+and `files` ships only `bin/` + `dist/`, because **Node refuses to strip types anywhere under
+`node_modules`** — shipping raw `.ts`, as this package did until 2026-08-18, installs
+something that cannot start. `bin/agents.js` loads `src/` when it exists and `dist/` when it
+does not, which is exactly "checkout" versus "installed"; `agents install` writes a plist that
+goes through that same file rather than naming an entry of its own. Nothing in a checkout
+exercises any of this, so CI packs both published packages, installs the tarballs and runs the
+binary. Same for `packages/protocol`, whose `publishConfig` swaps its source-pointing
+`exports` for the build.
+
 ## Safety
 
 - **No secrets in the repo.** `.env`, `*.local.*`, `.dev.vars`, `.agents-key.local` and
@@ -272,6 +282,7 @@ of prompting; under launchd a prompt hangs forever and looks like "connected but
   out of sight.
 - **Menu clicks**: bind `mousedown`, not `click`; the textarea blurs first and the menu is
   gone before a click lands.
-- **Leftover processes** while developing: the CLI runs as `node src/index.ts`, so
-  `pkill -f "src/index.ts"`; the installed service is
+- **Leftover processes** while developing: `pnpm start` runs `tsx src/index.ts` and the
+  installed service runs `bin/agents.js`, so `pkill -f "agents/src/index.ts"` catches the
+  first and `pkill -f "bin/agents.js"` the second; the installed service is
   `launchctl bootout gui/$(id -u)/com.chaxus.agents`; its log is `~/Library/Logs/agents.log`.

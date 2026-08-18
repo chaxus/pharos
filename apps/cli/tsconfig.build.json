@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Emit configuration, kept apart from tsconfig.json so `pnpm typecheck` stays a pure check.
+  // See packages/protocol/tsconfig.build.json for why rewriteRelativeImportExtensions is the
+  // setting that makes this repo's `./session.ts` import style publishable at all.
+  //
+  // No declarations: this package is an executable, and nobody imports it as a library.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    "rewriteRelativeImportExtensions": true,
+    "declaration": false,
+    "sourceMap": false
+  }
+}

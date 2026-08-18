@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Emit configuration, kept apart from tsconfig.json so `pnpm typecheck` stays a pure
+  // check with no side effects on disk.
+  //
+  // `rewriteRelativeImportExtensions` is what makes the repo's `./control.ts` import style
+  // publishable: it rewrites the specifier to `./control.js` in the emitted JavaScript.
+  // Without it, emitting at all is an error (TS5096) as long as allowImportingTsExtensions
+  // is on, which is exactly the trap that let this package ship raw TypeScript for weeks.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    // Nothing to point at: the published package ships dist/, not src/.
+    "sourceMap": false
+  }
+}
