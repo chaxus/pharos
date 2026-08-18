@@ -1,0 +1,62 @@
+/**
+ * Everything a deployment configures, in one place.
+ *
+ * This lived in hub.ts, which made the Durable Object the canonical home of settings it
+ * mostly does not read — `api.ts` was already importing `Env` *through* the routing layer to
+ * reach a binding. Bindings and vars are their own responsibility: what a fork must set to
+ * get a working deployment, and what each thing is off by default.
+ *
+ * Everything optional here is optional on purpose. A fork deployed with nothing but
+ * `AGENTS_KEY` works: no identity provider, no notifications, no indexing.
+ */
+import type { Hub } from './hub.ts';
+import type { Limiter } from './limiter.ts';
+import type { Directory } from './directory.ts';
+
+export interface Env {
+  ASSETS: Fetcher;
+  HUB: DurableObjectNamespace<Hub>;
+  /** Login rate limiting, sharded by client IP. Separate because login precedes identity. */
+  LIMITER: DurableObjectNamespace<Limiter>;
+  /** Accounts, devices and pairing codes. One instance — see directory.ts. */
+  DIRECTORY: DurableObjectNamespace<Directory>;
+  AGENTS_KEY: string;
+  /**
+   * Base64 Ed25519 public key (raw, not PKCS8/SPKI) of the shared identity service
+   * (`chaxus/auth`). Unset by default — GitHub sign-in is off, only AGENTS_KEY works.
+   * Not a secret: a public key gives no way to mint sessions, only verify them.
+   * See `notes/implemented/feature/2026-08-09-github-login-cli-pairing.md`.
+   */
+  AUTH_PUBLIC_KEY?: string;
+  /**
+   * Origin of the shared identity service, e.g. `https://auth.example.com` — where the login
+   * page sends the browser to start GitHub sign-in. Kept separate from AUTH_PUBLIC_KEY rather
+   * than derived from it: one says *where* to send the browser, the other *whose signature*
+   * to trust once it's back, and a migration (new domain, same key) is a real scenario these
+   * being independent handles for free. The login button only renders when both are set —
+   * either alone is a dead end, not a degraded mode.
+   */
+  AUTH_SERVICE_URL?: string;
+  /**
+   * Any non-empty value: whether the identity service at AUTH_SERVICE_URL has Google sign-in
+   * configured (it verifies sessions the same way regardless of provider — this only decides
+   * whether the login page's Google button is worth showing). Two deployments, two secrets
+   * each side manages independently, so this one has to be told rather than derived — same
+   * reasoning as AUTH_PUBLIC_KEY/AUTH_SERVICE_URL being separate handles.
+   */
+  GOOGLE_LOGIN_ENABLED?: string;
+  /** Cap on distinct registered accounts. See accounts.ts for the default when unset. */
+  MAX_USERS?: string;
+  /**
+   * Public URL of this deployment, e.g. https://agents.example.com. Optional and
+   * unset by default: it controls whether the landing page may be indexed (see the
+   * "Indexing" note in index.ts), and labels sign-in notifications.
+   */
+  PUBLIC_SITE_URL?: string;
+  /**
+   * Optional Lark / Feishu webhook for sign-in notifications. Unset — the default —
+   * disables them entirely. Both are secrets: `wrangler secret put`, never the repo.
+   */
+  LARK_WEBHOOK_URL?: string;
+  LARK_WEBHOOK_SECRET?: string;
+}
