@@ -172,11 +172,14 @@ harness that changes its boot sequence is a config edit rather than a release.
 
 **Declared capabilities are a promise to the browser.** Claiming one the harness does not
 honour produces an empty panel, which a reader interprets as a stuck agent; the default is
-approvals only. What ACP gives us and what it does not, as of protocol 0.25: approvals are a
-real request/response pair, so the one thing this project adds still works. Sessions are
-create-only — there is no resume, so a revived session starts a fresh context and **says so**
-rather than implying continuity. Every ACP session owns a subprocess, reaped after 30 idle
-minutes; the next message reconnects and announces the fresh context.
+approvals only. Approvals are a real request/response pair, so the one thing this project adds
+still works. **This device creates sessions and never reloads one**, so a revived session
+starts a fresh context and **says so** rather than implying continuity — that is our choice,
+not the protocol's limit: v1 carries `session/load` behind the agent's own `loadSession`
+capability. It did not when this was written against SDK 0.25, and the comment claiming so
+outlived the fact, which is why nothing here quotes a protocol version any more. Every ACP
+session owns a subprocess, reaped after 30 idle minutes; the next message reconnects and
+announces the fresh context.
 
 DeepSeek as a _model_ needs none of this — that is a provider profile above, and it runs on the
 built-in host. The distinction is [the harness/provider split](./notes/implemented/feature/2026-08-03-multi-agent-and-providers.md).
