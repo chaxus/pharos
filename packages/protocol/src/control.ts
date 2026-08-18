@@ -239,13 +239,13 @@ export type DeviceResponse =
 export type CliToRelay =
   // profiles is optional on the wire: a device older than the relay simply never sends it
   | {
-        t: 'cli.hello'
-        name: string
-        projects: string[]
-        profiles?: AgentProfileSummary[]
-        harnesses?: HarnessSummary[]
-        v: number
-      }
+      t: 'cli.hello';
+      name: string;
+      projects: string[];
+      profiles?: AgentProfileSummary[];
+      harnesses?: HarnessSummary[];
+      v: number;
+    }
   | { t: 'sess.event'; sessionId: string; cwd: string; event: SessionEvent }
   | { t: 'http.res'; reqId: string; status: number; headers: Record<string, string>; bodyB64: string }
   | { t: 'dev.res'; reqId: string; res: DeviceResponse }

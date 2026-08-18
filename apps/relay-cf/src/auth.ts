@@ -47,10 +47,6 @@ const KEY_LABEL = 'agents:session:v1';
 // Re-exported so every caller keeps importing it from here, where they already look.
 export { safeEqual };
 
-
-
-
-
 async function signingKey(secret: string): Promise<CryptoKey> {
   const material = new TextEncoder().encode(`${KEY_LABEL}:${secret}`);
   const digest = await crypto.subtle.digest('SHA-256', material);

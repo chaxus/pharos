@@ -27,7 +27,7 @@ const RECORD = join(ROOT, 'scripts/doc-pairing.json');
 const SKIP = new Set(['node_modules', '.git', 'dist', 'public', 'target', '.wrangler']);
 const write = process.argv.includes('--write');
 
-const blobHash = file => execFileSync('git', ['hash-object', file], { cwd: ROOT }).toString().trim();
+const blobHash = (file) => execFileSync('git', ['hash-object', file], { cwd: ROOT }).toString().trim();
 
 /** Heading depths in order, plus the fenced-block count: the cheap structural signature. */
 function signature(text) {
@@ -98,7 +98,9 @@ for (const [en, zh] of found) {
     errors.push(`${en} / ${zh}: never confirmed — run "node scripts/verify-doc-pairing.mjs --write"`);
   } else if (confirmed[en] !== enHash || confirmed[zh] !== zhHash) {
     const side = confirmed[en] !== enHash ? en : zh;
-    errors.push(`${side} changed since the pair was last confirmed — update the counterpart, then re-record with --write`);
+    errors.push(
+      `${side} changed since the pair was last confirmed — update the counterpart, then re-record with --write`,
+    );
   }
 }
 

@@ -34,7 +34,10 @@ beforeAll(async () => {
     }
     if (url === '/robots.txt') return send(200, 'User-agent: *\nDisallow: /', 'text/plain');
     if (url === '/app') {
-      return send(200, broken === 'console-indexable' ? '<html><head></head></html>' : `<html><head>${NOINDEX}</head></html>`);
+      return send(
+        200,
+        broken === 'console-indexable' ? '<html><head></head></html>' : `<html><head>${NOINDEX}</head></html>`,
+      );
     }
     if (url === '/api/devices' || url === '/api/me') {
       return broken === 'api-open' ? send(200, '{"devices":[]}', 'application/json') : send(401, 'no');

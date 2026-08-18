@@ -16,7 +16,9 @@ export function consentView(store: Store) {
     .class('gate')
     .children(
       View('h2').text(() => t('consent.title')),
-      View('p').class('field-label').text(() => t('consent.body')),
+      View('p')
+        .class('field-label')
+        .text(() => t('consent.body')),
       View('r-button')
         .attr('type', 'primary')
         .text(() => t('consent.accept'))
