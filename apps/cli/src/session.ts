@@ -9,13 +9,15 @@
  * the turn stays parked until someone on the web decides.
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import { deferred, withTimeoutFallback } from 'ranuts/utils';
-import type { SessionEvent, UsageRecord } from '@alixex/agents-protocol';
+import { deferred, truncateWithMarker, withTimeoutFallback } from 'ranuts/utils';
+import type { PlanEntry, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
 interface SdkContentBlock {
   type: string;
   text?: string;
+  /** thinking blocks carry their prose here rather than in `text`. */
+  thinking?: string;
   name?: string;
   input?: unknown;
   /** tool_use blocks carry `id`; tool_result blocks point back with tool_use_id. */
@@ -222,6 +224,10 @@ export class SessionHost {
           for (const block of msg.message?.content ?? []) {
             if (block.type === 'text' && block.text?.trim()) {
               this.emit({ kind: 'text', text: block.text, ts: Date.now() });
+            } else if (block.type === 'thinking' && block.thinking?.trim()) {
+              // Kept out of `text` on purpose: reasoning renders as its own collapsed row,
+              // and folding it into the reply would put a chain of thought in the answer.
+              this.emit({ kind: 'thinking', text: block.thinking, ts: Date.now() });
             } else if (block.type === 'tool_use' && block.name) {
               this.emit({
                 kind: 'tool',
@@ -230,6 +236,11 @@ export class SessionHost {
                 id: block.id,
                 ts: Date.now(),
               });
+              // The agent's own todo list is the closest thing to a progress bar a long task
+              // has. It arrives as an ordinary tool call, so the row stays (it happened) and
+              // the plan snapshot rides alongside it (this is where the work stands now).
+              const plan = todoPlan(block.name, block.input);
+              if (plan) this.emit({ kind: 'plan', entries: plan, ts: Date.now() });
             }
           }
         } else if (msg.type === 'user') {
@@ -306,6 +317,23 @@ function toUsageRecords(modelUsage: Record<string, SdkModelUsage> | undefined, w
 }
 
 /**
+ * Read a TodoWrite call as a plan snapshot, or null when it is any other tool.
+ *
+ * Unknown statuses park as `pending` rather than being dropped: a plan missing one row reads
+ * as an agent that forgot the task, which is a worse lie than one shown as not started.
+ */
+function todoPlan(tool: string, input: unknown): PlanEntry[] | null {
+  if (tool !== 'TodoWrite') return null;
+  const todos = (input as { todos?: unknown })?.todos;
+  if (!Array.isArray(todos)) return null;
+  return todos.map((entry) => {
+    const todo = entry as { content?: string; status?: string };
+    const status = todo.status === 'in_progress' || todo.status === 'completed' ? todo.status : 'pending';
+    return { title: String(todo.content ?? ''), status };
+  });
+}
+
+/**
  * Cap tool output before it leaves the device: reading a large file or running
  * a full test suite can produce hundreds of thousands of characters, which no
  * phone will show and the relay's history budget cannot carry anyway.
@@ -327,7 +355,7 @@ function flattenToolOutput(content: unknown): string {
   } else {
     text = content == null ? '' : JSON.stringify(content);
   }
-  return text.length > TOOL_RESULT_CAP ? text.slice(0, TOOL_RESULT_CAP) + '\n…[output truncated]' : text;
+  return truncateWithMarker(text, TOOL_RESULT_CAP, '\n…[output truncated]');
 }
 
 /** One-line summary of a tool call, shown on both the approval card and the tool row. */

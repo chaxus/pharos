@@ -9,7 +9,7 @@
  * not itself expire anything, so a device that accepts a query and then goes away would
  * otherwise leave the page spinning with no way back.
  */
-import { deferred, withTimeout } from 'ranuts/utils';
+import { base64ToBytes, concatBytes, deferred, withTimeout } from 'ranuts/utils';
 import type { DeviceRequest, DeviceResponse, WebToRelayCtl } from '@alixex/agents-protocol';
 
 const QUERY_TIMEOUT_MS = 45_000;
@@ -63,9 +63,7 @@ export async function readTranscript(
     if (res.k === 'error') throw new Error(res.message);
     if (res.k !== 'log.read') throw new Error('unexpected reply');
 
-    const binary = atob(res.chunk);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const bytes = base64ToBytes(res.chunk);
     parts.push(bytes);
 
     total = res.totalBytes;
@@ -74,13 +72,7 @@ export async function readTranscript(
     cursor = res.nextCursor;
   }
 
-  // Decode once at the end: a multi-byte character can straddle a chunk boundary, so
+  // Join first, decode once: a multi-byte character can straddle a chunk boundary, and
   // decoding per chunk would turn it into replacement characters.
-  const joined = new Uint8Array(received);
-  let offset = 0;
-  for (const part of parts) {
-    joined.set(part, offset);
-    offset += part.length;
-  }
-  return new TextDecoder().decode(joined);
+  return new TextDecoder().decode(concatBytes(parts));
 }

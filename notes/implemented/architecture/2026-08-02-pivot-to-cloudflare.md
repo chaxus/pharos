@@ -1,5 +1,7 @@
 # 2026-08-02 · 转向:CF 托管 + 单 CLI，砍掉终端依赖
 
+Status: implemented
+
 > 决策时间:2026-08-02。触发:2026-08-01-positioning-and-competitive-review 的两条验证路径 (ntfy 零开发试用、官方 Remote Control)
 > 都被实际使用否决，理由一致——**对目标用户来说仍然太重**。
 

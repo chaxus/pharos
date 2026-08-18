@@ -13,6 +13,7 @@ import { feedItem } from './feed.ts';
 import { backButton, layerDisplay } from './common.ts';
 import type { Store, FeedItem } from '../store.ts';
 import type { SlashCommand } from '../lib/commands.ts';
+import type { PlanEntry } from '@alixex/agents-protocol';
 
 /** Quick chips so phone users don't have to type the common commands. */
 const SLASH_CHIPS = ['/usage', '/model', '/context', '/compact'] as const;
@@ -43,6 +44,129 @@ function slashMenu(store: Store) {
       }),
     );
 }
+
+/**
+ * The approval, standing where the composer normally is.
+ *
+ * This is the one screen decision that matters on a phone: an approval card in the message
+ * flow scrolls away while the agent keeps talking, and the reader is left hunting upward for
+ * a question that is blocking everything. The composer never moves, so putting the question
+ * there means the answer is always exactly one thumb-reach from where you already are.
+ */
+function approvalPanel(store: Store) {
+  const pending = store.pendingApproval;
+  return Div()
+    .class(() => (pending() ? 'approval show' : 'approval'))
+    .children(
+      Div()
+        .class('approval-head')
+        .text(() => {
+          const req = pending();
+          return req ? t('approval.headline', { tool: req.tool }) : '';
+        }),
+      // The command in full, wrapped rather than truncated: approving something on the
+      // strength of its first forty characters is not approving it.
+      View('pre')
+        .class('approval-cmd')
+        .text(() => pending()?.summary ?? ''),
+      Div()
+        .class('approval-btns')
+        .children(
+          View('r-button')
+            .attr('type', 'warning')
+            .text(() => t('action.deny'))
+            .on('click', () => {
+              const req = pending();
+              if (req) store.decide(req.requestId, false);
+            }),
+          View('r-button')
+            .attr('type', 'primary')
+            .text(() => t('action.allow'))
+            .on('click', () => {
+              const req = pending();
+              if (req) store.decide(req.requestId, true);
+            }),
+        ),
+    );
+}
+
+/** The agent's own todo list, collapsed to its counts until opened. */
+function planStrip(store: Store) {
+  const counts = (): string => {
+    const entries = store.plan();
+    const parts: string[] = [];
+    const done = entries.filter((e) => e.status === 'completed').length;
+    const running = entries.filter((e) => e.status === 'in_progress').length;
+    const todo = entries.filter((e) => e.status === 'pending').length;
+    if (done) parts.push(t('plan.completed', { n: String(done) }));
+    if (running) parts.push(t('plan.inProgress', { n: String(running) }));
+    if (todo) parts.push(t('plan.pending', { n: String(todo) }));
+    return parts.join(' · ');
+  };
+  return View('details')
+    .class(() => (store.plan().length ? 'dock plan show' : 'dock plan'))
+    .children(
+      View('summary').children(
+        View('span').class('dock-title').text(() => t('plan.title')),
+        View('span').class('dock-counts').text(counts),
+      ),
+      Div()
+        .class('plan-list')
+        .children(
+          For<PlanEntry>({
+            each: () => store.plan(),
+            key: (e) => e.title,
+            render: (e) =>
+              Div()
+                .class(`plan-row ${e.status}`)
+                .children(
+                  View('span').class('plan-mark').text(PLAN_MARK[e.status]),
+                  View('span').class('plan-text').text(e.title),
+                ),
+          }),
+        ),
+    );
+}
+
+/** Messages waiting behind the running turn. */
+function queueDock(store: Store) {
+  return Div()
+    .class(() => (store.queued().length ? 'dock queue show' : 'dock queue'))
+    .children(
+      View('span')
+        .class('dock-title')
+        .text(() => t('queue.title', { n: String(store.queued().length) })),
+      View('span')
+        .class('dock-preview')
+        .text(() => store.queued()[0] ?? ''),
+    );
+}
+
+/**
+ * Token totals for the open session, sitting with the composer.
+ *
+ * Hidden entirely when the harness does not report usage: an empty strip reads as zero spend,
+ * which is a wrong number rather than a missing one.
+ */
+function statsDock(store: Store) {
+  const visible = (): boolean => {
+    const harness = store.sessHarness();
+    return (harness ? harness.capabilities.usage : true) && store.stats().models.length > 0;
+  };
+  return Div()
+    .class(() => (visible() ? 'dock stats show' : 'dock stats'))
+    .text(() => {
+      const s = store.stats();
+      const hit = s.cacheHit === null ? '' : ` · ${t('stats.cacheHit', { pct: String(Math.round(s.cacheHit * 100)) })}`;
+      return `↑${s.input.toLocaleString()} ↓${s.output.toLocaleString()} ⟳${s.cacheRead.toLocaleString()}${hit}`;
+    });
+}
+
+const PLAN_MARK: Record<PlanEntry['status'], string> = {
+  completed: '✓',
+  in_progress: '▸',
+  pending: '·',
+};
 
 export function sessionView(store: Store) {
   const { sess, feed, working, refs } = store;
@@ -106,8 +230,12 @@ export function sessionView(store: Store) {
         .class('composer-area')
         .children(
           slashMenu(store),
+          statsDock(store),
+          planStrip(store),
+          queueDock(store),
+          approvalPanel(store),
           Div()
-            .class('slash-bar')
+            .class(() => (store.pendingApproval() ? 'slash-bar hidden' : 'slash-bar'))
             .children(
               ...SLASH_CHIPS.map((c) =>
                 View('button')
@@ -117,7 +245,7 @@ export function sessionView(store: Store) {
               ),
             ),
           Div()
-            .class('composer')
+            .class(() => (store.pendingApproval() ? 'composer hidden' : 'composer'))
             .children(
               View('textarea')
                 .ref(refs.msgInput)
