@@ -1,0 +1,44 @@
+# Ask the live deployment, once a day, whether it still behaves.
+#
+# The failure this catches is the one nobody reports: a deploy that worked the afternoon it
+# shipped and broke the next morning. Every check runs without credentials — see
+# scripts/readback.mjs for why — so this needs no secret and cannot rot when one rotates.
+#
+# Set the repository variable AGENTS_READBACK_URL to your deployment's base URL to switch it
+# on. A fork without it skips cleanly rather than failing red on somebody else's site.
+name: Readback
+
+on:
+  schedule:
+    # Off the hour: shared runners queue at :00, and nothing here is time-critical.
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Base URL to check (defaults to the AGENTS_READBACK_URL variable)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  readback:
+    name: Production paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the deployment
+        env:
+          TARGET: ${{ inputs.url || vars.AGENTS_READBACK_URL }}
+        run: |
+          if [ -z "$TARGET" ]; then
+            echo "AGENTS_READBACK_URL is not set — nothing to read back. Skipping."
+            exit 0
+          fi
+          node scripts/readback.mjs "$TARGET"

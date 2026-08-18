@@ -40,6 +40,7 @@ pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
 pnpm --filter @agents/relay-cf dev:web  # console with hot reload
 pnpm --filter @agents/relay-cf run deploy   # vite build + wrangler deploy
 pnpm --filter @alixex/agents-cli start   # device CLI, this machine
+pnpm readback https://your-deployment    # ask a live deployment whether it still behaves
 ```
 
 `pnpm test` for the relay runs `vite build` first: some tests read the built HTML through the
@@ -59,6 +60,35 @@ Each one exists because the rule above it was broken once and nobody noticed:
 After editing either side of a bilingual pair, bring the other along and re-record:
 `node scripts/verify-doc-pairing.mjs --write`.
 
+### The readback
+
+Gates run before a change lands; [`scripts/readback.mjs`](./scripts/readback.mjs) asks a
+deployment that is already running. It checks only what a deployment does for a stranger —
+that the console is still `noindex`, that `/api/*` and the socket still refuse an
+unauthenticated caller, that a wrong key is still rejected — so it needs no credentials and
+cannot rot when one rotates. CI runs it daily once the repository variable
+`AGENTS_READBACK_URL` is set; without it the job skips, so a fork never fails on someone
+else's site. Run it yourself after a deploy, and again the next day: the failure this exists
+for is the one that shows up hours later with nobody watching.
+
+### What is blocking, and what is only this change's problem
+
+A rule introduced into code that already breaks it has to say which of the two it is, or it
+becomes either unenforceable or a demand for unrelated cleanup.
+
+- **Blocking, always**: a type error, a failing test, a permission path that widens without
+  a test, a secret in the repository, a bilingual pair left out of sync, a note whose
+  `Status:` disagrees with its folder.
+- **This change's files only**: naming, file placement, the note requirement, and the
+  documentation that accompanies altered behaviour. They apply to what this change creates
+  or meaningfully rewrites, not to everything it happens to touch.
+- **Ratcheted**: the file-length limit. Existing offenders owe no cleanup during ordinary
+  work, but no change may make one worse, and a file that shrinks re-records at the tighter
+  mark. `node scripts/verify-file-size.mjs --write` after a split.
+- **Not licence to widen scope**: none of the above asks for a cleanup task, phase or
+  acceptance criterion that the change did not already need. Finding an old violation is a
+  reason to leave it alone unless it is in the way.
+
 ## Conventions that are enforced
 
 - **TypeScript strict, ESM.** Node-side relative imports carry the `.ts` extension (NodeNext).
@@ -67,9 +97,9 @@ After editing either side of a bilingual pair, bring the other along and re-reco
   Notes under `notes/` are Chinese; that is the one exception.
 - **Check `ranuts` before writing a utility.** Already in use: `debounce`, `deferred`,
   `withTimeout`, `withTimeoutFallback`, `crc32`. It works inside workerd.
-- **~500 lines per file** (tests exempt), enforced by `verify-file-size`. Split by
-  responsibility when a file outgrows it; raising the ceiling means an `EXCEPTIONS` entry
-  with a reason, not a bigger limit.
+- **~500 lines per file** (tests exempt), enforced by `verify-file-size` as a ratchet: a
+  file already over the line is recorded at its current length and may shrink but never
+  grow. Split by responsibility rather than recording a new one.
 - **Design tokens only.** Every colour, space, radius, shadow and duration in the console and
   the landing page comes from ranui custom properties (`--ran-*`). The single local scale —
   type sizes and z-index layers — is defined in `web/styles/base.css`; nothing else may
