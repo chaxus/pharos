@@ -3,7 +3,7 @@
 Working agreement for coding agents (and humans) in this repository. Everything here is
 actionable: commands that work, rules that are enforced, and the traps that have actually
 bitten this codebase. Each rule is one to three lines and links to the decision that owns it —
-the *why* lives in [`notes/`](./notes/README.md), never restated here.
+the _why_ lives in [`notes/`](./notes/README.md), never restated here.
 
 `CLAUDE.md` is a symlink to this file. Edit this one.
 
@@ -22,18 +22,21 @@ Why this shape and not ttyd / tmux / Tailscale: [the pivot note](./notes/impleme
 The device installs **one** command, and that constraint is the product.
 
 Inside the relay, `src/hub.ts` only routes and fans out WebSocket traffic; every SQL statement
-and capacity policy lives in `src/storage.ts`. In the console, `store.ts` owns state, actions
-and the relay connection, `views/*` are pure per-screen functions over the store, and `lib/*`
-has no DOM dependency.
+and capacity policy lives in `src/storage.ts`, and every binding and var a deployment
+configures lives in `src/env.ts`. On the device, `acp.ts` owns the harness subprocess and the
+turn while `acp-translate.ts` reads the protocol's own shapes off the wire — that is where a
+protocol version bump lands. In the console, `store.ts` owns state, actions and the relay
+connection, `views/*` are pure per-screen functions over the store, and `lib/*` has no DOM
+dependency.
 
 ## Commands
 
 ```bash
 pnpm install                     # Node >= 22 at the root, >= 23 for the CLI
-pnpm check                       # everything CI runs: typecheck, lint, gates, tests
+pnpm check                       # everything CI runs: typecheck, lint, format, gates, tests
 pnpm typecheck                   # every package
 pnpm lint                        # oxlint (CI runs it with --deny-warnings)
-pnpm format                      # prettier --write
+pnpm format                      # prettier --write (CI checks it; see the gates)
 pnpm test                        # relay (real workerd) + CLI
 
 pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
@@ -50,12 +53,13 @@ assets binding, so a stale `public/` would test the wrong thing.
 
 Each one exists because the rule above it was broken once and nobody noticed:
 
-| Gate                             | Enforces                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------------- |
-| `node scripts/verify-notes.mjs`      | `notes/` lifecycle folders, `Status:` agreeing with the folder, alternatives recorded |
-| `node scripts/verify-md-links.mjs`   | every relative markdown link resolves                                        |
-| `node scripts/verify-doc-pairing.mjs`| `README.md` / `README.zh-CN.md` pairs stay structurally identical and confirmed |
-| `node scripts/verify-file-size.mjs`  | the ~500-line rule below                                                      |
+| Gate                                  | Enforces                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `node scripts/verify-notes.mjs`       | `notes/` lifecycle folders, `Status:` agreeing with the folder, alternatives recorded |
+| `node scripts/verify-md-links.mjs`    | every relative markdown link resolves                                                 |
+| `node scripts/verify-doc-pairing.mjs` | `README.md` / `README.zh-CN.md` pairs stay structurally identical and confirmed       |
+| `node scripts/verify-file-size.mjs`   | the ~500-line rule below                                                              |
+| `pnpm format:check`                   | prettier, which was write-only until 33 files had drifted                             |
 
 After editing either side of a bilingual pair, bring the other along and re-record:
 `node scripts/verify-doc-pairing.mjs --write`.
@@ -174,7 +178,7 @@ create-only — there is no resume, so a revived session starts a fresh context 
 rather than implying continuity. Every ACP session owns a subprocess, reaped after 30 idle
 minutes; the next message reconnects and announces the fresh context.
 
-DeepSeek as a *model* needs none of this — that is a provider profile above, and it runs on the
+DeepSeek as a _model_ needs none of this — that is a provider profile above, and it runs on the
 built-in host. The distinction is [the harness/provider split](./notes/implemented/feature/2026-08-03-multi-agent-and-providers.md).
 
 ## Logs and tokens
@@ -242,9 +246,9 @@ of prompting; under launchd a prompt hangs forever and looks like "connected but
 
 - **No secrets in the repo.** `.env`, `*.local.*`, `.dev.vars`, `.agents-key.local` and
   `wrangler.local.jsonc` are gitignored. Personal domains and account details belong in
-  `*.local.*` — this is an MIT project other people fork. The same applies to `notes/`:
-  [one note still carries real domains and a GitHub ID](./notes/README.md#个人标识) and must be
-  scrubbed before this repository goes public.
+  `*.local.*` — this is an MIT project other people fork. The same applies to `notes/`, which
+  [use placeholders, never real values](./notes/README.md#个人标识): writing the real thing and
+  scrubbing it "before going public" was tried once and the reminder sat unread for nine days.
 - Auth is a single shared key (`AGENTS_KEY`), constant-time compared, plus the optional
   account layer that routes each account to its own storage.
 - The CLI configures **no** permissions of its own — see [Remote equals local](#remote-equals-local).

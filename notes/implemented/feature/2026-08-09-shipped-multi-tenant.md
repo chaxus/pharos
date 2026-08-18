@@ -2,18 +2,18 @@
 
 Status: implemented
 
-> 本篇是当天的收尾记录——[GitHub 登录与 CLI 配对](./2026-08-09-github-login-cli-pairing.md) 和 [多租户（CF 栈）](../architecture/2026-08-03-multi-tenant-cf.md) 记的是设计和过程，这篇记的是"最后到底跑通了没有,跑通的证据是什么,踩了哪些坑"。**本仓库当前是私有仓库，这里不再省略域名等具体信息**——等哪天要公开，这类记录本身也该先审一遍。
+> 本篇是当天的收尾记录——[GitHub 登录与 CLI 配对](./2026-08-09-github-login-cli-pairing.md) 和 [多租户（CF 栈）](../architecture/2026-08-03-multi-tenant-cf.md) 记的是设计和过程，这篇记的是"最后到底跑通了没有,跑通的证据是什么,踩了哪些坑"。**域名和账号 id 已换成占位符**（`agents.example.com` / `auth.example.com` / `gh:<id>`）——写的时候仓库是私有的、原样记了真值，2026-08-18 洗掉。真值只留在 gitignore 的 `wrangler.local.jsonc` 里，那是它该待的地方。
 
 ## 0. 一句话
 
-早上这个仓库还只有"共享密钥登录"一种身份，被发现"目录名还叫 tether""GitHub 登录只有设计没有代码"。当天之内：身份服务从零建到部署、agents 后端接入验证、注册上限/账号注销/隔离测试全部落地、网页批准页和登录按钮补齐、CLI `agents login` 命令写完——用户用自己真实的 GitHub 账号（`gh:92639172`）登录、给这台 Mac 配对、验证 `/api/devices` 能看到它，全链路跑通。
+早上这个仓库还只有"共享密钥登录"一种身份，被发现"目录名还叫 tether""GitHub 登录只有设计没有代码"。当天之内：身份服务从零建到部署、agents 后端接入验证、注册上限/账号注销/隔离测试全部落地、网页批准页和登录按钮补齐、CLI `agents login` 命令写完——用户用自己真实的 GitHub 账号（`gh:<id>`）登录、给这台 Mac 配对、验证 `/api/devices` 能看到它，全链路跑通。
 
 ## 1. 部署了什么，在哪
 
-| 服务 | 域名 | 仓库 | 状态 |
-| --- | --- | --- | --- |
-| 中转 | `agents.example.com` | `chaxus/agents`（private） | 生产运行中，`AUTH_PUBLIC_KEY`/`AUTH_SERVICE_URL` 已配置 |
-| 身份服务 | `auth.example.com` | `chaxus/auth`（private，新建） | 生产运行中，GitHub OAuth App "chaxus auth" 已接好 |
+| 服务     | 域名                 | 仓库                           | 状态                                                    |
+| -------- | -------------------- | ------------------------------ | ------------------------------------------------------- |
+| 中转     | `agents.example.com` | `chaxus/agents`（private）     | 生产运行中，`AUTH_PUBLIC_KEY`/`AUTH_SERVICE_URL` 已配置 |
+| 身份服务 | `auth.example.com`   | `chaxus/auth`（private，新建） | 生产运行中，GitHub OAuth App "chaxus auth" 已接好       |
 
 两边都是自定义域名（不是 `*.workers.dev`），`workers_dev` 都关掉了，WAF/限流规则对自定义域名才生效。
 
@@ -28,9 +28,9 @@ Status: implemented
 1. `curl` 直接测 `auth.example.com/start`：拒绝空 `return_to`、拒绝跨域 `return_to`、合法请求正确 302 到 GitHub 且 `redirect_uri` 精确匹配
 2. 起独立的 headless Chrome（**不是**复用用户自己开着的那个，用 `--user-data-dir` 隔离）+ 原始 CDP，注入 HttpOnly session cookie、截图验证 `/link` 批准页三种状态（待批准/已批准/表单）、验证登录页的 GitHub 按钮渲染正确且点击后跳转链路完全正确
 3. 本机起 `wrangler dev`，用真实编译的 CLI（`agents login`）跑通"起配对码→网页批准→轮询拿 token→写 config→`agents status` 认得→`agents run` 真的连上"整条链路（先用本机 owner 会话模拟批准，验证机制）
-4. **最后用生产环境 + 用户真实 GitHub 账号跑了一遍**：`agents login` 指向 `agents.example.com`，用户在手机/浏览器里用自己的 GitHub 账号点击批准，CLI 收到 token，`gh:92639172` 写进了 `~/.config/agents/config.json`
+4. **最后用生产环境 + 用户真实 GitHub 账号跑了一遍**：`agents login` 指向 `agents.example.com`，用户在手机/浏览器里用自己的 GitHub 账号点击批准，CLI 收到 token，`gh:<id>` 写进了 `~/.config/agents/config.json`
 5. 重启 launchd 服务（`launchctl kickstart -k`），日志确认用新 token 重新连接成功
-6. 用生产环境的 Ed25519 私钥（这轮会话里生成、已经 `wrangler secret put` 过的那一对）现场 mint 一个 `gh:92639172` 的 session，直接 `curl /api/devices`，返回里看到这台 Mac（`name: "macbook"`，`lastSeen` 是几秒前）
+6. 用生产环境的 Ed25519 私钥（这轮会话里生成、已经 `wrangler secret put` 过的那一对）现场 mint 一个 `gh:<id>` 的 session，直接 `curl /api/devices`，返回里看到这台 Mac（`name: "macbook"`，`lastSeen` 是几秒前）
 
 第 6 步是最终确认：不是"代码看起来对"，是**用生产密钥验证了生产数据**。
 

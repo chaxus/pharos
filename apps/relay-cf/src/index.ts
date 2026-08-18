@@ -41,11 +41,20 @@
  * canonical link. The console at /app is noindex on every deployment, always.
  */
 import { bytesToBase64, base64ToBytes } from 'ranuts/utils';
-import { Hub, type Env } from './hub.ts';
+import { Hub } from './hub.ts';
+import type { Env } from './env.ts';
 import { Limiter } from './limiter.ts';
 import { Directory } from './directory.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
-import { deviceCode, deviceToken, pairingLookup, pairingDecide, devicesList, deviceRevoke, deleteAccount } from './api.ts';
+import {
+  deviceCode,
+  deviceToken,
+  pairingLookup,
+  pairingDecide,
+  devicesList,
+  deviceRevoke,
+  deleteAccount,
+} from './api.ts';
 import { identifyDevice, upsertUser } from './accounts.ts';
 import {
   OWNER,
@@ -408,5 +417,3 @@ function hub(env: Env, userId: string): DurableObjectStub<Hub> {
 function deny(): Response {
   return new Response('unauthorized', { status: 401 });
 }
-
-

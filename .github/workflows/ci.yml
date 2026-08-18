@@ -38,6 +38,12 @@ jobs:
       - name: Lint
         run: pnpm lint:ci
 
+      # `pnpm format` was write-only and nothing checked it, so 33 files had drifted
+      # by the time anyone looked. Failing here is a one-command fix, and it keeps
+      # review diffs about behaviour instead of whitespace.
+      - name: Format
+        run: pnpm format:check
+
       - name: Repository gates
         run: pnpm verify
 
