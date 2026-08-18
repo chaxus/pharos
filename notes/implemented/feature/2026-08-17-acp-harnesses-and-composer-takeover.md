@@ -39,7 +39,7 @@ dsh 的 ACP 服务端明确只发 `agent_message_chunk`，所以它的默认值�
 
 ## 被否决的方案
 
-**走 dsh 的 TypeScript SDK（JSON-RPC stdio）而不是 ACP。** 事件流完整得多（工具活动、子 agent、会话树），而且能命名会话因而能 resume——正好补上 ACP 缺的两块。否决理由是它 README 里的一句话：*client→server notifications and server→client requests are **unimplemented**... for future approval flows*。**没有审批**。而 2026-08-03 定的界是「adapter 必须支持交互式审批，否则等于把 agents 唯一的差异化功能对这个 harness 关掉」——这条界当时否决了 `codex exec`，同样的理由否决它。
+**走 dsh 的 TypeScript SDK（JSON-RPC stdio）而不是 ACP。** 事件流完整得多（工具活动、子 agent、会话树），而且能命名会话因而能 resume——正好补上 ACP 缺的两块。否决理由是它 README 里的一句话：_client→server notifications and server→client requests are **unimplemented**... for future approval flows_。**没有审批**。而 2026-08-03 定的界是「adapter 必须支持交互式审批，否则等于把 agents 唯一的差异化功能对这个 harness 关掉」——这条界当时否决了 `codex exec`，同样的理由否决它。
 
 **写一个 dsh 插件（Cordis）。** 能力最全，是 dsh 设计上的扩展路径，审批 / 工具事件 / resume 都能拿到。否决理由：dsh 是 `0.1.0-rc.5`，首页大写警告会破坏兼容；写插件意味着长期跟一个明说要变的插件图，正是 2026-08-01 否决自建适配层时说的「维护跑步机」。ACP 是它对外的自动化面，最可能保持稳定的那一层。
 
@@ -49,7 +49,7 @@ dsh 的 ACP 服务端明确只发 `agent_message_chunk`，所以它的默认值�
 
 **让设备自动探测 harness 能力（发过一次 tool_call 就把 toolActivity 置 true）。** 免去手写配置。否决理由：能力会因此在会话中途翻转，面板会突然出现——而且第一次派活永远是错的那次。声明式配置的代价是写一行，收益是它不会变。
 
-**ACP 会话在设备重启后假装能续。** 用户体验上更平滑。否决理由：ACP 只能新建会话，装作能续就是让上文默默消失，而 agent 会像失忆一样重新开始——这类"看起来正常的错"最贵。现在它明说：*started a fresh one, earlier messages are history, not context*。
+**ACP 会话在设备重启后假装能续。** 用户体验上更平滑。否决理由：ACP 只能新建会话，装作能续就是让上文默默消失，而 agent 会像失忆一样重新开始——这类"看起来正常的错"最贵。现在它明说：_started a fresh one, earlier messages are history, not context_。
 
 ## 后果
 

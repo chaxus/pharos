@@ -17,7 +17,10 @@ export function linkView(store: Store) {
 
       Show({
         when: () => store.pairingStatus() === 'loading',
-        children: () => View('p').class('field-label').text(() => t('link.loading')),
+        children: () =>
+          View('p')
+            .class('field-label')
+            .text(() => t('link.loading')),
       }),
 
       Show({
@@ -30,7 +33,9 @@ export function linkView(store: Store) {
             View('p')
               .class('field-label')
               .text(() => t('link.origin', { ip: store.pairingInfo()?.originIp ?? t('link.originUnknown') })),
-            View('p').class('field-label').text(() => t('link.warning')),
+            View('p')
+              .class('field-label')
+              .text(() => t('link.warning')),
             Div()
               .class('link-actions')
               .children(
@@ -49,15 +54,24 @@ export function linkView(store: Store) {
 
       Show({
         when: () => store.pairingStatus() === 'approved',
-        children: () => View('p').class('field-label').text(() => t('link.approved')),
+        children: () =>
+          View('p')
+            .class('field-label')
+            .text(() => t('link.approved')),
       }),
       Show({
         when: () => store.pairingStatus() === 'denied',
-        children: () => View('p').class('field-label').text(() => t('link.denied')),
+        children: () =>
+          View('p')
+            .class('field-label')
+            .text(() => t('link.denied')),
       }),
       Show({
         when: () => store.pairingStatus() === 'error',
-        children: () => View('p').class('field-label').text(() => store.pairingError()),
+        children: () =>
+          View('p')
+            .class('field-label')
+            .text(() => store.pairingError()),
       }),
     );
 }

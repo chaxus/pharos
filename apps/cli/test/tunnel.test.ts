@@ -47,9 +47,8 @@ afterAll(async () => {
 /** Run one request through the tunnel and hand back the single response it sends. */
 async function roundTrip(req: Partial<HttpReq>): Promise<HttpRes> {
   const sent: CliToRelay[] = [];
-  await tunnel(
-    { t: 'http.req', reqId: 'r1', method: 'GET', path: '/', headers: {}, port, ...req } as HttpReq,
-    (msg) => sent.push(msg),
+  await tunnel({ t: 'http.req', reqId: 'r1', method: 'GET', path: '/', headers: {}, port, ...req } as HttpReq, (msg) =>
+    sent.push(msg),
   );
   expect(sent).toHaveLength(1);
   return sent[0] as HttpRes;

@@ -137,6 +137,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       cancelled = true;
       break;
     default:
-      if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'no such method' } });
+      if (msg.id !== undefined)
+        send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'no such method' } });
   }
 });
