@@ -1,6 +1,8 @@
 # 2026-08-09 · 多租户端到端跑通并部署：一天的记录
 
-> **状态：已完成，已部署，已用真实 GitHub 账号验证。** 本篇是当天的收尾记录——`changelog/2026-08-09-github-login-cli-pairing.md` 和 `2026-08-03-multi-tenant-cf.md` 记的是设计和过程，这篇记的是"最后到底跑通了没有,跑通的证据是什么,踩了哪些坑"。**本仓库当前是私有仓库，这里不再省略域名等具体信息**——等哪天要公开，这类记录本身也该先审一遍。
+Status: implemented
+
+> 本篇是当天的收尾记录——[GitHub 登录与 CLI 配对](./2026-08-09-github-login-cli-pairing.md) 和 [多租户（CF 栈）](../architecture/2026-08-03-multi-tenant-cf.md) 记的是设计和过程，这篇记的是"最后到底跑通了没有,跑通的证据是什么,踩了哪些坑"。**本仓库当前是私有仓库，这里不再省略域名等具体信息**——等哪天要公开，这类记录本身也该先审一遍。
 
 ## 0. 一句话
 
@@ -72,6 +74,6 @@ Google Cloud Console 那边的操作路径，供以后参考：Google Auth Platf
 
 ## 相关
 
-- [`changelog/2026-08-09-github-login-cli-pairing.md`](./2026-08-09-github-login-cli-pairing.md) — 设计过程
-- [`changelog/2026-08-09-communication-transport.md`](./2026-08-09-communication-transport.md) — 通信方案对比（WebSocket vs WebRTC）
-- [`changelog/2026-08-03-multi-tenant-cf.md`](./2026-08-03-multi-tenant-cf.md) — 原始多租户规划，§0.5 路线图表格已更新到当前状态
+- [`notes/implemented/feature/2026-08-09-github-login-cli-pairing.md`](./2026-08-09-github-login-cli-pairing.md) — 设计过程
+- [`notes/implemented/architecture/2026-08-09-communication-transport.md`](../architecture/2026-08-09-communication-transport.md) — 通信方案对比（WebSocket vs WebRTC）
+- [`notes/implemented/architecture/2026-08-03-multi-tenant-cf.md`](../architecture/2026-08-03-multi-tenant-cf.md) — 原始多租户规划，§0.5 路线图表格已更新到当前状态

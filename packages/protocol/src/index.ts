@@ -11,7 +11,7 @@
  * The message shapes live in ./control.ts; this file is the entry point plus the
  * one shared helper. (A previous generation carried a second, pty/ttyd protocol
  * here — it went away with the Rust relay and the terminal web app; see
- * changelog/2026-08-02-pivot-to-cloudflare.)
+ * notes/implemented/architecture/2026-08-02-pivot-to-cloudflare.)
  */
 export * from './control.ts';
 

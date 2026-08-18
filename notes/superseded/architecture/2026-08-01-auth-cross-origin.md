@@ -1,5 +1,7 @@
 # 2026-08-01 · 跨域鉴权（P2a 地基）
 
+Status: superseded — HS256 自签 + 管理员密码这套在同日就被 [OIDC 返工](./2026-08-01-oidc-rework.md) 判废，整条 VPS 拓扑随后被 [转向 CF](../../implemented/architecture/2026-08-02-pivot-to-cloudflare.md) 取代。
+
 > 关键改变：拓扑从"同源"改回**跨域**——网页 `term.example.com`（静态），接口+WS 在 **AWS**（另一 host）。同源那套（CF Access 注入头 + vite 代理）在真实部署不成立。
 
 ## 决策

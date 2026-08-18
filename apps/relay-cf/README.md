@@ -2,7 +2,7 @@
 
 一个 Worker 同时干三件事：托管网页 (`public/`)、WS 路由 (`src/hub.ts`,单实例 DO)、
 dev server 预览隧道 (`/p/:device/:port/*`,绝对路径资源靠 Referer 兜底)。
-协议见 `packages/protocol/src/control.ts`;决策背景见 `changelog/2026-08-02-pivot-to-cloudflare`。
+协议见 `packages/protocol/src/control.ts`;决策背景见 `notes/implemented/architecture/2026-08-02-pivot-to-cloudflare`。
 
 ## 路由
 
@@ -41,7 +41,7 @@ pnpm --filter @agents/relay-cf test  # 先 vite build 再跑(有用例读构建�
 - 比较用常数时间，防时序侧信道
 
 可选：接共享身份服务走 GitHub 登录，`AUTH_PUBLIC_KEY` 配了才开，两种鉴权可以同时存在。
-见 `changelog/2026-08-09-github-login-cli-pairing.md`。
+见 `notes/implemented/feature/2026-08-09-github-login-cli-pairing.md`。
 
 ## 收录 (逐部署 opt-in，默认关)
 

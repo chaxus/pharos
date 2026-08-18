@@ -7,28 +7,27 @@
  *   3. applies approval decisions to parked tool calls
  *   4. serves preview requests by fetching 127.0.0.1:<port> locally
  *
- * Config lives in ~/.config/agents/config.json:
- *   { url, key?, deviceToken?, name?, projects?, profiles? }
- * Created interactively on first run; AGENTS_URL / AGENTS_KEY / AGENTS_TOKEN override it.
- * `agents login` (device authorization grant, on deployments that offer GitHub sign-in)
- * writes deviceToken instead of asking for key; either credential connects, token wins if
- * both are present.
- *
- * Note what is *not* in there: anything about permissions, tools or memory. A session
- * dispatched from a phone is an ordinary local session, governed entirely by this machine's
- * own claude configuration — one place to look, whichever way you started the session.
+ * This file owns the connection and the dispatch of relay messages. Configuration lives in
+ * config.ts, the launchd service in daemon.ts, device pairing in login.ts, and the preview
+ * tunnel in tunnel.ts — each reachable without opening a socket.
  */
 import { hostname } from 'node:os';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
-import { createInterface } from 'node:readline/promises';
-import WebSocket from 'ws';
-import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
+import { WebSocket } from 'ws';
+import {
+  CONTROL_VERSION,
+  parseMessage,
+  type CliToRelay,
+  type HarnessSummary,
+  type RelayToCli,
+} from '@alixex/agents-protocol';
 import { SessionHost } from './session.ts';
-import { resolveProfile, profileSummaries, type Profile } from './profiles.ts';
+import { AcpSessionHost, acpCapabilities, type AcpHarness } from './acp.ts';
+import { resolveProfile, profileSummaries } from './profiles.ts';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
+import { loadConfig, readJsonFile, writeConfigFile } from './config.ts';
+import { installDaemon, uninstallDaemon } from './daemon.ts';
+import { loginCommand } from './login.ts';
+import { tunnel } from './tunnel.ts';
 import {
   EXIT,
   parseArgs,
@@ -37,259 +36,9 @@ import {
   statusReport,
   formatStatus,
   CONFIG_PATH,
-  CONFIG_DIR,
   SESSION_STORE_PATH,
   LEGACY_PATHS,
-  LAUNCHD_LABEL,
-  PLIST_PATH,
-  LOG_PATH,
 } from './cli.ts';
-/**
- * Largest preview response body this can carry back.
- *
- * Bounded by the relay, not by us: a Durable Object WebSocket frame caps at 1 MiB and
- * **silently drops** anything larger. The body rides inside a JSON envelope as base64, which
- * inflates it by a third, so the real ceiling is about (1 MiB − envelope) × ¾.
- *
- * This used to be 8 MiB, which meant anything between here and there was dropped without a
- * word: the browser sat until the 20-second timeout and was then told the device might be
- * offline or the port wrong — while the device was fine and the port was right. Refusing at
- * the true limit turns a misleading hang into an accurate answer.
- */
-const TUNNEL_BODY_LIMIT = 750_000;
-
-interface Config {
-  url: string;
-  /** Shared-secret credential. Either this or deviceToken must be present — never neither. */
-  key?: string;
-  /** Written by `agents login`. Takes priority over key — see connect(). */
-  deviceToken?: string;
-  name?: string;
-  projects?: string[];
-  /** Named provider/model presets offered when dispatching; see profiles.ts. */
-  profiles?: Record<string, Profile>;
-  // Deliberately no permission settings here. Permissions live in this machine's claude
-  // configuration and nowhere else — a second place to configure them is a second place to
-  // get them wrong, and the two would disagree the moment either changed.
-}
-
-/** Read a JSON file, or null when it is missing or unparseable. */
-function readJsonFile<T>(path: string): T | null {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8')) as T;
-  } catch {
-    return null;
-  }
-}
-
-/** Write into ~/.config/agents/, creating the directory on first use. */
-function writeConfigFile(path: string, value: unknown): void {
-  mkdirSync(CONFIG_DIR, { recursive: true });
-  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
-}
-
-async function loadConfig(): Promise<Config> {
-  let cfg: Partial<Config> = readJsonFile<Partial<Config>>(CONFIG_PATH) ?? {};
-
-  // Machine set up before the rename: take the old file once, write it to the
-  // new location and say so. Nothing is deleted — a downgrade still works.
-  if (!cfg.url) {
-    const legacy = readJsonFile<Partial<Config>>(LEGACY_PATHS.config);
-    if (legacy?.url) {
-      cfg = legacy;
-      writeConfigFile(CONFIG_PATH, legacy);
-      console.log(`Migrated ${LEGACY_PATHS.config} → ${CONFIG_PATH} (the old file is left in place, unused)`);
-    }
-  }
-  if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
-  if (process.env.AGENTS_KEY) cfg.key = process.env.AGENTS_KEY;
-  if (process.env.AGENTS_TOKEN) cfg.deviceToken = process.env.AGENTS_TOKEN;
-
-  if (!cfg.url || (!cfg.key && !cfg.deviceToken)) {
-    // Never prompt where nobody can answer. Under launchd stdin is /dev/null,
-    // and a script or another agent has no one at the keyboard either: asking
-    // there does not fail, it hangs forever ("connected but gets no tasks").
-    if (!process.stdin.isTTY) {
-      console.error(
-        `Not configured and stdin is not a terminal, so there is nobody to ask.\n` +
-          `Set AGENTS_URL and AGENTS_KEY (or AGENTS_TOKEN) in the environment, or run \`agents\` — ` +
-          `or \`agents login\`, on a deployment that offers it — once interactively to write ${CONFIG_PATH}.`,
-      );
-      process.exit(EXIT.CONFIG);
-    }
-    console.log(`agents first-run setup (writes ${CONFIG_PATH})`);
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    cfg.url = cfg.url || (await rl.question('Relay URL (e.g. https://agents.xxx.workers.dev): ')).trim();
-    // Only ask for a key if login hasn't already supplied a device token — asking here for
-    // something `agents login` already solved would be the tool contradicting itself.
-    if (!cfg.key && !cfg.deviceToken) {
-      cfg.key = (await rl.question('Access key (AGENTS_KEY): ')).trim();
-    }
-    rl.close();
-    if (!cfg.url || (!cfg.key && !cfg.deviceToken)) {
-      console.error('A relay URL and either an access key or a device token are required');
-      process.exit(EXIT.CONFIG);
-    }
-    writeConfigFile(CONFIG_PATH, cfg);
-    console.log(`Saved ${CONFIG_PATH} (add a "projects" array there to offer directories in the web UI)`);
-  }
-  return cfg as Config;
-}
-
-// ── Background service (launchd): `agents install` / `agents uninstall` ────
-// When your only other device is a phone, this has to stay up on its own:
-// start at login, restart on crash, independent of any terminal session.
-// The paths live in cli.ts so `agents status` reports the same ones.
-
-function installDaemon(): void {
-  const cliDir = dirname(dirname(fileURLToPath(import.meta.url))); // src/.. = apps/cli
-  // Two hard-won details, both specific to launchd:
-  // 1. No npx: stdin is /dev/null there, so the moment npx wants to prompt or
-  //    resolve something it hangs forever. Bake in the absolute path of the
-  //    node that ran the install (Node >= 23 runs TS directly) — no PATH lookup.
-  // 2. Pipe through tee rather than StandardOutPath: Node block-buffers when
-  //    stdout is a file, so the log stays empty; a pipe is line-buffered.
-  const nodeBin = process.execPath;
-  const plist = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>${LAUNCHD_LABEL}</string>
-  <key>ProgramArguments</key><array>
-    <string>/bin/zsh</string><string>-c</string>
-    <string>cd "${cliDir}" &amp;&amp; "${nodeBin}" src/index.ts 2&gt;&amp;1 | tee -a "${LOG_PATH}"</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict></plist>
-`;
-  mkdirSync(dirname(PLIST_PATH), { recursive: true });
-  writeFileSync(PLIST_PATH, plist);
-  const uid = process.getuid?.() ?? 501;
-  try {
-    execSync(`launchctl bootout gui/${uid}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
-  } catch {
-    /* not installed before — fine */
-  }
-  execSync(`launchctl bootstrap gui/${uid} ${PLIST_PATH}`, { stdio: 'inherit' });
-  console.log(`Installed ${LAUNCHD_LABEL} (starts at login, restarts on crash)`);
-  console.log(`Log: ${LOG_PATH}`);
-  console.log(`Uninstall: agents uninstall — restart: launchctl kickstart -k gui/${uid}/${LAUNCHD_LABEL}`);
-}
-
-function uninstallDaemon(): void {
-  const uid = process.getuid?.() ?? 501;
-  try {
-    execSync(`launchctl bootout gui/${uid}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
-  } catch {
-    /* not running */
-  }
-  try {
-    execSync(`rm -f ${PLIST_PATH}`);
-  } catch {
-    /* ignore */
-  }
-  console.log('Background service removed');
-}
-
-// ── `agents login`: device authorization grant (RFC 8628) ──────────────────
-// The device (this CLI) never sees a GitHub credential. It gets a short code, a human
-// approves it somewhere already signed in, and the device redeems a long code it held
-// privately the whole time for a token of its own. See the relay's api.ts for the other
-// half of this exchange, and changelog/2026-08-09-github-login-cli-pairing.md for why.
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Best-effort only. Headless machines, SSH sessions and CI have no handler for this and
- * that's fine — the link printed to stdout is the real fallback, not this.
- */
-function tryOpenBrowser(url: string): void {
-  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-  try {
-    execSync(`${cmd} ${JSON.stringify(url)}`, { stdio: 'ignore' });
-  } catch {
-    /* no browser handler here — the printed link is what the person actually uses */
-  }
-}
-
-interface DeviceCodeStart {
-  deviceCode: string;
-  userCode: string;
-  verifyUrl: string;
-  interval: number;
-  expiresIn: number;
-}
-
-async function loginCommand(): Promise<void> {
-  let cfg: Partial<Config> = readJsonFile<Partial<Config>>(CONFIG_PATH) ?? {};
-  if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
-
-  if (!cfg.url) {
-    if (!process.stdin.isTTY) {
-      console.error(`No relay URL configured and stdin is not a terminal.\nSet AGENTS_URL, or run \`agents\` once interactively first.`);
-      process.exit(EXIT.CONFIG);
-    }
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    cfg.url = (await rl.question('Relay URL (e.g. https://agents.example.com): ')).trim();
-    rl.close();
-    if (!cfg.url) {
-      console.error('A relay URL is required');
-      process.exit(EXIT.CONFIG);
-    }
-  }
-
-  const base = cfg.url.replace(/\/$/, '');
-  const deviceName = cfg.name || hostname().replace(/\.local$/, '');
-
-  const startRes = await fetch(`${base}/api/device/code`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: deviceName }),
-  });
-  if (!startRes.ok) {
-    // 429 here means this machine's IP has been flooding the endpoint, not a config problem —
-    // worth naming, since "pairing failed" alone would send someone straight to their firewall.
-    const why = startRes.status === 429 ? ' (too many attempts from this network — wait and retry)' : '';
-    console.error(`Could not start pairing: ${startRes.status}${why}. Is the relay URL right?`);
-    process.exit(EXIT.ERROR);
-  }
-  const start = (await startRes.json()) as DeviceCodeStart;
-
-  console.log(`\nApprove "${deviceName}" here:\n\n  ${start.verifyUrl}\n`);
-  console.log(`(code: ${start.userCode} — shown on the approval page too, just for cross-checking)`);
-  tryOpenBrowser(start.verifyUrl);
-  console.log(`\nWaiting for approval (expires in ${Math.round(start.expiresIn / 60)} min)…`);
-
-  const deadline = Date.now() + start.expiresIn * 1000;
-  const intervalMs = Math.max(start.interval, 1) * 1000;
-
-  while (Date.now() < deadline) {
-    await sleep(intervalMs);
-    const tokenRes = await fetch(`${base}/api/device/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ deviceCode: start.deviceCode }),
-    });
-    if (tokenRes.status === 202) continue; // still waiting on a human — not a failure, see api.ts
-
-    if (tokenRes.status === 200) {
-      const claimed = (await tokenRes.json()) as { token: string; deviceId: string; userId: string };
-      // deviceToken added, key left alone rather than deleted: switching back to the shared
-      // key (or a different login) later is then a config edit, not a re-run of setup.
-      const next: Partial<Config> = { ...cfg, deviceToken: claimed.token };
-      writeConfigFile(CONFIG_PATH, next);
-      console.log(`\nLinked to ${claimed.userId}.`);
-      console.log(`Saved ${CONFIG_PATH} — run \`agents\` to connect.`);
-      process.exit(EXIT.OK);
-    }
-
-    const body = (await tokenRes.json().catch(() => ({}))) as { status?: string; error?: string };
-    console.error(`\nPairing did not succeed: ${body.error ?? body.status ?? tokenRes.status}`);
-    process.exit(EXIT.ERROR);
-  }
-  console.error('\nCode expired before it was approved. Run `agents login` again.');
-  process.exit(EXIT.ERROR);
-}
 
 // ── Dispatch ──────────────────────────────────────────────────────────────
 // Everything except `run` answers and exits, so scripts can ask questions
@@ -320,8 +69,6 @@ switch (args.command) {
     uninstallDaemon();
     process.exit(EXIT.OK);
   case 'login':
-    // Every path through loginCommand() ends in process.exit() — success, a rejected/expired
-    // code, or a network error are all reported and exited from inside it, never returned.
     await loginCommand();
     process.exit(EXIT.ERROR); // unreachable in practice; here so a future bug fails loud, not by falling into loadConfig()
   case 'run':
@@ -331,7 +78,12 @@ switch (args.command) {
 const config = await loadConfig();
 const DEVICE_ID = hostname();
 const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
-const sessions = new Map<string, SessionHost>();
+/**
+ * Both host kinds answer the same three calls, so the device never branches on harness after
+ * dispatch. Only AcpSessionHost owns a subprocess, hence the optional disposer.
+ */
+type Host = Pick<SessionHost, 'enqueue' | 'decide' | 'stop'> & { dispose?: () => Promise<void> };
+const sessions = new Map<string, Host>();
 
 // ── Session map on disk: agents session → SDK session, so a restart can resume ──
 // The conversation itself already lives under ~/.claude; all we persist is the key.
@@ -343,6 +95,8 @@ interface StoredSession {
   updatedAt: number;
   /** Remembered so a revived session resumes against the same provider it started on. */
   profile?: string;
+  /** Remembered so a revived session goes back to the same harness; absent = the built-in host. */
+  harness?: string;
 }
 
 const sessStore: Record<string, StoredSession> = (() => {
@@ -367,8 +121,68 @@ function saveSessStore(): void {
   }
 }
 
+/**
+ * Advertise what this device can dispatch to: the built-in host first, then each configured
+ * harness. Names and labels only — a launch command and its credentials stay here.
+ */
+function harnessSummaries(harnesses: Record<string, AcpHarness> | undefined): HarnessSummary[] {
+  return [
+    {
+      name: 'claude',
+      label: 'Claude Code',
+      kind: 'claude' as const,
+      capabilities: { resume: true, approvals: true, toolActivity: true, usage: true, thinking: true, plan: true },
+    },
+    ...Object.entries(harnesses ?? {}).map(([name, h]) => ({
+      name,
+      label: h.label || name,
+      kind: 'acp' as const,
+      capabilities: acpCapabilities(h),
+    })),
+  ];
+}
+
+/**
+ * Resolve a dispatched harness name to its config.
+ *
+ * Unknown names throw for the same reason an unknown profile does: silently running the task
+ * on a different harness than the one asked for is a difference you notice much later, if at
+ * all. `claude` and an absent name both mean the built-in host.
+ */
+function resolveHarness(name: string | undefined): AcpHarness | null {
+  if (!name || name === 'claude') return null;
+  const harness = config.harnesses?.[name];
+  if (!harness) {
+    const known = Object.keys(config.harnesses ?? {});
+    throw new Error(
+      `Unknown harness "${name}" on this device. ` +
+        (known.length ? `Known harnesses: ${known.join(', ')}` : 'No harnesses are configured on this device'),
+    );
+  }
+  return harness;
+}
+
 /** Build a session host — used both for new sessions and for reviving old ones. */
-function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string, profile?: string): SessionHost {
+function makeHost(
+  sessionId: string,
+  cwd: string,
+  initialSdkSessionId?: string,
+  profile?: string,
+  harnessName?: string,
+  revived = false,
+): Host {
+  const harness = resolveHarness(harnessName);
+  if (harness) {
+    const acp = new AcpSessionHost({
+      sessionId,
+      cwd,
+      harness,
+      revived,
+      emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
+    });
+    sessions.set(sessionId, acp);
+    return acp;
+  }
   const host = new SessionHost({
     sessionId,
     cwd,
@@ -378,7 +192,7 @@ function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string, 
     ...(profile ? resolveProfile(config.profiles, profile) : {}),
     emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
     onSdkSession: (sdkSessionId) => {
-      sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now(), profile };
+      sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now(), profile, harness: harnessName };
       saveSessStore();
     },
   });
@@ -387,7 +201,7 @@ function makeHost(sessionId: string, cwd: string, initialSdkSessionId?: string, 
 }
 
 /** Return the live host, reviving from the on-disk map if needed; null when truly unknown. */
-function findHost(sessionId: string): SessionHost | null {
+function findHost(sessionId: string): Host | null {
   const live = sessions.get(sessionId);
   if (live) return live;
   const stored = sessStore[sessionId];
@@ -396,7 +210,7 @@ function findHost(sessionId: string): SessionHost | null {
     `Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})` +
       (stored.profile ? ` profile=${stored.profile}` : ''),
   );
-  return makeHost(sessionId, stored.cwd, stored.sdkSessionId, stored.profile);
+  return makeHost(sessionId, stored.cwd, stored.sdkSessionId, stored.profile, stored.harness, true);
 }
 
 let ws: WebSocket | null = null;
@@ -421,6 +235,7 @@ function connect(): void {
       name: DEVICE_NAME,
       projects: config.projects ?? [],
       profiles: profileSummaries(config.profiles),
+      harnesses: harnessSummaries(config.harnesses),
       v: CONTROL_VERSION,
     });
     // NATs and proxies drop idle sockets; protocol-level pings keep it alive
@@ -478,11 +293,17 @@ async function handle(msg: RelayToCli): Promise<void> {
       try {
         // Resolve before recording anything: a bad profile must not leave a half-created
         // session behind that the phone can keep messaging.
-        const host = makeHost(msg.sessionId, msg.cwd, undefined, msg.profile);
-        sessStore[msg.sessionId] = { cwd: msg.cwd, updatedAt: Date.now(), profile: msg.profile };
+        const host = makeHost(msg.sessionId, msg.cwd, undefined, msg.profile, msg.harness);
+        sessStore[msg.sessionId] = {
+          cwd: msg.cwd,
+          updatedAt: Date.now(),
+          profile: msg.profile,
+          harness: msg.harness,
+        };
         saveSessStore();
         console.log(
           `New task [${msg.sessionId.slice(0, 8)}] ${msg.cwd}` +
+            (msg.harness ? ` (harness ${msg.harness})` : '') +
             (msg.profile ? ` (profile ${msg.profile})` : '') +
             `: ${msg.prompt.slice(0, 60)}`,
         );
@@ -494,7 +315,7 @@ async function handle(msg: RelayToCli): Promise<void> {
       break;
     }
     case 'task.msg': {
-      let host: SessionHost | null = null;
+      let host: Host | null = null;
       try {
         host = findHost(msg.sessionId);
       } catch (e) {
@@ -513,7 +334,7 @@ async function handle(msg: RelayToCli): Promise<void> {
       sessions.get(msg.sessionId)?.decide(msg.requestId, msg.allow);
       break;
     case 'http.req':
-      void tunnel(msg);
+      void tunnel(msg, up);
       break;
     case 'dev.req':
       void deviceQuery(msg);
@@ -559,52 +380,6 @@ async function deviceQuery(msg: Extract<RelayToCli, { t: 'dev.req' }>): Promise<
       reqId: msg.reqId,
       res: { k: 'error', message: e instanceof Error ? e.message : String(e) },
     });
-  }
-}
-
-/** Preview tunnel: fetch the local dev server on the browser's behalf. */
-async function tunnel(msg: Extract<RelayToCli, { t: 'http.req' }>): Promise<void> {
-  const respond = (status: number, headers: Record<string, string>, body: Uint8Array) =>
-    up({ t: 'http.res', reqId: msg.reqId, status, headers, bodyB64: Buffer.from(body).toString('base64') });
-  try {
-    const init: RequestInit = {
-      method: msg.method,
-      headers: msg.headers,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15_000),
-    };
-    if (msg.bodyB64 && msg.method !== 'GET' && msg.method !== 'HEAD') {
-      init.body = Buffer.from(msg.bodyB64, 'base64');
-    }
-    const res = await fetch(`http://127.0.0.1:${msg.port}${msg.path}`, init);
-    const body = new Uint8Array(await res.arrayBuffer());
-    if (body.length > TUNNEL_BODY_LIMIT) {
-      // Say what actually happened and what it applies to. "Too large" alone reads as a bug
-      // in the page; naming the path and the ceiling makes it obvious this is the tunnel's
-      // limit and which asset tripped it.
-      const kb = Math.round(body.length / 1024);
-      const capKb = Math.round(TUNNEL_BODY_LIMIT / 1024);
-      return respond(
-        502,
-        { 'content-type': 'text/plain; charset=utf-8' },
-        new TextEncoder().encode(
-          `Preview tunnel: ${msg.path} is ${kb} KB, over the ${capKb} KB per-response limit.\n` +
-            `The relay carries each response in a single WebSocket frame, which caps at 1 MiB.\n` +
-            `Dev-server code and styles fit; large media does not — open it directly on the machine.`,
-        ),
-      );
-    }
-    const headers: Record<string, string> = {};
-    res.headers.forEach((v, k) => {
-      headers[k] = v;
-    });
-    respond(res.status, headers, body);
-  } catch (e) {
-    respond(
-      502,
-      { 'content-type': 'text/plain; charset=utf-8' },
-      new TextEncoder().encode(`Could not reach local port ${msg.port}: ${e instanceof Error ? e.message : e}`),
-    );
   }
 }
 

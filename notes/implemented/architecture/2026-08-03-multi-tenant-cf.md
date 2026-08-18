@@ -1,7 +1,9 @@
 # 2026-08-03 · 多租户（CF 栈）规划
 
-> **状态：规划，尚未落地。** 本篇记录决策与理由，实现完成后按阶段回填「验证 / 踩坑」。
-> 前置阅读：[2026-08-01 — 多租户（P0/P1）](./2026-08-01-multi-tenant.md)（Rust 栈的旧方案，结论已作废但教训有效）、
+Status: implemented
+
+> 本篇记录决策与理由；落地过程与验证证据见 [2026-08-09 — 多租户端到端跑通并部署](../feature/2026-08-09-shipped-multi-tenant.md)。
+> 前置阅读：[2026-08-01 — 多租户（P0/P1）](../../superseded/architecture/2026-08-01-multi-tenant.md)（Rust 栈的旧方案，结论已作废但教训有效）、
 > [2026-08-02 — 转向：CF 托管 + 单 CLI](./2026-08-02-pivot-to-cloudflare.md)（当前栈的由来）。
 
 ## 0. 一句话
@@ -16,7 +18,7 @@
 
 | 能力 | 状态 | 依赖 | 在哪 |
 | --- | --- | --- | --- |
-| **多模型**(provider profile) | ✅ **已实现已提交** | — | [多 agent 篇](./2026-08-03-multi-agent-and-providers.md) §5 |
+| **多模型**(provider profile) | ✅ **已实现已提交** | — | [多 agent 篇](../feature/2026-08-03-multi-agent-and-providers.md) §5 |
 | **多设备** | ✅ 今天就支持 | — | — |
 | **预览请求计数器** | ✅ **已落地**（2026-08-04），等真实数据 | — | 本篇 附录 A「追问」⑤ |
 | 写入/读取优化 ①② | ✅ **已落地**（2026-08-03） | — | 本篇 §10 阶梯 |
@@ -31,7 +33,7 @@
 | ├ 登录页 "Sign in with GitHub" 按钮 | ✅ **已落地并部署**（2026-08-09） | GitHub OAuth | `GET /api/config`、`web/views/login.ts` |
 | ├ **`/link` 批准页**(网页 UI) | ✅ **已落地并部署**（2026-08-09） | GitHub OAuth | `web/views/link.ts` |
 | ├ **CLI `agents login`**(设备授权码流程) | ✅ **已落地**（2026-08-09,本机真实跑通登录→批准→存 token→重连全链路） | `/link` | `apps/cli/src/index.ts` |
-| ├ **设置页**(账号 + 设备) | 📋 | P1 | [多 agent 篇](./2026-08-03-multi-agent-and-providers.md) §8 |
+| ├ **设置页**(账号 + 设备) | 📋 | P1 | [多 agent 篇](../feature/2026-08-03-multi-agent-and-providers.md) §8 |
 | └ **预览按账户限流** | 📋 | P1 | 本篇 §10、附录 A |
 | P2 运营化 | 🚧 **进行中**（2026-08-09） | P1 | 本篇 §13 |
 | ├ **账号注销(真删数据)** | ✅ **已落地**（2026-08-09） | — | `test/auth.test.ts`「DELETE /api/account」 |

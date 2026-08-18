@@ -40,7 +40,7 @@ export interface Env {
    * Base64 Ed25519 public key (raw, not PKCS8/SPKI) of the shared identity service
    * (`chaxus/auth`). Unset by default — GitHub sign-in is off, only AGENTS_KEY works.
    * Not a secret: a public key gives no way to mint sessions, only verify them.
-   * See `changelog/2026-08-09-github-login-cli-pairing.md`.
+   * See `notes/implemented/feature/2026-08-09-github-login-cli-pairing.md`.
    */
   AUTH_PUBLIC_KEY?: string;
   /**
@@ -215,7 +215,7 @@ export class Hub extends DurableObject<Env> {
     switch (msg.t) {
       case 'cli.hello':
         // profiles is absent from devices older than this field; treat that as "none offered".
-        this.store.updateDeviceInfo(deviceId, msg.name, msg.projects, msg.profiles ?? []);
+        this.store.updateDeviceInfo(deviceId, msg.name, msg.projects, msg.profiles ?? [], msg.harnesses ?? []);
         this.broadcastSnapshot();
         break;
       case 'sess.event':
@@ -303,7 +303,14 @@ export class Hub extends DurableObject<Env> {
       case 'task.new': {
         const cli = this.requireCli(ws, msg.deviceId);
         if (!cli) return;
-        this.store.createSession(msg.sessionId, msg.deviceId, msg.cwd, msg.prompt.slice(0, 80), msg.profile);
+        this.store.createSession(
+          msg.sessionId,
+          msg.deviceId,
+          msg.cwd,
+          msg.prompt.slice(0, 80),
+          msg.profile,
+          msg.harness,
+        );
         // The profile is a name, not a secret: the device resolves it against its own
         // config, so no provider key ever reaches the relay.
         this.sendCli(cli, {
@@ -312,6 +319,7 @@ export class Hub extends DurableObject<Env> {
           cwd: msg.cwd,
           prompt: msg.prompt,
           ...(msg.profile ? { profile: msg.profile } : {}),
+          ...(msg.harness ? { harness: msg.harness } : {}),
         });
         this.recordEvent(msg.deviceId, msg.sessionId, msg.cwd, { kind: 'user', text: msg.prompt, ts: Date.now() });
         break;

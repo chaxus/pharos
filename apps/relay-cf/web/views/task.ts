@@ -4,6 +4,7 @@ import { t } from '../lib/i18n.ts';
 import { truncate } from '../lib/format.ts';
 import { backButton, layerDisplay } from './common.ts';
 import type { Store } from '../store.ts';
+import type { HarnessSummary } from '@alixex/agents-protocol';
 
 export function taskView(store: Store) {
   const { taskFor, refs } = store;
@@ -85,6 +86,33 @@ export function taskView(store: Store) {
                         View('r-option')
                           .attr('value', p.name)
                           .text(truncate(p.label, { length: 34 })),
+                    }),
+                  ),
+              ),
+          }),
+          // Shown only when the device offers more than its built-in host. One harness is
+          // the normal case, and a picker with a single entry is a decision nobody has.
+          Show({
+            when: () => (taskFor()?.harnesses?.length ?? 0) > 1,
+            children: () =>
+              Div().children(
+                View('label')
+                  .class('field-label')
+                  .text(() => t('task.harnessLabel')),
+                View('r-select')
+                  .attr('trigger', 'click')
+                  .attr('placeholder', () => t('task.harnessDefault'))
+                  .on('change', (e) =>
+                    store.setPickedHarness((e as CustomEvent<{ value?: string }>).detail?.value ?? ''),
+                  )
+                  .children(
+                    For<HarnessSummary>({
+                      each: () => taskFor()?.harnesses ?? [],
+                      key: (h) => h.name,
+                      render: (h) =>
+                        View('r-option')
+                          .attr('value', h.name === 'claude' ? '' : h.name)
+                          .text(truncate(h.label, { length: 34 })),
                     }),
                   ),
               ),

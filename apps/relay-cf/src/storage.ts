@@ -13,7 +13,9 @@ import type {
   PermissionRequest,
   SessionStatus,
   AgentProfileSummary,
+  HarnessSummary,
 } from '@alixex/agents-protocol';
+import { truncateWithMarker } from 'ranuts/utils';
 
 /** Newest sessions returned in a board snapshot. */
 const SNAPSHOT_SESSION_LIMIT = 50;
@@ -38,6 +40,7 @@ interface StoredSessionRow extends Record<string, SqlStorageValue> {
   updated_at: number;
   pending: string | null;
   profile: string | null;
+  harness: string | null;
 }
 
 /** Result of a history read: events plus whether older ones were dropped. */
@@ -57,6 +60,7 @@ export class HubStorage {
         name TEXT NOT NULL,
         projects TEXT NOT NULL DEFAULT '[]',
         profiles TEXT NOT NULL DEFAULT '[]',
+        harnesses TEXT NOT NULL DEFAULT '[]',
         last_seen INTEGER NOT NULL,
         disconnected_at INTEGER
       );
@@ -68,7 +72,8 @@ export class HubStorage {
         status TEXT NOT NULL,
         updated_at INTEGER NOT NULL,
         pending TEXT,
-        profile TEXT
+        profile TEXT,
+        harness TEXT
       );
       CREATE TABLE IF NOT EXISTS events (
         session_id TEXT NOT NULL,
@@ -84,6 +89,8 @@ export class HubStorage {
       `ALTER TABLE devices ADD COLUMN disconnected_at INTEGER`,
       `ALTER TABLE devices ADD COLUMN profiles TEXT NOT NULL DEFAULT '[]'`,
       `ALTER TABLE sessions ADD COLUMN profile TEXT`,
+      `ALTER TABLE devices ADD COLUMN harnesses TEXT NOT NULL DEFAULT '[]'`,
+      `ALTER TABLE sessions ADD COLUMN harness TEXT`,
     ]) {
       try {
         this.sql.exec(patch);
@@ -104,12 +111,19 @@ export class HubStorage {
     );
   }
 
-  updateDeviceInfo(id: string, name: string, projects: string[], profiles: AgentProfileSummary[]): void {
+  updateDeviceInfo(
+    id: string,
+    name: string,
+    projects: string[],
+    profiles: AgentProfileSummary[],
+    harnesses: HarnessSummary[],
+  ): void {
     this.sql.exec(
-      `UPDATE devices SET name = ?, projects = ?, profiles = ?, last_seen = ? WHERE id = ?`,
+      `UPDATE devices SET name = ?, projects = ?, profiles = ?, harnesses = ?, last_seen = ? WHERE id = ?`,
       name,
       JSON.stringify(projects.slice(0, 50)),
       JSON.stringify(profiles.slice(0, 20)),
+      JSON.stringify(harnesses.slice(0, 20)),
       Date.now(),
       id,
     );
@@ -142,10 +156,17 @@ export class HubStorage {
   }
 
   // ── Sessions ──────────────────────────────────────────────────────────
-  createSession(sessionId: string, deviceId: string, cwd: string, title: string, profile?: string): void {
+  createSession(
+    sessionId: string,
+    deviceId: string,
+    cwd: string,
+    title: string,
+    profile?: string,
+    harness?: string,
+  ): void {
     this.sql.exec(
-      `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending, profile)
-       VALUES (?, ?, ?, ?, 'running', ?, NULL, ?)
+      `INSERT INTO sessions (session_id, device_id, cwd, title, status, updated_at, pending, profile, harness)
+       VALUES (?, ?, ?, ?, 'running', ?, NULL, ?, ?)
        ON CONFLICT(session_id) DO NOTHING`,
       sessionId,
       deviceId,
@@ -153,6 +174,7 @@ export class HubStorage {
       title,
       Date.now(),
       profile ?? null,
+      harness ?? null,
     );
   }
 
@@ -166,7 +188,7 @@ export class HubStorage {
   sessionSummary(sessionId: string): SessionSummary | null {
     const rows = this.sql
       .exec<StoredSessionRow>(
-        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile
+        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile, harness
          FROM sessions WHERE session_id = ?`,
         sessionId,
       )
@@ -182,6 +204,7 @@ export class HubStorage {
       updatedAt: s.updated_at,
       pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
       ...(s.profile ? { profile: s.profile } : {}),
+      ...(s.harness ? { harness: s.harness } : {}),
     };
   }
 
@@ -256,13 +279,13 @@ export class HubStorage {
   // ── Snapshot ──────────────────────────────────────────────────────────
   snapshot(isOnline: (deviceId: string) => boolean): DeviceSummary[] {
     const devices = this.sql
-      .exec<{ id: string; name: string; projects: string; profiles: string }>(
-        `SELECT id, name, projects, profiles FROM devices ORDER BY name`,
+      .exec<{ id: string; name: string; projects: string; profiles: string; harnesses: string }>(
+        `SELECT id, name, projects, profiles, harnesses FROM devices ORDER BY name`,
       )
       .toArray();
     const sessions = this.sql
       .exec<StoredSessionRow>(
-        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile
+        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile, harness
          FROM sessions ORDER BY updated_at DESC LIMIT ?`,
         SNAPSHOT_SESSION_LIMIT,
       )
@@ -273,6 +296,7 @@ export class HubStorage {
       online: isOnline(d.id),
       projects: JSON.parse(d.projects) as string[],
       profiles: JSON.parse(d.profiles) as AgentProfileSummary[],
+      harnesses: JSON.parse(d.harnesses) as HarnessSummary[],
       sessions: sessions
         .filter((s) => s.device_id === d.id)
         .map((s): SessionSummary => ({
@@ -284,6 +308,7 @@ export class HubStorage {
           updatedAt: s.updated_at,
           pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
           ...(s.profile ? { profile: s.profile } : {}),
+      ...(s.harness ? { harness: s.harness } : {}),
         })),
     }));
   }
@@ -291,7 +316,7 @@ export class HubStorage {
 
 /** Truncate long text before it is stored, so history stays replayable. */
 function capEvent(e: SessionEvent): SessionEvent {
-  const cut = (s: string) => (s.length > EVENT_TEXT_CAP ? s.slice(0, EVENT_TEXT_CAP) + '…[truncated]' : s);
+  const cut = (s: string) => truncateWithMarker(s, EVENT_TEXT_CAP);
   switch (e.kind) {
     case 'user':
     case 'text':

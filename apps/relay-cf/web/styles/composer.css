@@ -131,3 +131,106 @@
   min-height: 40px;
   font-size: var(--ran-font-size);
 }
+
+/* ── Docks: everything that rides above the composer ──────────────────────
+   They stack in one column and each hides itself when it has nothing to say,
+   so an idle session shows only the input box. */
+.dock {
+  display: none;
+  padding: var(--ran-space-2) var(--ran-space-3);
+  border-top: 1px solid var(--ran-color-border);
+  font-size: var(--text-sm);
+  color: var(--ran-color-text-secondary);
+}
+.dock.show {
+  display: block;
+}
+.dock summary {
+  display: flex;
+  gap: var(--ran-space-2);
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+.dock summary::-webkit-details-marker {
+  display: none;
+}
+.dock-title {
+  color: var(--ran-color-text);
+  font-weight: 500;
+}
+.dock-counts,
+.dock-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock.stats {
+  font-variant-numeric: tabular-nums;
+}
+.plan-list {
+  margin-top: var(--ran-space-2);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.plan-row {
+  display: flex;
+  gap: var(--ran-space-2);
+  padding: 2px 0;
+}
+.plan-row.completed .plan-text {
+  color: var(--ran-color-text-secondary);
+  text-decoration: line-through;
+}
+.plan-row.in_progress .plan-text {
+  color: var(--ran-color-text);
+}
+.plan-mark {
+  width: 1em;
+  flex: none;
+  text-align: center;
+}
+.queue.show {
+  display: flex;
+  gap: var(--ran-space-2);
+}
+
+/* ── Approval takeover ────────────────────────────────────────────────────
+   A pending approval replaces the composer rather than sitting in the feed:
+   the input area is the one region that never scrolls away, so the question
+   stays one thumb-reach from where the reader already is. */
+.approval {
+  display: none;
+}
+.approval.show {
+  display: block;
+  padding: var(--ran-space-3);
+  border-top: 2px solid var(--ran-color-warning);
+  background: var(--ran-color-warning-bg, var(--ran-color-fill-secondary));
+}
+.approval-head {
+  font-weight: 600;
+  margin-bottom: var(--ran-space-2);
+}
+.approval-cmd {
+  margin: 0 0 var(--ran-space-3);
+  padding: var(--ran-space-2);
+  border-radius: var(--ran-radius-md);
+  background: var(--ran-color-fill);
+  font-family: var(--ran-font-mono);
+  font-size: var(--text-sm);
+  /* Wrapped, never truncated: approving the first line of a command is not approving it. */
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.approval-btns {
+  display: flex;
+  gap: var(--ran-space-2);
+  justify-content: flex-end;
+}
+.composer.hidden,
+.slash-bar.hidden {
+  display: none;
+}

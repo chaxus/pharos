@@ -1,0 +1,62 @@
+# The signal that used to depend on remembering to run things locally.
+#
+# Split into two jobs on purpose: `gates` is seconds and needs no browser or workerd,
+# so a broken link or a stale bilingual pair reports before the slow job finishes.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: Static gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # verify-doc-pairing hashes working-tree blobs; a shallow checkout is enough,
+          # but git must be present and the tree complete.
+          fetch-depth: 1
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint:ci
+
+      - name: Repository gates
+        run: pnpm verify
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The relay suite boots real workerd and reads the built assets, so the build
+      # is part of the test — a stale public/ would test the wrong HTML.
+      # No secrets needed: every binding the tests read is declared in
+      # apps/relay-cf/vitest.config.ts, verified by running the suite with .dev.vars absent.
+      - name: Test
+        run: pnpm test

@@ -115,7 +115,7 @@ Android Chrome「安装应用」可当原生 app 用。
 fork 的流量算在 fork 头上。谁的用量都落不到别人账单上，数据也不经过任何第三方。
 
 至于**你自己**这份部署：免费额度是一个账号真实用量的很多倍——账号数变多之后这个结论还站不站得住，
-见 [`changelog/2026-08-09-communication-transport.md`](./changelog/2026-08-09-communication-transport.md)。
+见 [`notes/implemented/architecture/2026-08-09-communication-transport.md`](./notes/implemented/architecture/2026-08-09-communication-transport.md)。
 
 | 资源                | 免费额度 / 天      | 一天真实使用大概是            |
 | ------------------- | ------------------ | ----------------------------- |
@@ -182,6 +182,18 @@ Under Attack 模式，这个脚本不碰那些。
 真正花钱的地方是你的 Claude 订阅或 API 用量——agent 跑在你的机器上、用你的账号，
 和你自己在那台机器上敲这个 prompt 完全一样。**token 用量**那一屏就是为了让这个数字在手机上可见。
 
+## CLI 是给脚本用的接口
+
+```bash
+agents help              # 命令、配置、环境变量、退出码
+agents status --json     # 机器可读：中转地址、配置来源、服务状态
+agents install           # 后台服务（开机自启，崩了自动重启）
+```
+
+退出码：`0` 成功 · `1` 运行失败 · `2` 用法错误或缺配置。
+设了 `AGENTS_URL` 和 `AGENTS_KEY` 就完全不用交互——stdin 不是终端时这是必需的，
+那种情况下 CLI 会直接报错退出而不是挂在那里等你回答。
+
 ## 目录
 
 | 部件         | 目录                | 说明                                                                                         |
@@ -194,7 +206,7 @@ Under Attack 模式，这个脚本不碰那些。
 ## 安全
 
 - 默认访问靠单一共享密钥 `AGENTS_KEY`：网页登录换 HttpOnly cookie，设备 CLI 走 `x-agents-key` 头，比较用常数时间。这是"fork 一条命令部署"成立的原因——不用注册身份提供方、不用运营账号系统。
-- 可选：改用共享身份服务走 GitHub 登录。每个账号的设备和历史各自路由到独立存储，不是从共享存储里过滤出来的——隔离是结构性的，不是一处可能漏掉的权限判断。默认关闭，开了之后共享密钥仍然能用，fork 不需要二选一。**进行中**——设计见 [`changelog/2026-08-09-github-login-cli-pairing.md`](./changelog/2026-08-09-github-login-cli-pairing.md)。
+- 可选：改用共享身份服务走 GitHub 登录。每个账号的设备和历史各自路由到独立存储，不是从共享存储里过滤出来的——隔离是结构性的，不是一处可能漏掉的权限判断。默认关闭，开了之后共享密钥仍然能用，fork 不需要二选一。**进行中**——设计见 [`notes/implemented/feature/2026-08-09-github-login-cli-pairing.md`](./notes/implemented/feature/2026-08-09-github-login-cli-pairing.md)。
 - 设备只做**出站**连接：没有入站端口、不用公网 IP、不用隧道。
 - 密钥卫生：`.dev.vars`、`*.local.*`、`.agents-key.local`、`wrangler.local.jsonc` 均已 gitignore，**永不提交**。
 - 它能让远端 agent 在你机器上跑命令、改文件。**权限完全按这台机器自己的 claude 配置来**——
@@ -202,9 +214,21 @@ Under Attack 模式，这个脚本不碰那些。
   远程就把同一个问题送到手机上。要改就改 `~/.claude/settings.json`。
   威胁模型见 [SECURITY.md](./SECURITY.md)。
 
+## 让这份部署被收录
+
+`/` 介绍页默认带 `noindex`，所以你 fork 出来的部署是私有的，也不会跟别人那份同样文案的副本抢排名。
+想公开就设一个 Worker 变量：
+
+```jsonc
+"vars": { "PUBLIC_SITE_URL": "https://agents.example.com" }
+```
+
+设了之后 `robots.txt` 放开、`/sitemap.xml` 开始输出、页面加上 canonical。
+`/app` 控制台**在任何部署上都不可被收录**。
+
 ## 复盘记录
 
-关键决策与踩坑记录在 [`changelog/`](./changelog)——包括两次被实际使用否决的方案，
+关键决策与踩坑记录在 [`notes/`](./notes)——包括两次被实际使用否决的方案，
 以及"安装步骤本身就是产品的一部分"这个贯穿始终的约束。
 
 ## 许可证
