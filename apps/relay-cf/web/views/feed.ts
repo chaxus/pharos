@@ -32,14 +32,18 @@ function permRecord(store: Store, req: PermissionRequest) {
  */
 function thinkingRow(item: FeedItem, text: () => string) {
   const latestLine = (): string => {
-    const lines = text().split('\n').filter((l) => l.trim());
+    const lines = text()
+      .split('\n')
+      .filter((l) => l.trim());
     return lines[lines.length - 1] ?? '';
   };
   return View('details')
     .class('ev thinking')
     .children(
       View('summary').children(
-        View('span').class('think-label').text(() => t('feed.thinking')),
+        View('span')
+          .class('think-label')
+          .text(() => t('feed.thinking')),
         View('span')
           .class('think-tail')
           .text(() => latestLine()),

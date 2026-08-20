@@ -50,7 +50,8 @@ const en = {
   'link.device': 'Device: {name}',
   'link.origin': 'Requested from: {ip}',
   'link.originUnknown': 'unknown',
-  'link.warning': 'Only approve this if you just ran `agents login` yourself, on the device named above. If you didn’t, deny it.',
+  'link.warning':
+    'Only approve this if you just ran `agents login` yourself, on the device named above. If you didn’t, deny it.',
   'link.approved': 'Approved — you can close this page and go back to your device.',
   'link.denied': 'Denied.',
   'link.notFound': 'This code doesn’t exist, was already used, or has expired.',

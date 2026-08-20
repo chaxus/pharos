@@ -107,7 +107,9 @@ function planStrip(store: Store) {
     .class(() => (store.plan().length ? 'dock plan show' : 'dock plan'))
     .children(
       View('summary').children(
-        View('span').class('dock-title').text(() => t('plan.title')),
+        View('span')
+          .class('dock-title')
+          .text(() => t('plan.title')),
         View('span').class('dock-counts').text(counts),
       ),
       Div()

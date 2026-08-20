@@ -14,18 +14,18 @@ AGENTS.md 第一条工程约定就是「先看 ranuts 有没有再自己写工�
 
 依赖从 `ranuts@0.4.0-alpha.2` 升到 `0.4.1-alpha.1`，然后：
 
-| 换掉的 | 换成 |
-| --- | --- |
-| `b64` / `unb64`（relay index.ts）、device-query 内联解码、Ed25519 公钥解码 | `bytesToBase64` / `base64ToBytes` |
-| `b64url` / `unb64url`（auth.ts） | `bytesToBase64Url` / `base64UrlToBytes`（按原名 alias，调用点不动） |
-| `safeEqual`（auth.ts） | ranuts 同名实现，auth.ts 保留再导出 |
-| `randomChars`（accounts.ts） | `secureRandomString`（多了拒绝采样，取模偏差消失） |
-| 三处 `…[truncated]` 手写截断 | `truncateWithMarker` |
-| `fence` / CSV 转义 / slug（export.ts） | `fenceCode` / `csvEscape` / `slugify` |
-| `download`（export.ts） | `saveFileToDisk` 的薄封装 |
-| device-query 的手写字节拼接 | `concatBytes` |
-| `sleep`（login.ts） | `delay` |
-| 裸 `localStorage`（auth-store.ts） | `localStorageGetItem` / `localStorageSetItem` |
+| 换掉的                                                                     | 换成                                                                |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `b64` / `unb64`（relay index.ts）、device-query 内联解码、Ed25519 公钥解码 | `bytesToBase64` / `base64ToBytes`                                   |
+| `b64url` / `unb64url`（auth.ts）                                           | `bytesToBase64Url` / `base64UrlToBytes`（按原名 alias，调用点不动） |
+| `safeEqual`（auth.ts）                                                     | ranuts 同名实现，auth.ts 保留再导出                                 |
+| `randomChars`（accounts.ts）                                               | `secureRandomString`（多了拒绝采样，取模偏差消失）                  |
+| 三处 `…[truncated]` 手写截断                                               | `truncateWithMarker`                                                |
+| `fence` / CSV 转义 / slug（export.ts）                                     | `fenceCode` / `csvEscape` / `slugify`                               |
+| `download`（export.ts）                                                    | `saveFileToDisk` 的薄封装                                           |
+| device-query 的手写字节拼接                                                | `concatBytes`                                                       |
+| `sleep`（login.ts）                                                        | `delay`                                                             |
+| 裸 `localStorage`（auth-store.ts）                                         | `localStorageGetItem` / `localStorageSetItem`                       |
 
 反向的部分——本仓库造的、有普适价值的东西——都已落进 ranuts 并随 `0.4.1-alpha.1` 发布：`safeEqual`、base64url 两向、`secureRandomString` / `secureToken`、`concatBytes`、`truncateWithMarker`、`fenceCode`、`slugify`、`csvEscape`。
 

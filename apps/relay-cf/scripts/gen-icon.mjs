@@ -14,12 +14,12 @@ function chunk(type, data) {
   return Buffer.concat([len, td, crc]);
 }
 
-function png(size, draw) {
+function png(size, shade) {
   const raw = Buffer.alloc(size * (size * 4 + 1));
   for (let y = 0; y < size; y++) {
     raw[y * (size * 4 + 1)] = 0; // filter none
     for (let x = 0; x < size; x++) {
-      const [r, g, b, a] = draw(x / size, y / size);
+      const [r, g, b, a] = shade(x / size, y / size);
       const o = y * (size * 4 + 1) + 1 + x * 4;
       raw[o] = r;
       raw[o + 1] = g;

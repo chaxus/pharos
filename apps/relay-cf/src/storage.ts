@@ -308,7 +308,7 @@ export class HubStorage {
           updatedAt: s.updated_at,
           pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
           ...(s.profile ? { profile: s.profile } : {}),
-      ...(s.harness ? { harness: s.harness } : {}),
+          ...(s.harness ? { harness: s.harness } : {}),
         })),
     }));
   }

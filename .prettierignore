@@ -1,0 +1,8 @@
+# pnpm owns this file — reformatting it fights the resolver and pollutes every
+# dependency diff with whitespace.
+pnpm-lock.yaml
+
+# Build output and local runtime state; none of it is authored here.
+apps/relay-cf/public/
+.wrangler/
+dist/

@@ -25,7 +25,7 @@
  * and where the request came from, and the CLI prints which account it ended up in — either
  * end can catch it, and neither is free to skip.
  */
-import type { Env } from './hub.ts';
+import type { Env } from './env.ts';
 import {
   startPairing,
   viewPairing,

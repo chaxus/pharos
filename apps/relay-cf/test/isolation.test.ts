@@ -122,9 +122,9 @@ describe('隔离矩阵:两个账号谁也碰不到谁', () => {
     await pairAs(aliceCookie, 'alice-mac');
     await pairAs(bobCookie, 'bob-mac');
 
-    const list = (await (
-      await SELF.fetch(`${ORIGIN}/api/devices`, { headers: { Cookie: aliceCookie } })
-    ).json()) as { devices: { name: string }[] };
+    const list = (await (await SELF.fetch(`${ORIGIN}/api/devices`, { headers: { Cookie: aliceCookie } })).json()) as {
+      devices: { name: string }[];
+    };
     expect(list.devices.map((d) => d.name)).toEqual(['alice-mac']);
   });
 

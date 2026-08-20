@@ -108,7 +108,7 @@ const sessStore: Record<string, StoredSession> = (() => {
   if (!raw) return {};
   // Keep only the most recent, so the file can't grow without bound
   const entries = Object.entries(raw)
-    .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+    .toSorted((a, b) => b[1].updatedAt - a[1].updatedAt)
     .slice(0, SESS_STORE_LIMIT);
   return Object.fromEntries(entries);
 })();

@@ -35,7 +35,9 @@ export function loginView(store: Store) {
                   .text(() => t('login.google'))
                   .on('click', () => store.loginWithProvider('google', store.googleAuthUrl())),
             }),
-            View('p').class('field-label').text(() => t('login.or')),
+            View('p')
+              .class('field-label')
+              .text(() => t('login.or')),
           ),
       }),
       View('label')
