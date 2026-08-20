@@ -529,3 +529,47 @@ describe('设备查询路由(日志 / token 统计)', () => {
     cli.ws.close();
   });
 });
+
+describe('task.stop 的失败要说出来', () => {
+  /** 本块自己的设备连接:上面那个 openCli 是别的 describe 的局部函数。 */
+  async function connectCli(deviceId: string): Promise<{ ws: WebSocket; got: CliToRelay[] }> {
+    const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=${deviceId}`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    const ws = r.webSocket!;
+    const got: CliToRelay[] = [];
+    ws.addEventListener('message', (e) => {
+      got.push(JSON.parse(e.data as string) as CliToRelay);
+    });
+    ws.accept();
+    await settle();
+    return { ws, got };
+  }
+
+  // 这条是回归:`task.stop` 曾经是四条浏览器指令里唯一用裸 cliSocket 的,设备不在就静默丢弃。
+  // 结果是点了 Stop 什么都不发生——既没有停下,也没有任何说明,状态栏永远停在"已发送"。
+  it('设备离线时回一条 error,而不是静默丢弃', async () => {
+    const { ws, frames } = await openWebSocket();
+
+    ws.send(JSON.stringify({ t: 'task.stop', deviceId: 'dev-gone', sessionId: 's-gone' }));
+    await settle();
+
+    const err = frames.find((f) => f.t === 'error');
+    expect(err).toBeDefined();
+    if (err?.t !== 'error') throw new Error('wrong frame');
+    expect(err.message).toContain('dev-gone');
+    ws.close();
+  });
+
+  it('设备在线时照常转发', async () => {
+    const cli = await connectCli('dev-stop');
+    const { ws, frames } = await openWebSocket();
+
+    ws.send(JSON.stringify({ t: 'task.stop', deviceId: 'dev-stop', sessionId: 's-1' }));
+    await settle();
+
+    expect(cli.got).toContainEqual({ t: 'task.stop', sessionId: 's-1' });
+    expect(frames.find((f) => f.t === 'error')).toBeUndefined();
+    ws.close();
+  });
+});

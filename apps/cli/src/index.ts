@@ -330,9 +330,26 @@ async function handle(msg: RelayToCli): Promise<void> {
       else failSession(msg.sessionId, '', 'This session is no longer known on the device; start a new task');
       break;
     }
-    case 'task.stop':
-      await sessions.get(msg.sessionId)?.stop();
+    case 'task.stop': {
+      const host = sessions.get(msg.sessionId);
+      if (host) {
+        await host.stop();
+      } else {
+        // Not hosted here. Most often the CLI restarted while the relay still had the
+        // session down as running: nothing would answer, and the page would spin forever
+        // on a turn that no process is running any more. Saying "interrupted" is the
+        // truthful answer — whatever it was doing did not survive, and the person asked
+        // for it to stop.
+        const stored = sessStore[msg.sessionId];
+        up({
+          t: 'sess.event',
+          sessionId: msg.sessionId,
+          cwd: stored?.cwd ?? '',
+          event: { kind: 'status', status: 'interrupted', ts: Date.now() },
+        });
+      }
       break;
+    }
     case 'perm.decision':
       // No revival here: approvals only ever live in memory, so a restart clears them
       sessions.get(msg.sessionId)?.decide(msg.requestId, msg.allow);
