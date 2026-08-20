@@ -266,7 +266,7 @@ export class AcpSessionHost {
       // The transport reports its own death as "connection closed", which names the symptom
       // and hides the cause. What the harness printed on the way out — a missing binary, a
       // bad config, a failed auth — is the only thing that tells anyone what to fix.
-      throw new Error(this.withStderr(e instanceof Error ? e.message : String(e)));
+      throw new Error(this.withStderr(e instanceof Error ? e.message : String(e)), { cause: e });
     }
   }
 

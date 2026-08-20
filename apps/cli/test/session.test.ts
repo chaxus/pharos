@@ -114,7 +114,7 @@ describe('远程 = 本机', () => {
     const host = makeHost([]);
     host.enqueue('go');
     const t = await waitForTurn(1);
-    expect(Object.keys(t.options).sort()).toEqual(['canUseTool', 'cwd', 'resume', 'systemPrompt']);
+    expect(Object.keys(t.options).toSorted()).toEqual(['canUseTool', 'cwd', 'resume', 'systemPrompt']);
     t.finish();
   });
 });
@@ -132,7 +132,7 @@ describe('provider profile', () => {
     const host = new SessionHost({ sessionId: 's1', cwd: '/tmp', emit: () => {} });
     host.enqueue('go');
     const t = await waitForTurn(1);
-    expect(Object.keys(t.options).sort()).toEqual(['canUseTool', 'cwd', 'resume', 'systemPrompt']);
+    expect(Object.keys(t.options).toSorted()).toEqual(['canUseTool', 'cwd', 'resume', 'systemPrompt']);
     expect('env' in t.options).toBe(false);
     expect('model' in t.options).toBe(false);
     t.finish();
@@ -148,7 +148,7 @@ describe('provider profile', () => {
     });
     host.enqueue('go');
     const t = await waitForTurn(1);
-    expect(Object.keys(t.options).sort()).toEqual(['canUseTool', 'cwd', 'env', 'model', 'resume', 'systemPrompt']);
+    expect(Object.keys(t.options).toSorted()).toEqual(['canUseTool', 'cwd', 'env', 'model', 'resume', 'systemPrompt']);
     expect(t.options.model).toBe('claude-sonnet-5');
     t.finish();
   });
