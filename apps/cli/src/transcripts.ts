@@ -133,8 +133,7 @@ async function listFiles(): Promise<{ path: string; bytes: number; modifiedAt: n
       }
     }
   }
-  files.sort((a, b) => b.modifiedAt - a.modifiedAt);
-  return files;
+  return files.toSorted((a, b) => b.modifiedAt - a.modifiedAt);
 }
 
 /**
@@ -161,6 +160,7 @@ export async function logIndex(limit: number | undefined, knownSessions: Set<str
   return { k: 'log.index', entries };
 }
 
+const pad = (n: number): string => String(n).padStart(2, '0');
 /** Stream one transcript out in byte ranges; `nextCursor` is null on the last chunk. */
 export async function logRead(path: string, cursor = 0): Promise<DeviceResponse> {
   if (!insideProjects(path)) return { k: 'error', message: 'path outside the transcript directory' };
@@ -194,7 +194,6 @@ const dayOf = (timestamp: string | undefined): string => {
   const date = timestamp ? new Date(timestamp) : new Date();
   if (Number.isNaN(date.getTime())) return 'unknown';
   // Local time on the device: "what did I spend today" means the device's today.
-  const pad = (n: number): string => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
@@ -271,7 +270,7 @@ export async function usageStats(sinceDays = 30): Promise<DeviceResponse> {
 
   const rows = [...buckets.values()]
     .map(({ sessionIds, ...row }) => ({ ...row, sessions: sessionIds.size }))
-    .sort((a, b) => (a.day === b.day ? a.model.localeCompare(b.model) : b.day.localeCompare(a.day)));
+    .toSorted((a, b) => (a.day === b.day ? a.model.localeCompare(b.model) : b.day.localeCompare(a.day)));
 
   return { k: 'usage.stats', rows, scannedSessions, truncated: files.length > budgeted.length };
 }

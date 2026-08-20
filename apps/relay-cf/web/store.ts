@@ -44,6 +44,9 @@ export interface ActiveSess {
   harness?: string;
 }
 
+/** One-line info toast. Module scope: it closes over nothing, so a per-store copy bought nothing. */
+const toast = (key: MsgKey): void => message?.info(t(key));
+
 const RECONNECT_MAX_MS = 15_000;
 export type Store = ReturnType<typeof createStore>;
 
@@ -88,8 +91,6 @@ export function createStore() {
     previewPort: createRef<HTMLInputElement>(),
     langSelect: createRef<HTMLElement>(),
   };
-
-  const toast = (key: MsgKey): void => message?.info(t(key));
 
   // Logs and token stats own their own slice; `send` is threaded in so they share this socket.
   const logs = createLogsStore((msg) => send(msg));
@@ -169,7 +170,7 @@ export function createStore() {
             if (d.id !== msg.deviceId) return d;
             const rest = d.sessions.filter((s) => s.sessionId !== msg.session.sessionId);
             // Newest first, matching the order a snapshot arrives in.
-            return { ...d, sessions: [msg.session, ...rest].sort((a, b) => b.updatedAt - a.updatedAt) };
+            return { ...d, sessions: [msg.session, ...rest].toSorted((a, b) => b.updatedAt - a.updatedAt) };
           }),
         );
         if (sess()?.sessionId === msg.session.sessionId) {
