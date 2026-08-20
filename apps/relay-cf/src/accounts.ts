@@ -40,8 +40,6 @@ function directory(env: Env): DurableObjectStub<Directory> {
   return env.DIRECTORY.getByName('directory');
 }
 
-
-
 /** `WXYZ-1234` — hyphenated because people read it aloud and type it wrong otherwise. */
 export function newUserCode(): string {
   const raw = secureRandomString(USER_CODE_LEN, CODE_ALPHABET);
@@ -66,7 +64,11 @@ export async function hash(value: string): Promise<string> {
 /** Returns null when this would be a new registration past MAX_USERS. */
 export function upsertUser(env: Env, id: string, handle: string) {
   const maxUsers = Number(env.MAX_USERS ?? DEFAULT_MAX_USERS);
-  return directory(env).upsertUser(id, handle, Number.isFinite(maxUsers) && maxUsers > 0 ? maxUsers : DEFAULT_MAX_USERS);
+  return directory(env).upsertUser(
+    id,
+    handle,
+    Number.isFinite(maxUsers) && maxUsers > 0 ? maxUsers : DEFAULT_MAX_USERS,
+  );
 }
 
 export function getUser(env: Env, id: string) {

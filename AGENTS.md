@@ -3,7 +3,7 @@
 Working agreement for coding agents (and humans) in this repository. Everything here is
 actionable: commands that work, rules that are enforced, and the traps that have actually
 bitten this codebase. Each rule is one to three lines and links to the decision that owns it —
-the *why* lives in [`notes/`](./notes/README.md), never restated here.
+the _why_ lives in [`notes/`](./notes/README.md), never restated here.
 
 `CLAUDE.md` is a symlink to this file. Edit this one.
 
@@ -22,18 +22,21 @@ Why this shape and not ttyd / tmux / Tailscale: [the pivot note](./notes/impleme
 The device installs **one** command, and that constraint is the product.
 
 Inside the relay, `src/hub.ts` only routes and fans out WebSocket traffic; every SQL statement
-and capacity policy lives in `src/storage.ts`. In the console, `store.ts` owns state, actions
-and the relay connection, `views/*` are pure per-screen functions over the store, and `lib/*`
-has no DOM dependency.
+and capacity policy lives in `src/storage.ts`, and every binding and var a deployment
+configures lives in `src/env.ts`. On the device, `acp.ts` owns the harness subprocess and the
+turn while `acp-translate.ts` reads the protocol's own shapes off the wire — that is where a
+protocol version bump lands. In the console, `store.ts` owns state, actions and the relay
+connection, `views/*` are pure per-screen functions over the store, and `lib/*` has no DOM
+dependency.
 
 ## Commands
 
 ```bash
 pnpm install                     # Node >= 22 at the root, >= 23 for the CLI
-pnpm check                       # everything CI runs: typecheck, lint, gates, tests
+pnpm check                       # everything CI runs: typecheck, lint, format, gates, tests
 pnpm typecheck                   # every package
 pnpm lint                        # oxlint (CI runs it with --deny-warnings)
-pnpm format                      # prettier --write
+pnpm format                      # prettier --write (CI checks it; see the gates)
 pnpm test                        # relay (real workerd) + CLI
 
 pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
@@ -50,12 +53,13 @@ assets binding, so a stale `public/` would test the wrong thing.
 
 Each one exists because the rule above it was broken once and nobody noticed:
 
-| Gate                             | Enforces                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------------- |
-| `node scripts/verify-notes.mjs`      | `notes/` lifecycle folders, `Status:` agreeing with the folder, alternatives recorded |
-| `node scripts/verify-md-links.mjs`   | every relative markdown link resolves                                        |
-| `node scripts/verify-doc-pairing.mjs`| `README.md` / `README.zh-CN.md` pairs stay structurally identical and confirmed |
-| `node scripts/verify-file-size.mjs`  | the ~500-line rule below                                                      |
+| Gate                                  | Enforces                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `node scripts/verify-notes.mjs`       | `notes/` lifecycle folders, `Status:` agreeing with the folder, alternatives recorded |
+| `node scripts/verify-md-links.mjs`    | every relative markdown link resolves                                                 |
+| `node scripts/verify-doc-pairing.mjs` | `README.md` / `README.zh-CN.md` pairs stay structurally identical and confirmed       |
+| `node scripts/verify-file-size.mjs`   | the ~500-line rule below                                                              |
+| `pnpm format:check`                   | prettier, which was write-only until 33 files had drifted                             |
 
 After editing either side of a bilingual pair, bring the other along and re-record:
 `node scripts/verify-doc-pairing.mjs --write`.
@@ -168,13 +172,16 @@ harness that changes its boot sequence is a config edit rather than a release.
 
 **Declared capabilities are a promise to the browser.** Claiming one the harness does not
 honour produces an empty panel, which a reader interprets as a stuck agent; the default is
-approvals only. What ACP gives us and what it does not, as of protocol 0.25: approvals are a
-real request/response pair, so the one thing this project adds still works. Sessions are
-create-only — there is no resume, so a revived session starts a fresh context and **says so**
-rather than implying continuity. Every ACP session owns a subprocess, reaped after 30 idle
-minutes; the next message reconnects and announces the fresh context.
+approvals only. Approvals are a real request/response pair, so the one thing this project adds
+still works. **This device creates sessions and never reloads one**, so a revived session
+starts a fresh context and **says so** rather than implying continuity — that is our choice,
+not the protocol's limit: v1 carries `session/load` behind the agent's own `loadSession`
+capability. It did not when this was written against SDK 0.25, and the comment claiming so
+outlived the fact, which is why nothing here quotes a protocol version any more. Every ACP
+session owns a subprocess, reaped after 30 idle minutes; the next message reconnects and
+announces the fresh context.
 
-DeepSeek as a *model* needs none of this — that is a provider profile above, and it runs on the
+DeepSeek as a _model_ needs none of this — that is a provider profile above, and it runs on the
 built-in host. The distinction is [the harness/provider split](./notes/implemented/feature/2026-08-03-multi-agent-and-providers.md).
 
 ## Logs and tokens
@@ -238,13 +245,23 @@ session count, service state. **It must never print the access key** — there i
 When stdin is not a TTY and the config is missing, the CLI exits 2 with an explanation instead
 of prompting; under launchd a prompt hangs forever and looks like "connected but idle".
 
+**The published package is JavaScript, not TypeScript.** `prepack` compiles `src/` to `dist/`
+and `files` ships only `bin/` + `dist/`, because **Node refuses to strip types anywhere under
+`node_modules`** — shipping raw `.ts`, as this package did until 2026-08-18, installs
+something that cannot start. `bin/agents.js` loads `src/` when it exists and `dist/` when it
+does not, which is exactly "checkout" versus "installed"; `agents install` writes a plist that
+goes through that same file rather than naming an entry of its own. Nothing in a checkout
+exercises any of this, so CI packs both published packages, installs the tarballs and runs the
+binary. Same for `packages/protocol`, whose `publishConfig` swaps its source-pointing
+`exports` for the build.
+
 ## Safety
 
 - **No secrets in the repo.** `.env`, `*.local.*`, `.dev.vars`, `.agents-key.local` and
   `wrangler.local.jsonc` are gitignored. Personal domains and account details belong in
-  `*.local.*` — this is an MIT project other people fork. The same applies to `notes/`:
-  [one note still carries real domains and a GitHub ID](./notes/README.md#个人标识) and must be
-  scrubbed before this repository goes public.
+  `*.local.*` — this is an MIT project other people fork. The same applies to `notes/`, which
+  [use placeholders, never real values](./notes/README.md#个人标识): writing the real thing and
+  scrubbing it "before going public" was tried once and the reminder sat unread for nine days.
 - Auth is a single shared key (`AGENTS_KEY`), constant-time compared, plus the optional
   account layer that routes each account to its own storage.
 - The CLI configures **no** permissions of its own — see [Remote equals local](#remote-equals-local).
@@ -265,6 +282,7 @@ of prompting; under launchd a prompt hangs forever and looks like "connected but
   out of sight.
 - **Menu clicks**: bind `mousedown`, not `click`; the textarea blurs first and the menu is
   gone before a click lands.
-- **Leftover processes** while developing: the CLI runs as `node src/index.ts`, so
-  `pkill -f "src/index.ts"`; the installed service is
+- **Leftover processes** while developing: `pnpm start` runs `tsx src/index.ts` and the
+  installed service runs `bin/agents.js`, so `pkill -f "agents/src/index.ts"` catches the
+  first and `pkill -f "bin/agents.js"` the second; the installed service is
   `launchctl bootout gui/$(id -u)/com.chaxus.agents`; its log is `~/Library/Logs/agents.log`.

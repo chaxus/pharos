@@ -90,7 +90,10 @@ describe('AcpSessionHost', () => {
 
     // Chunks are buffered rather than forwarded one by one: each event is a stored row on
     // the relay, and "hello " / "world" arriving separately costs two of them for nothing.
-    const text = events.filter((e) => e.kind === 'text').map(textOf).join('');
+    const text = events
+      .filter((e) => e.kind === 'text')
+      .map(textOf)
+      .join('');
     expect(text).toContain('hello world');
     expect(events.filter((e) => e.kind === 'text')).toHaveLength(1);
     expect(events.find((e) => e.kind === 'result')).toMatchObject({ ok: true });
@@ -110,7 +113,12 @@ describe('AcpSessionHost', () => {
     expect(events.find((e) => e.kind === 'decision')).toMatchObject({ requestId, allow: true });
     // The agent echoes the option id it received, so this asserts the far side of the wire,
     // not just that we sent something.
-    expect(events.filter((e) => e.kind === 'text').map(textOf).join('')).toContain('picked:allow-once');
+    expect(
+      events
+        .filter((e) => e.kind === 'text')
+        .map(textOf)
+        .join(''),
+    ).toContain('picked:allow-once');
   });
 
   it('sends the reject option when the answer is no', async () => {
@@ -119,7 +127,12 @@ describe('AcpSessionHost', () => {
     const asked = await waitFor((e) => e.kind === 'permission', 'permission request');
     host.decide(asked.kind === 'permission' ? asked.req.requestId : '', false);
     await waitFor((e) => e.kind === 'result', 'result');
-    expect(events.filter((e) => e.kind === 'text').map(textOf).join('')).toContain('picked:reject-once');
+    expect(
+      events
+        .filter((e) => e.kind === 'text')
+        .map(textOf)
+        .join(''),
+    ).toContain('picked:reject-once');
   });
 
   it('reports reasoning apart from the reply', async () => {
@@ -128,7 +141,12 @@ describe('AcpSessionHost', () => {
     await waitFor((e) => e.kind === 'result', 'result');
     expect(events.find((e) => e.kind === 'thinking')).toMatchObject({ text: 'weighing options' });
     // Reasoning must not leak into the reply: they render in different places.
-    expect(events.filter((e) => e.kind === 'text').map(textOf).join('')).not.toContain('weighing options');
+    expect(
+      events
+        .filter((e) => e.kind === 'text')
+        .map(textOf)
+        .join(''),
+    ).not.toContain('weighing options');
   });
 
   it('carries a plan as a whole snapshot', async () => {
@@ -189,13 +207,13 @@ describe('AcpSessionHost', () => {
 
   it('surfaces why a harness that cannot start did not start', async () => {
     const { host, waitFor } = startHost({
-      harness: { command: process.execPath, args: ['-e', 'process.stderr.write("boom: bad cordis.yml\\n");process.exit(3)'] },
+      harness: {
+        command: process.execPath,
+        args: ['-e', 'process.stderr.write("boom: bad cordis.yml\\n");process.exit(3)'],
+      },
     });
     host.enqueue('say text');
-    const failed = await waitFor(
-      (e) => e.kind === 'status' && e.status === 'error',
-      'error status',
-    );
+    const failed = await waitFor((e) => e.kind === 'status' && e.status === 'error', 'error status');
     // The reason has to reach the phone: "the agent never answered" sends someone to the
     // wrong place entirely.
     expect(failed.kind === 'status' && failed.detail).toContain('boom: bad cordis.yml');

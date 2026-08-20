@@ -28,9 +28,12 @@ function request(method, params) {
 }
 
 let cancelled = false;
+/** Resolved by session/cancel, so a turn that waits for one does not poll a flag. */
+let onCancel = null;
 
 async function runPrompt(sessionId, text) {
   cancelled = false;
+  onCancel = null;
   if (text.includes('think')) {
     notify(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'weighing options' } });
   }
@@ -83,14 +86,10 @@ async function runPrompt(sessionId, text) {
       rawInput: { command: 'sleep forever' },
     });
     // Settle only when cancelled, so the test can prove session/cancel lands.
-    await new Promise((resolve) => {
-      const timer = setInterval(() => {
-        if (cancelled) {
-          clearInterval(timer);
-          resolve();
-        }
-      }, 10);
-    });
+    // The flag is checked first on purpose: a cancel that arrives before we get here would
+    // otherwise resolve nothing and hang the turn forever.
+    if (!cancelled) await new Promise((resolve) => (onCancel = resolve));
+    onCancel = null;
     return 'cancelled';
   }
   if (text.includes('text') || text.includes('ask')) {
@@ -135,8 +134,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     }
     case 'session/cancel':
       cancelled = true;
+      onCancel?.();
+      onCancel = null;
       break;
     default:
-      if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'no such method' } });
+      if (msg.id !== undefined)
+        send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'no such method' } });
   }
 });

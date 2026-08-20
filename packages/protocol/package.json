@@ -6,6 +6,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -23,7 +25,14 @@
   ],
   "homepage": "https://github.com/chaxus/agents#readme",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
   },
   "repository": {
     "type": "git",
@@ -31,7 +40,7 @@
     "directory": "packages/protocol"
   },
   "files": [
-    "src",
+    "dist",
     "README.zh-CN.md"
   ]
 }

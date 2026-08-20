@@ -38,17 +38,17 @@ export async function runReadback(baseUrl) {
   }
 
   async function get(path, init = {}) {
-  // Every fetch is bounded: a readback that hangs is a readback that never reports.
-  const res = await fetch(`${base}${path}`, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    ...init,
-  });
-  const body = res.headers.get('content-type')?.includes('application/json')
-    ? await res.json().catch(() => null)
-    : await res.text().catch(() => '');
-  return { status: res.status, headers: res.headers, body };
-}
+    // Every fetch is bounded: a readback that hangs is a readback that never reports.
+    const res = await fetch(`${base}${path}`, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      ...init,
+    });
+    const body = res.headers.get('content-type')?.includes('application/json')
+      ? await res.json().catch(() => null)
+      : await res.text().catch(() => '');
+    return { status: res.status, headers: res.headers, body };
+  }
 
   try {
     // ── The site is up at all ───────────────────────────────────────────────
@@ -66,7 +66,9 @@ export async function runReadback(baseUrl) {
     check(
       'robots.txt and the landing page agree on indexing',
       robotsAllows !== landingNoindex,
-      robotsAllows ? 'robots.txt opens the site but the page still says noindex' : 'page is indexable but robots.txt disallows',
+      robotsAllows
+        ? 'robots.txt opens the site but the page still says noindex'
+        : 'page is indexable but robots.txt disallows',
     );
 
     const app = await get('/app');

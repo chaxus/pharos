@@ -6,17 +6,45 @@ allowBuilds:
   esbuild: true
   workerd: true
 
+# Every third-party version this repository pins, in one place. Packages reference these
+# with `catalog:` instead of a literal range, so a version can only be changed here — which
+# is the whole point: ranui was left out of this list once and immediately drifted into two
+# different versions across two package.json files, with nothing to notice.
+#
+# Runtime dependencies stay declared in the package that imports them (only the *version*
+# moves here). apps/cli and packages/protocol are published to npm, and a published package
+# whose dependencies live in a private workspace root installs broken for everyone.
+#
+# ⚠️ Publish with `pnpm publish`, never `npm publish`: pnpm rewrites `catalog:` and
+# `workspace:` specifiers into real versions as it packs, and npm does not — it would ship
+# the literal string. apps/cli already carries `workspace:*`, so this is not a new rule.
 catalog:
-  typescript: ^5.7.3
-  tsx: ^4.19.2
-  ws: ^8.18.0
-  '@types/ws': ^8.5.13
-  '@types/node': ^22.10.5
-  vite: ^6.0.7
-  oxlint: ^0.15.0
-  prettier: ^3.4.2
+  # Toolchain
+  typescript: ^7.0.2
+  tsx: ^4.23.12
+  oxlint: ^1.78.0
+  prettier: ^3.9.6
   vitest: ^4.1.0
+  vite: ^8.2.1
+  '@types/node': ^26.2.0
+  '@types/ws': ^8.18.1
+
+  # Relay: Cloudflare Workers
+  wrangler: ^4.123.0
+  '@cloudflare/workers-types': ^5.20260817.1
+  '@cloudflare/vitest-pool-workers': ^0.21.3
+
+  # Device CLI: the two agent harnesses it drives, and its transport
+  '@anthropic-ai/claude-agent-sdk': ^0.3.233
+  # Exact, not a range: this one moved 0.25 → 1.3 in a single day and the protocol's own
+  # method table changed with it. A bump here should be a decision, not a resolution.
+  '@agentclientprotocol/sdk': 1.3.0
+  ws: ^8.21.3
+
+  # UI and shared utilities. Exact: both are alphas, and a floating alpha is a nightly build.
+  ranui: 0.5.0-alpha.3
+  ranuts: 0.4.1-alpha.1
 
 minimumReleaseAgeExclude:
-  - ranui@0.4.2-alpha.2
+  - ranui@0.5.0-alpha.3
   - ranuts@0.4.1-alpha.1

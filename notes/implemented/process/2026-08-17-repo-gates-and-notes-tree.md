@@ -25,12 +25,12 @@ Status: implemented
 
 ### 2. 四个门禁，纯 Node 无依赖
 
-| 脚本 | 管什么 |
-| --- | --- |
-| `verify-notes.mjs` | lifecycle/class 闭集、`Status:` 与目录一致、superseded 必须给理由、新记录必须写被否决的方案 |
-| `verify-md-links.mjs` | 每个相对链接指向的文件真的存在 |
-| `verify-doc-pairing.mjs` | 双语 README 的 git blob 哈希 + 结构签名（标题层级序列、代码块数） |
-| `verify-file-size.mjs` | ~500 行上限，测试豁免，超限要进 `EXCEPTIONS` 并写理由 |
+| 脚本                     | 管什么                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| `verify-notes.mjs`       | lifecycle/class 闭集、`Status:` 与目录一致、superseded 必须给理由、新记录必须写被否决的方案 |
+| `verify-md-links.mjs`    | 每个相对链接指向的文件真的存在                                                              |
+| `verify-doc-pairing.mjs` | 双语 README 的 git blob 哈希 + 结构签名（标题层级序列、代码块数）                           |
+| `verify-file-size.mjs`   | ~500 行上限，测试豁免，超限要进 `EXCEPTIONS` 并写理由                                       |
 
 写完立刻见效：`verify-md-links` 第一次运行就抓到三个我自己刚写错的链接，`verify-doc-pairing` 抓到中文 README 少的那两节。
 

@@ -8,13 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { SessionEvent } from '@alixex/agents-protocol';
-import {
-  emptyStats,
-  foldUsage,
-  pendingApprovalIn,
-  queuedIn,
-  type FeedItem,
-} from '../web/session-derive.ts';
+import { emptyStats, foldUsage, pendingApprovalIn, queuedIn, type FeedItem } from '../web/session-derive.ts';
 
 let key = 0;
 const feed = (...events: SessionEvent[]): FeedItem[] => events.map((ev) => ({ k: key++, ev }));
@@ -69,17 +63,38 @@ describe('queuedIn', () => {
 describe('foldUsage', () => {
   it('accumulates across turns and lists each model once', () => {
     let stats = foldUsage(emptyStats(), [
-      { agent: 'claude', model: 'opus', inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheCreationTokens: 0 },
+      {
+        agent: 'claude',
+        model: 'opus',
+        inputTokens: 100,
+        outputTokens: 10,
+        cacheReadTokens: 0,
+        cacheCreationTokens: 0,
+      },
     ]);
     stats = foldUsage(stats, [
-      { agent: 'claude', model: 'opus', inputTokens: 50, outputTokens: 5, cacheReadTokens: 300, cacheCreationTokens: 0 },
+      {
+        agent: 'claude',
+        model: 'opus',
+        inputTokens: 50,
+        outputTokens: 5,
+        cacheReadTokens: 300,
+        cacheCreationTokens: 0,
+      },
     ]);
     expect(stats).toMatchObject({ input: 150, output: 15, cacheRead: 300, models: ['opus'] });
   });
 
   it('rates the cache against everything billed, not against input alone', () => {
     const stats = foldUsage(emptyStats(), [
-      { agent: 'claude', model: 'opus', inputTokens: 100, outputTokens: 0, cacheReadTokens: 300, cacheCreationTokens: 0 },
+      {
+        agent: 'claude',
+        model: 'opus',
+        inputTokens: 100,
+        outputTokens: 0,
+        cacheReadTokens: 300,
+        cacheCreationTokens: 0,
+      },
     ]);
     // 300 read of 400 billed. Dividing by uncached input alone would report 300%.
     expect(stats.cacheHit).toBeCloseTo(0.75);

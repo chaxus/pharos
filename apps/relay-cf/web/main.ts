@@ -1,4 +1,6 @@
 /** Client entry point. */
+/* eslint-disable import/no-unassigned-import -- a custom element registers itself as a
+   side effect of being imported; there is no export to assign. */
 import 'ranui/theme-switch'; // registers <r-theme-switch>
 import 'ranui/button'; // registers <r-button>
 import 'ranui/icon'; // registers <r-icon> (GitHub mark in the top bar)

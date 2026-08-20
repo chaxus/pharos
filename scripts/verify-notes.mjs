@@ -57,7 +57,7 @@ function checkNote(file, lifecycle) {
     return;
   }
   const value = status[1].trim();
-  const [declared] = value.split('—').map(part => part.trim());
+  const [declared] = value.split('—').map((part) => part.trim());
 
   if (declared !== lifecycle) {
     fail(file, `Status says "${declared}" but the note sits in ${lifecycle}/ — move the file or fix the line`);

@@ -11,18 +11,38 @@
  * The public shape matches SessionHost exactly (`enqueue` / `decide` / `stop`), so the CLI
  * holds either kind in one map and the rest of the device does not branch on harness.
  *
- * What ACP gives us and what it does not, as of protocol 0.25: approvals are a real
- * request/response pair, so the one thing agents exists for — carrying an approval to a phone
- * — works. Sessions are create-only: there is no resume, so a revived session starts a fresh
- * context and says so rather than pretending continuity. Everything else (tool calls,
- * reasoning, plans) is optional for the agent, which is why HarnessCapabilities is declared
- * per harness instead of assumed here.
+ * This file owns the subprocess and the turn; reading the protocol's own shapes off the wire
+ * lives in acp-translate.ts, which is where a protocol version bump lands.
+ *
+ * What ACP gives us and what this device uses. Approvals are a real request/response pair,
+ * so the one thing agents exists for — carrying an approval to a phone — works. Everything
+ * else (tool calls, reasoning, plans) is optional for the agent, which is why
+ * HarnessCapabilities is declared per harness instead of assumed here.
+ *
+ * **This device creates sessions and never reloads one**, so a revived session starts a fresh
+ * context and says so rather than pretending continuity. That is now our choice, not the
+ * protocol's limit: v1 carries `session/load` behind the agent's own `loadSession` capability
+ * (it did not when this was written against 0.25, and the comment claiming so outlived the
+ * fact). Implementing it means persisting the ACP session id per harness and replaying what
+ * `session/load` streams back — worth doing, not done here.
+ *
+ * `PROTOCOL_VERSION` is imported rather than copied: the SDK does the wire encoding, so the
+ * version we negotiate has to be the one it actually speaks. The package's main entry is
+ * pinned to stable v1; v2 lives behind an `experimental/v2` subpath and is not what this
+ * imports.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
-import { ClientSideConnection, ndJsonStream, type Agent, type Client } from '@agentclientprotocol/sdk';
-import { deferred, truncateWithMarker, withTimeoutFallback } from 'ranuts/utils';
-import type { HarnessCapabilities, PlanEntry, SessionEvent } from '@alixex/agents-protocol';
+import {
+  ClientSideConnection,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type Agent,
+  type Client,
+} from '@agentclientprotocol/sdk';
+import { deferred, withTimeoutFallback } from 'ranuts/utils';
+import type { HarnessCapabilities, SessionEvent } from '@alixex/agents-protocol';
+import { contentText, describeToolCall, planEntries, toolOutput } from './acp-translate.ts';
 
 /** Auto-deny an approval nobody answers, matching the built-in host. */
 const PERMISSION_TIMEOUT_MS = 30 * 60_000;
@@ -37,9 +57,6 @@ const PERMISSION_TIMEOUT_MS = 30 * 60_000;
  * tool row, so text never appears after the call it preceded.
  */
 const TEXT_FLUSH_CHARS = 400;
-
-/** ACP protocol version this client implements. */
-const PROTOCOL_VERSION = 1;
 
 /**
  * Reap a harness subprocess after this long without a turn.
@@ -213,7 +230,10 @@ export class AcpSessionHost {
         });
       });
 
-      const stream = ndJsonStream(Writable.toWeb(child.stdin), Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>);
+      const stream = ndJsonStream(
+        Writable.toWeb(child.stdin),
+        Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+      );
       const connection = new ClientSideConnection(() => this.client(), stream);
 
       await connection.initialize({
@@ -246,7 +266,7 @@ export class AcpSessionHost {
       // The transport reports its own death as "connection closed", which names the symptom
       // and hides the cause. What the harness printed on the way out — a missing binary, a
       // bad config, a failed auth — is the only thing that tells anyone what to fix.
-      throw new Error(this.withStderr(e instanceof Error ? e.message : String(e)));
+      throw new Error(this.withStderr(e instanceof Error ? e.message : String(e)), { cause: e });
     }
   }
 
@@ -447,51 +467,4 @@ export class AcpSessionHost {
     this.thinkingBuffer = '';
     if (text.trim()) this.emit({ kind: 'thinking', text, ts: Date.now() });
   }
-}
-
-/** ACP content blocks are a union; only text survives the trip to a phone. */
-function contentText(content: unknown): string {
-  if (!content || typeof content !== 'object') return '';
-  const block = content as { type?: string; text?: string };
-  return block.type === 'text' ? (block.text ?? '') : '';
-}
-
-const TOOL_OUTPUT_CAP = 4000;
-
-function toolOutput(content: unknown): string {
-  if (!Array.isArray(content)) return '';
-  const text = content
-    .map((entry) => {
-      const item = entry as { type?: string; content?: unknown; text?: string };
-      if (item.type === 'content') return contentText(item.content);
-      if (typeof item.text === 'string') return item.text;
-      return '';
-    })
-    .filter(Boolean)
-    .join('\n');
-  return truncateWithMarker(text, TOOL_OUTPUT_CAP, '\n…[output truncated]');
-}
-
-/** One line describing a tool call, for the approval card and the tool row. */
-function describeToolCall(call: unknown): string {
-  if (!call || typeof call !== 'object') return '';
-  const c = call as { title?: string; rawInput?: Record<string, unknown>; locations?: { path?: string }[] };
-  const input = c.rawInput ?? {};
-  if (typeof input.command === 'string') return input.command;
-  if (typeof input.file_path === 'string') return input.file_path;
-  const location = c.locations?.[0]?.path;
-  if (location) return location;
-  if (c.title) return c.title;
-  const json = JSON.stringify(input);
-  return json.length > 200 ? json.slice(0, 200) + '…' : json;
-}
-
-/** ACP plan entries carry `content`; the protocol here calls it a title. Unknown states park as pending. */
-function planEntries(entries: unknown): PlanEntry[] {
-  if (!Array.isArray(entries)) return [];
-  return entries.map((entry) => {
-    const e = entry as { content?: string; title?: string; status?: string };
-    const status = e.status === 'in_progress' || e.status === 'completed' ? e.status : 'pending';
-    return { title: String(e.content ?? e.title ?? ''), status };
-  });
 }
