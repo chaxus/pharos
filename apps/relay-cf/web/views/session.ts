@@ -5,7 +5,7 @@
  * voice input and textarea auto-grow are wired imperatively after mount and
  * `Show` would throw those elements away.
  */
-import { Div, View, For } from 'ranui/builder';
+import { Div, View, For, Show } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
 import { truncate } from '../lib/format.ts';
 import { WORKING_KEY } from '../lib/status.ts';
@@ -199,10 +199,18 @@ export function sessionView(store: Store) {
                 }),
             ),
           Div().class('spacer'),
-          View('r-button')
-            .attr('type', 'warning')
-            .text(() => t('action.stop'))
-            .on('click', () => store.stopSession()),
+          // Only while something is actually in flight. It used to render always, so a
+          // finished or failed session still offered a Stop that could not do anything and
+          // said nothing when it didn't. `Show` is safe here — nothing wires this button
+          // imperatively after mount, unlike the composer.
+          Show({
+            when: () => working() !== null,
+            children: () =>
+              View('r-button')
+                .attr('type', 'warning')
+                .text(() => t('action.stop'))
+                .on('click', () => store.stopSession()),
+          }),
         ),
       Div()
         .class('feed')
