@@ -282,6 +282,10 @@ binary. Same for `packages/protocol`, whose `publishConfig` swaps its source-poi
   out of sight.
 - **Menu clicks**: bind `mousedown`, not `click`; the textarea blurs first and the menu is
   gone before a click lands.
+- **A device that says "Connected" while the relay says it is offline**: the socket is
+  half-open — open locally, dead upstream, which a proxy in fake-IP mode (Clash and friends,
+  `198.18.0.0/15`) produces routinely. `heartbeat.ts` now terminates a socket whose ping goes
+  unanswered; the relay's "offline" was always the truthful side.
 - **Leftover processes** while developing: `pnpm start` runs `tsx src/index.ts` and the
   installed service runs `bin/agents.js`, so `pkill -f "agents/src/index.ts"` catches the
   first and `pkill -f "bin/agents.js"` the second; the installed service is
