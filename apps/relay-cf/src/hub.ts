@@ -287,8 +287,12 @@ export class Hub extends DurableObject<Env> {
         break;
       }
       case 'task.stop': {
-        const cli = this.cliSocket(msg.deviceId);
-        if (cli) this.sendCli(cli, { t: 'task.stop', sessionId: msg.sessionId });
+        // requireCli, not cliSocket: this was the one browser command that dropped silently
+        // when the device was gone, so Stop looked broken rather than unreachable. Three of
+        // the four commands here already answer with an error; the odd one out was the bug.
+        const cli = this.requireCli(ws, msg.deviceId);
+        if (!cli) return;
+        this.sendCli(cli, { t: 'task.stop', sessionId: msg.sessionId });
         break;
       }
       case 'perm.decision': {
