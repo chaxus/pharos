@@ -28,6 +28,7 @@ import { loadConfig, readJsonFile, writeConfigFile } from './config.ts';
 import { installDaemon, uninstallDaemon } from './daemon.ts';
 import { loginCommand } from './login.ts';
 import { tunnel } from './tunnel.ts';
+import { startHeartbeat } from './heartbeat.ts';
 import {
   EXIT,
   parseArgs,
@@ -215,7 +216,8 @@ function findHost(sessionId: string): Host | null {
 
 let ws: WebSocket | null = null;
 let backoff = 1000;
-let heartbeat: ReturnType<typeof setInterval> | null = null;
+/** Stops the liveness ping for the current socket; see heartbeat.ts. */
+let stopHeartbeat: (() => void) | null = null;
 
 function connect(): void {
   const base = config.url.replace(/^http/, 'ws').replace(/\/$/, '');
@@ -238,9 +240,10 @@ function connect(): void {
       harnesses: harnessSummaries(config.harnesses),
       v: CONTROL_VERSION,
     });
-    // NATs and proxies drop idle sockets; protocol-level pings keep it alive
-    // (Cloudflare answers pong itself, without waking the DO)
-    heartbeat = setInterval(() => sock.ping(), 30_000);
+    // NATs and proxies drop idle sockets; protocol-level pings keep it alive (Cloudflare
+    // answers pong itself, without waking the DO) — and an unanswered one now tears the
+    // socket down, because a proxy can leave it open with nothing behind it. See heartbeat.ts.
+    stopHeartbeat = startHeartbeat(sock);
   });
   sock.on('message', (raw) => {
     const msg = parseMessage<RelayToCli>(raw.toString());
@@ -260,7 +263,8 @@ function connect(): void {
   });
 
   sock.on('close', (code) => {
-    if (heartbeat) clearInterval(heartbeat);
+    stopHeartbeat?.();
+    stopHeartbeat = null;
     if (rejected) return;
     if (code === 1012) console.log('Replaced by a newer connection (same device started twice?); not reconnecting');
     else {
