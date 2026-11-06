@@ -6,4 +6,5 @@ test("shows agents shell chrome", async () => {
   expect(texts).toContain("agents");
   expect(texts.some((t) => t.includes("Status:"))).toBe(true);
   expect(texts).toContain("Connect");
+  expect(texts).toContain("Stop");
 });

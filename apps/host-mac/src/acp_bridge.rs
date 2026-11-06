@@ -79,15 +79,12 @@ impl AcpBridge {
         serde_json::from_str(line.trim()).context("parse bridge line")
     }
 
-    pub async fn start_fake_fixture(&mut self, fixture: &Path, cwd: &Path) -> Result<()> {
+    pub async fn start_session(&mut self, session_id: &str, cwd: &Path, harness: Value) -> Result<()> {
         self.send(json!({
             "op": "start",
-            "sessionId": "host-smoke",
+            "sessionId": session_id,
             "cwd": cwd,
-            "harness": {
-                "command": "node",
-                "args": [fixture]
-            }
+            "harness": harness
         }))
         .await?;
         let ready = self.recv().await?;
@@ -95,6 +92,15 @@ impl AcpBridge {
             bail!("expected ready, got {ready}");
         }
         Ok(())
+    }
+
+    pub async fn start_fake_fixture(&mut self, fixture: &Path, cwd: &Path) -> Result<()> {
+        self.start_session(
+            "host-smoke",
+            cwd,
+            crate::config::fake_fixture_harness(fixture),
+        )
+        .await
     }
 
     pub async fn enqueue_until_result(&mut self, prompt: &str) -> Result<Vec<Value>> {

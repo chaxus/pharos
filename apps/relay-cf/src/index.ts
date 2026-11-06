@@ -25,8 +25,9 @@
  *   GET  /ws?role=cli          device socket. x-agents-token (paired device) or
  *                              x-agents-key (shared key). Headers, not the query
  *                              string, which lands in request logs.
- *   GET  /vnext/ws?role=…      Phase-0+ control plane (x-agents-key). role=device|client.
- *                              Optional room= (default echo). Hibernation DO fan-out.
+ *   GET  /vnext/ws?role=…      Phase-0+ control plane (x-agents-key or client cookie).
+ *                              role=device|client. Optional room=/token=. Hibernation DO
+ *                              role-directed fan-out (device→clients, client→devices).
  *   ANY  /p/:device/:port/*    dev-server preview tunnel (cookie auth)
  *   everything else            static assets; unmatched paths with a /p/ Referer fall
  *                              back to the tunnel, which is how absolute-path

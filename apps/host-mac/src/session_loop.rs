@@ -11,7 +11,16 @@ const SESSION_ID: &str = "live";
 pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
     let mut relay = RelayConn::connect(opts.url, opts.key, Role::Device, opts.room_or_token).await?;
     let mut bridge = AcpBridge::spawn(&AcpBridge::default_script()?).await?;
-    bridge.start_fake_fixture(opts.fixture, opts.cwd).await?;
+    bridge
+        .start_session(SESSION_ID, opts.cwd, opts.harness.clone())
+        .await?;
+
+    let harness_label = opts
+        .harness
+        .get("label")
+        .and_then(|v| v.as_str())
+        .or_else(|| opts.harness.get("command").and_then(|v| v.as_str()))
+        .unwrap_or("acp");
 
     // Announce ready so the phone knows a device is hosting.
     relay
@@ -19,7 +28,7 @@ pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
             &json!({
                 "v": 1,
                 "type": "session.ready",
-                "payload": { "sessionId": SESSION_ID, "harness": "fake-acp" }
+                "payload": { "sessionId": SESSION_ID, "harness": harness_label }
             })
             .to_string(),
         )
@@ -86,6 +95,9 @@ async fn handle_client_frame(bridge: &mut AcpBridge, text: &str) -> Result<()> {
                 }))
                 .await?;
         }
+        Some("session.stop") => {
+            bridge.send(json!({ "op": "stop" })).await?;
+        }
         _ => {}
     }
     Ok(())
@@ -95,6 +107,6 @@ pub struct SessionLoopOpts<'a> {
     pub url: &'a str,
     pub key: &'a str,
     pub room_or_token: RoomOrToken<'a>,
-    pub fixture: &'a Path,
+    pub harness: Value,
     pub cwd: &'a Path,
 }
