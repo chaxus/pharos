@@ -60,6 +60,27 @@ export type VNextSessionStop = {
   payload: { sessionId: string };
 };
 
+/** Client → device: ask the host to start a WebRTC screen session. */
+export type VNextMediaRequest = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'media.request';
+  payload: { sessionId: string };
+};
+
+/** Device → client: screen path not ready / denied (stable reason tokens). */
+export type VNextMediaUnavailable = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'media.unavailable';
+  payload: { sessionId: string; reason: string };
+};
+
+/** WebRTC SDP / ICE signaling (Phase 2). Opaque JSON in `signal`. */
+export type VNextMediaSignal = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'media.signal';
+  payload: { sessionId: string; signal: unknown };
+};
+
 export function helloEnvelope(
   role: 'device' | 'client',
   e2e: boolean,
@@ -92,4 +113,19 @@ export function sessionDecideEnvelope(
 
 export function sessionStopEnvelope(sessionId: string): VNextSessionStop {
   return { v: VNEXT_PROTOCOL_VERSION, type: 'session.stop', payload: { sessionId } };
+}
+
+export function mediaRequestEnvelope(sessionId: string): VNextMediaRequest {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'media.request', payload: { sessionId } };
+}
+
+export function mediaUnavailableEnvelope(
+  sessionId: string,
+  reason: string,
+): VNextMediaUnavailable {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'media.unavailable', payload: { sessionId, reason } };
+}
+
+export function mediaSignalEnvelope(sessionId: string, signal: unknown): VNextMediaSignal {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'media.signal', payload: { sessionId, signal } };
 }

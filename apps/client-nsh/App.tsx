@@ -1,8 +1,8 @@
 /**
  * agents-client — nsh shell for the phone/desktop/web console.
  *
- * Phase 0/1: pair to a relay room, enqueue prompts, render session.event frames,
- * and answer permission requests with session.decide.
+ * Chat / approval UX mirrors the ranui console: when a permission is pending the
+ * approval panel owns the composer and the text input is hidden.
  */
 import { mount, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
@@ -10,6 +10,7 @@ import {
   clientHello,
   formatSessionFrame,
   loginWithKey,
+  mediaRequest,
   openVnextClient,
   parseVnextFrame,
   sessionDecide,
@@ -32,6 +33,7 @@ function App() {
   const sessions = signal<SessionRow[]>([]);
   const activeSession = signal(SESSION_ID);
   const plane = signal("—");
+  const mediaNote = signal("");
   let socket: WebSocket | null = null;
 
   const push = (line: string) => {
@@ -63,9 +65,14 @@ function App() {
       push(`ready · ${harness} · ${sessionId}`);
       return;
     }
+    if (frame.type === "media.unavailable") {
+      const reason = String((frame.payload as { reason?: string }).reason ?? "unavailable");
+      mediaNote.set(reason);
+      push(`screen · ${reason}`);
+      return;
+    }
     if (frame.type === "session.event") {
       const event = (frame.payload as { event?: Record<string, unknown> }).event;
-      push(formatSessionFrame(event));
       if (event && event.kind === "permission") {
         const req = event.req as { requestId?: string; tool?: string; summary?: string } | undefined;
         if (req?.requestId) {
@@ -75,7 +82,10 @@ function App() {
             summary: String(req.summary ?? ""),
           });
         }
+        // Pending approvals own the composer — no duplicate feed row (matches console).
+        return;
       }
+      push(formatSessionFrame(event));
       if (event && (event.kind === "decision" || event.kind === "result")) {
         pending.set(null);
       }
@@ -93,6 +103,7 @@ function App() {
       pending.set(null);
       sessions.set([]);
       plane.set("—");
+      mediaNote.set("");
       socket = openVnextClient({
         origin: origin(),
         token: token() || undefined,
@@ -114,11 +125,10 @@ function App() {
   };
 
   const send = () => {
+    if (pending()) return;
     const text = draft().trim();
     if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
-    const sid = activeSession();
-    const envelope = sessionEnqueue(sid, text);
-    socket.send(JSON.stringify(envelope));
+    socket.send(JSON.stringify(sessionEnqueue(activeSession(), text)));
     push(`→ ${text}`);
     draft.set("");
   };
@@ -127,7 +137,7 @@ function App() {
     const p = pending();
     if (!p || !socket || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify(sessionDecide(activeSession(), p.requestId, allow)));
-    push(allow ? `→ allow ${p.tool}` : `→ deny ${p.tool}`);
+    push(allow ? `✓ Allowed · ${p.summary || p.tool}` : `✕ Denied · ${p.summary || p.tool}`);
     pending.set(null);
   };
 
@@ -136,6 +146,13 @@ function App() {
     socket.send(JSON.stringify(sessionStop(activeSession())));
     push("→ stop");
     pending.set(null);
+  };
+
+  const requestScreen = () => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    mediaNote.set("requesting…");
+    socket.send(JSON.stringify(mediaRequest(activeSession())));
+    push("→ media.request");
   };
 
   return (
@@ -147,9 +164,10 @@ function App() {
       <Field label="Key" value={key} placeholder="AGENTS_KEY" masked />
       <Field label="Pairing token" value={token} placeholder="optional (else room=echo)" />
 
-      <View class="flex-row gap-2">
+      <View class="flex-row gap-2 flex-wrap">
         <Btn label="Connect" onPress={connect} />
         <Btn label="Stop" onPress={stop} />
+        <Btn label="Screen" onPress={requestScreen} />
         <Btn
           label="Disconnect"
           onPress={() => {
@@ -158,12 +176,16 @@ function App() {
             status.set("disconnected");
             pending.set(null);
             sessions.set([]);
+            mediaNote.set("");
           }}
         />
       </View>
 
       <Text class="text-sm text-foreground">Status: {status()}</Text>
       <Text class="text-xs text-muted-foreground">Control plane: {plane()}</Text>
+      <If when={mediaNote() !== ""}>
+        <Text class="text-xs text-muted-foreground">Screen: {mediaNote()}</Text>
+      </If>
 
       <View class="rounded-(--radius) border border-border p-2 gap-1">
         <Text class="text-xs text-muted-foreground">Sessions</Text>
@@ -172,34 +194,46 @@ function App() {
         </If>
       </View>
 
-      <If when={pending() !== null}>
-        <View class="rounded-(--radius) border border-border p-3 gap-2">
-          <Text class="text-sm text-foreground font-medium">
-            Allow {pending()?.tool}?
-          </Text>
-          <Text class="text-xs text-muted-foreground">{pending()?.summary}</Text>
-          <View class="flex-row gap-2">
-            <Btn label="Allow" onPress={() => decide(true)} />
-            <Btn label="Deny" onPress={() => decide(false)} />
-          </View>
-        </View>
-      </If>
-
       <View class="flex-1 rounded-(--radius) border border-border p-2 gap-1">
         <If when={log().length === 0} else={<LogLines rows={log} />}>
           <Text class="text-muted-foreground text-sm">No frames yet.</Text>
         </If>
       </View>
 
-      <View class="flex-row gap-2 mb-4 items-center">
-        <Input
-          class="flex-1 rounded-(--radius) border border-border px-3 py-2 text-foreground"
-          value={draft()}
-          onChange={(e) => draft.set(e.value)}
-          placeholder="Message the agent"
-        />
-        <Btn label="Send" onPress={send} />
+      {/* Composer region: approval takes over the input, same as the ranui console. */}
+      <View class="mb-4 gap-2">
+        <If when={pending() !== null} else={<Composer draft={draft} onSend={send} />}>
+          <View class="rounded-(--radius) border-2 border-amber-500 bg-amber-500/10 p-3 gap-2">
+            <Text class="text-sm text-foreground font-semibold">
+              Approve {pending()?.tool}?
+            </Text>
+            <Text class="text-xs text-foreground font-mono">
+              {pending()?.summary}
+            </Text>
+            <View class="flex-row gap-2 justify-end">
+              <Btn label="Deny" onPress={() => decide(false)} />
+              <Btn label="Allow" onPress={() => decide(true)} />
+            </View>
+          </View>
+        </If>
       </View>
+    </View>
+  );
+}
+
+function Composer(props: {
+  draft: { (): string; set: (v: string) => void };
+  onSend: () => void;
+}) {
+  return (
+    <View class="flex-row gap-2 items-center">
+      <Input
+        class="flex-1 rounded-(--radius) border border-border px-3 py-2 text-foreground"
+        value={props.draft()}
+        onChange={(e) => props.draft.set(e.value)}
+        placeholder="Continue the conversation…"
+      />
+      <Btn label="Send" onPress={props.onSend} />
     </View>
   );
 }
