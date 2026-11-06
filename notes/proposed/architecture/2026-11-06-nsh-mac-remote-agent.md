@@ -349,4 +349,4 @@ Rust host
 1. ~~确认本篇~~（已确认）。  
 2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
 3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
-4. **Phase 1→2**：审批接管 composer、控制面 E2E（`vnext.sealed`）、`media.request` stub 已通。下一步 WebRTC PeerConnection（像素仍不走 DO）。
+4. **Phase 2 进行中**：`media.request` → ScreenCaptureKit 本地捕获 + stub SDP `media.signal`（`webrtc_pc_pending`）。下一步真实 RTCPeerConnection / 视频轨（像素仍不走 DO）。
