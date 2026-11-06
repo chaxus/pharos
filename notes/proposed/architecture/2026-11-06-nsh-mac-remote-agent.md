@@ -349,4 +349,4 @@ Rust host
 1. ~~确认本篇~~（已确认）。  
 2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
 3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
-4. **Phase 1 进行中**：role 定向 fan-out、`session.stop`、`session-run --harness dsh`（读本机 config）、会话列表与审批 UX 对齐现控制台。
+4. **Phase 1 进行中**：role 定向 fan-out、`session.stop`、`session-run --harness dsh`、`agents-host pair`、nsh Sessions 列表（`session.ready`）；下一步审批 UX 对齐现控制台 + E2E 密文 stub + WebRTC 媒体骨架。
