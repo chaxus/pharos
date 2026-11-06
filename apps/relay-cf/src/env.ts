@@ -12,6 +12,7 @@
 import type { Hub } from './hub.ts';
 import type { Limiter } from './limiter.ts';
 import type { Directory } from './directory.ts';
+import type { VNextEcho } from './vnext/echo.ts';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -20,6 +21,8 @@ export interface Env {
   LIMITER: DurableObjectNamespace<Limiter>;
   /** Accounts, devices and pairing codes. One instance — see directory.ts. */
   DIRECTORY: DurableObjectNamespace<Directory>;
+  /** Phase-0+ vNext control-plane rooms (hibernation WebSocket). */
+  VNEXT_ECHO: DurableObjectNamespace<VNextEcho>;
   AGENTS_KEY: string;
   /**
    * Base64 Ed25519 public key (raw, not PKCS8/SPKI) of the shared identity service
