@@ -43,6 +43,13 @@ export type VNextSessionDecide = {
   payload: { sessionId: string; requestId: string; allow: boolean };
 };
 
+/** Client → device: interrupt the current turn. */
+export type VNextSessionStop = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'session.stop';
+  payload: { sessionId: string };
+};
+
 export function isVNextEnvelope(value: unknown): value is VNextEnvelope {
   if (!value || typeof value !== 'object') return false;
   const o = value as Record<string, unknown>;
@@ -63,4 +70,8 @@ export function sessionDecideEnvelope(
   allow: boolean,
 ): VNextSessionDecide {
   return { v: VNEXT_PROTOCOL_VERSION, type: 'session.decide', payload: { sessionId, requestId, allow } };
+}
+
+export function sessionStopEnvelope(sessionId: string): VNextSessionStop {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'session.stop', payload: { sessionId } };
 }

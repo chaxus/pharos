@@ -168,15 +168,16 @@ nsh ──WSS──► CF DO ◄──outbound WSS── Rust host
 - 默认 E2E；中继不落盘明文业务。
 - Hibernation 必开。
 - 部署方 CF 站点可访问 → **不为一期做自建中继**；保留 `relayUrl`。
-- Phase 0 会话帧（中继只 fan-out，不解释）：`session.ready`（device→client）、`session.event`（payload 为现有 `SessionEvent`）、`session.enqueue` / `session.decide`（client→device）。类型在 `packages/protocol/src/vnext.ts`；host 入口 `agents-host session-run`。
+- Phase 0/1 会话帧（中继按 role 定向转发，不解释正文）：`session.ready` / `session.event`（device→client）、`session.enqueue` / `session.decide` / `session.stop`（client→device）。类型在 `packages/protocol/src/vnext.ts`；host 入口 `agents-host session-run`。
 
 ### 5.2 像素通道
 
 | 阶段 | 策略 |
 | ---- | ---- |
-| 一期 | 尖刺后锁定：**E2E 隧道低帧** vs **WebRTC（倾向，以免打爆 DO Free）** |
+| 一期 / Phase 2 | **已锁定 WebRTC**（控制面仍走 CF DO；像素不经 DO 明文长烧，以免打爆 Free） |
 | 二期 | P2P + TURN；输入 DataChannel |
 | 不对标 | UU 真彩矩阵 |
+| 否决 | 一期默认「整帧塞进 DO 隧道」——尖刺证明 ScreenCaptureKit 可行，但媒体路径不走 DO |
 
 ---
 
@@ -322,6 +323,7 @@ Rust host
 | Host 用 Node 长期 | 用户指定 Rust 常驻 |
 | Agent 语义塞进 RDP 协议 | 分层已被 Alma/UU 反面教材证明 |
 | PWA-only | 要原生多端；用 nsh |
+| 一期像素走 DO 明文隧道 | 易打爆 Free Duration/带宽；ScreenCaptureKit 只证明捕获，不证明 DO 传视频 |
 
 ---
 
@@ -337,8 +339,8 @@ Rust host
 
 ### 实施计划开头尖刺再锁
 
-1. 远程屏幕一期：**隧道低帧 vs WebRTC**（倾向 WebRTC）。  
-2. ACP 在 Rust 内原生实现 vs **Rust 监管 Node ACP helper**（不影响对外架构）。
+1. ~~远程屏幕一期：隧道低帧 vs WebRTC~~ → **锁定 WebRTC**（2026-11-06，ScreenCaptureKit spike 已过）。  
+2. ACP 在 Rust 内原生实现 vs **Rust 监管 Node ACP helper**（仍取后者；不影响对外架构）。
 
 ---
 
@@ -346,4 +348,5 @@ Rust host
 
 1. ~~确认本篇~~（已确认）。  
 2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
-3. **Phase 0 进行中**：`/vnext/ws`、pairing、ACP bridge、`client-nsh` 回显、`screen-spike`、以及 `session-run`（ACP 事件经中继到 nsh，含 enqueue/decide）已落地；下一任务是媒体尖刺选型与真实 dsh 回合。
+3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
+4. **Phase 1 进行中**：role 定向 fan-out、`session.stop`、`session-run --harness dsh`（读本机 config）、会话列表与审批 UX 对齐现控制台。

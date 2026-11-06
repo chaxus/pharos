@@ -2,7 +2,7 @@
 
 Rust daemon for the vNext control plane: outbound Cloudflare relay, DeepSeek harness via ACP, and (later) remote screen.
 
-See the design note: [`notes/proposed/architecture/2026-11-06-nsh-mac-remote-agent.md`](../../../notes/proposed/architecture/2026-11-06-nsh-mac-remote-agent.md).
+See the design note: [`notes/proposed/architecture/2026-11-06-nsh-mac-remote-agent.md`](../../notes/proposed/architecture/2026-11-06-nsh-mac-remote-agent.md).
 
 ## Phase 0
 
@@ -38,10 +38,13 @@ Host a fake-ACP session and fan `session.event` frames to every client in the ro
 # terminal A — relay
 pnpm --filter @agents/relay-cf dev
 
-# terminal B — host (device role)
+# terminal B — host (device role); fake ACP by default
 export AGENTS_RELAY_URL=http://127.0.0.1:8787
 export AGENTS_KEY=…   # same as .dev.vars
 cargo run --manifest-path apps/host-mac/Cargo.toml -- session-run
+
+# or real DeepSeek harness from ~/.config/agents/config.json
+cargo run --manifest-path apps/host-mac/Cargo.toml -- session-run --harness dsh
 
 # terminal C — nsh client
 nsh run apps/client-nsh --target web
