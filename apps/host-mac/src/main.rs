@@ -2,6 +2,7 @@
 
 mod acp_bridge;
 mod config;
+mod e2e;
 mod media;
 mod pair;
 mod relay;
@@ -126,7 +127,7 @@ async fn main() -> Result<()> {
             println!("token={token}");
             println!("room={room}");
             println!("host:  agents-host session-run --token {token}");
-            println!("phone: paste the same token into the nsh Pairing token field");
+            println!("phone: paste the same token into nsh (used as E2E key; wire uses room=)");
             Ok(())
         }
         Commands::SessionRun {
@@ -141,9 +142,14 @@ async fn main() -> Result<()> {
             if key.is_empty() {
                 bail!("AGENTS_KEY / --key must not be empty");
             }
-            let room_or_token = match token.as_deref() {
-                Some(t) => RoomOrToken::Token(t),
-                None => RoomOrToken::Room(&room),
+            // Prefer pairing token as E2E secret; connect via room=hash so the Worker
+            // never sees the raw token on the query string.
+            let room_owned;
+            let (room_or_token, e2e_secret) = if let Some(t) = token.as_deref() {
+                room_owned = pair::room_id_from_token(t);
+                (RoomOrToken::Room(&room_owned), t)
+            } else {
+                (RoomOrToken::Room(&room), key.as_str())
             };
             let harness_json = if let Some(name) = harness.as_deref() {
                 let cfg = config::default_config_path()?;
@@ -157,11 +163,12 @@ async fn main() -> Result<()> {
                 println!("session-run fake fixture {}", fixture.display());
                 config::fake_fixture_harness(&fixture)
             };
-            println!("session-run listening on relay; send session.enqueue from the client");
+            println!("session-run e2e=on listening on relay; send session.enqueue from the client");
             run_session_loop(SessionLoopOpts {
                 url: &url,
                 key: &key,
                 room_or_token,
+                e2e_secret,
                 harness: harness_json,
                 cwd: &cwd,
             })
