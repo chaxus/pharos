@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import {
+  clientHello,
   formatSessionFrame,
   parseVnextFrame,
   sessionDecide,
@@ -30,6 +31,7 @@ test("enqueue and decide helpers", () => {
     type: "session.stop",
     payload: { sessionId: "live" },
   });
+  expect(clientHello().payload.e2e).toBe(false);
 });
 
 test("formatSessionFrame summarizes kinds", () => {
