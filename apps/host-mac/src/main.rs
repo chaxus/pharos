@@ -2,6 +2,7 @@
 
 mod acp_bridge;
 mod config;
+mod pair;
 mod relay;
 mod screen_spike;
 mod session_loop;
@@ -67,6 +68,12 @@ enum Commands {
         #[arg(long, default_value = "/tmp/agents-host-spike.png")]
         out: PathBuf,
     },
+    /// Mint a pairing token (print token + derived room id for `/vnext/ws?token=`).
+    Pair {
+        /// Random bytes in the token (hex length = 2× this). Default 16 → 32 hex chars.
+        #[arg(long, default_value_t = 16)]
+        bytes: usize,
+    },
     /// Host an ACP session and fan events to vNext clients (phone/nsh).
     SessionRun {
         #[arg(long, default_value_t = default_relay_url())]
@@ -110,6 +117,15 @@ async fn main() -> Result<()> {
         Commands::ScreenSpike { out } => {
             screen_spike::capture_png(&out)?;
             println!("wrote {}", out.display());
+            Ok(())
+        }
+        Commands::Pair { bytes } => {
+            let token = pair::mint_token(bytes)?;
+            let room = pair::room_id_from_token(&token);
+            println!("token={token}");
+            println!("room={room}");
+            println!("host:  agents-host session-run --token {token}");
+            println!("phone: paste the same token into the nsh Pairing token field");
             Ok(())
         }
         Commands::SessionRun {
