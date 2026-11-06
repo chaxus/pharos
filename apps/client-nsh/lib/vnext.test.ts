@@ -1,5 +1,11 @@
 import { expect, test } from "nsh/test";
-import { formatSessionFrame, parseVnextFrame, sessionDecide, sessionEnqueue } from "./vnext";
+import {
+  formatSessionFrame,
+  parseVnextFrame,
+  sessionDecide,
+  sessionEnqueue,
+  sessionStop,
+} from "./vnext";
 
 test("parseVnextFrame accepts session envelopes", () => {
   const raw = JSON.stringify({
@@ -19,6 +25,11 @@ test("enqueue and decide helpers", () => {
     payload: { sessionId: "live", prompt: "hello" },
   });
   expect(sessionDecide("live", "req-1", true).payload.allow).toBe(true);
+  expect(sessionStop("live")).toEqual({
+    v: 1,
+    type: "session.stop",
+    payload: { sessionId: "live" },
+  });
 });
 
 test("formatSessionFrame summarizes kinds", () => {

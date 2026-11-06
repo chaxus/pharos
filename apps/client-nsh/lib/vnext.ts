@@ -83,6 +83,10 @@ export function sessionDecide(sessionId: string, requestId: string, allow: boole
   };
 }
 
+export function sessionStop(sessionId: string) {
+  return { v: 1 as const, type: "session.stop" as const, payload: { sessionId } };
+}
+
 /** One-line summary of a SessionEvent-shaped object for the log pane. */
 export function formatSessionFrame(event: Record<string, unknown> | undefined): string {
   if (!event || typeof event.kind !== "string") return "← session.event";

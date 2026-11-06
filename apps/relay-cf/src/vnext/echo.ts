@@ -1,9 +1,9 @@
 /**
- * Phase-0 vNext Durable Object: authenticated WebSocket hibernation echo.
+ * Phase-0 vNext Durable Object: authenticated WebSocket hibernation fan-out.
  *
- * Device and client sockets join one DO (id chosen by the Worker). Text frames from either
- * side fan out to every other live socket on that DO. Hibernation keeps idle pairs cheap —
- * the same constraint the product relay must honour before media lands.
+ * Device and client sockets join one DO (id chosen by the Worker). Text frames are
+ * role-directed: device → all clients, client → all devices. Hibernation keeps idle
+ * pairs cheap — the same constraint the product relay must honour before media lands.
  */
 import { DurableObject } from 'cloudflare:workers';
 
@@ -30,7 +30,16 @@ export class VNextEcho extends DurableObject {
 
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     if (typeof raw !== 'string') return;
-    for (const peer of this.ctx.getWebSockets()) {
+    const attachment = ws.deserializeAttachment() as Attachment | null;
+    const from = attachment?.role;
+    // Device events go to phones; phone enqueue/decide go to the host — never peer-to-peer.
+    const targets =
+      from === 'device'
+        ? this.ctx.getWebSockets('client')
+        : from === 'client'
+          ? this.ctx.getWebSockets('device')
+          : [];
+    for (const peer of targets) {
       if (peer === ws) continue;
       try {
         peer.send(raw);

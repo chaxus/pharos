@@ -1,6 +1,7 @@
 //! macOS host daemon entry — Phase 0: relay ping against `/vnext/ws`.
 
 mod acp_bridge;
+mod config;
 mod relay;
 mod screen_spike;
 mod session_loop;
@@ -66,7 +67,7 @@ enum Commands {
         #[arg(long, default_value = "/tmp/agents-host-spike.png")]
         out: PathBuf,
     },
-    /// Host a fake-ACP session and fan events to vNext clients (phone/nsh).
+    /// Host an ACP session and fan events to vNext clients (phone/nsh).
     SessionRun {
         #[arg(long, default_value_t = default_relay_url())]
         url: String,
@@ -76,8 +77,12 @@ enum Commands {
         room: String,
         #[arg(long)]
         token: Option<String>,
+        /// Fake ACP fixture path (default). Ignored when `--harness` is set.
         #[arg(long)]
         fixture: Option<PathBuf>,
+        /// Named harness from `~/.config/agents/config.json` (e.g. `dsh`).
+        #[arg(long)]
+        harness: Option<String>,
         #[arg(long, default_value = ".")]
         cwd: PathBuf,
     },
@@ -113,6 +118,7 @@ async fn main() -> Result<()> {
             room,
             token,
             fixture,
+            harness,
             cwd,
         } => {
             if key.is_empty() {
@@ -122,15 +128,24 @@ async fn main() -> Result<()> {
                 Some(t) => RoomOrToken::Token(t),
                 None => RoomOrToken::Room(&room),
             };
-            let fixture = fixture.unwrap_or_else(|| {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../cli/test/fixtures/fake-acp-agent.mjs")
-            });
+            let harness_json = if let Some(name) = harness.as_deref() {
+                let cfg = config::default_config_path()?;
+                println!("session-run harness={name} from {}", cfg.display());
+                config::load_harness(&cfg, name)?
+            } else {
+                let fixture = fixture.unwrap_or_else(|| {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("../cli/test/fixtures/fake-acp-agent.mjs")
+                });
+                println!("session-run fake fixture {}", fixture.display());
+                config::fake_fixture_harness(&fixture)
+            };
             println!("session-run listening on relay; send session.enqueue from the client");
             run_session_loop(SessionLoopOpts {
                 url: &url,
                 key: &key,
                 room_or_token,
-                fixture: &fixture,
+                harness: harness_json,
                 cwd: &cwd,
             })
             .await
