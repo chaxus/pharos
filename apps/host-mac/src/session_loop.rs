@@ -2,7 +2,7 @@
 
 use crate::acp_bridge::AcpBridge;
 use crate::e2e::{self, E2eBox};
-use crate::media;
+use crate::media::MediaHub;
 use crate::relay::{RelayConn, Role, RoomOrToken};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -13,7 +13,6 @@ const SESSION_ID: &str = "live";
 pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
     let e2e = E2eBox::derive(opts.e2e_secret)?;
     let require_e2e = std::env::var("AGENTS_REQUIRE_E2E").ok().as_deref() == Some("1");
-    // This build always speaks E2E once a secret is present.
     let device_e2e = true;
     if require_e2e && !device_e2e {
         bail!("AGENTS_REQUIRE_E2E=1 but e2e is disabled");
@@ -32,6 +31,8 @@ pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
         .or_else(|| opts.harness.get("command").and_then(|v| v.as_str()))
         .unwrap_or("acp");
 
+    let mut media = MediaHub::new(SESSION_ID);
+
     send_clear(
         &mut relay,
         &json!({
@@ -46,6 +47,7 @@ pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
                     "session.stop",
                     "session.event",
                     "media.request",
+                    "media.signal",
                     "vnext.sealed"
                 ]
             }
@@ -80,11 +82,22 @@ pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
                     bail!("bridge error: {}", msg.get("message").unwrap_or(&Value::Null));
                 }
             }
+            Some(env) = media.outbound.recv() => {
+                send_app(&mut relay, &e2e, &env).await?;
+            }
             frame = relay.recv_text() => {
                 match frame? {
                     None => bail!("relay closed"),
                     Some(text) => {
-                        handle_client_frame(&mut bridge, &mut relay, &e2e, require_e2e, &text).await?
+                        handle_client_frame(
+                            &mut bridge,
+                            &mut relay,
+                            &e2e,
+                            &mut media,
+                            require_e2e,
+                            &text,
+                        )
+                        .await?
                     }
                 }
             }
@@ -105,6 +118,7 @@ async fn handle_client_frame(
     bridge: &mut AcpBridge,
     relay: &mut RelayConn,
     e2e: &E2eBox,
+    media: &mut MediaHub,
     require_e2e: bool,
     text: &str,
 ) -> Result<()> {
@@ -119,7 +133,6 @@ async fn handle_client_frame(
     if ty == "vnext.sealed" {
         v = e2e.open_json(&v)?;
     } else if !e2e::is_cleartext_type(ty) {
-        // Reject plaintext application frames once we speak E2E.
         bail!("refusing plaintext application frame type={ty}");
     }
 
@@ -153,18 +166,15 @@ async fn handle_client_frame(
         Some("session.stop") => {
             bridge.send(json!({ "op": "stop" })).await?;
         }
-        Some("media.request") | Some("media.signal") => {
-            let session_id = v
-                .pointer("/payload/sessionId")
-                .and_then(|p| p.as_str())
-                .unwrap_or(SESSION_ID);
-            let reply = if v.get("type").and_then(|t| t.as_str()) == Some("media.signal") {
-                let signal = v.pointer("/payload/signal").cloned().unwrap_or(Value::Null);
-                media::handle_signal(session_id, &signal)
-            } else {
-                media::handle_request(session_id)
-            };
+        Some("media.request") => {
+            let reply = media.handle_request().await;
             send_app(relay, e2e, &reply).await?;
+        }
+        Some("media.signal") => {
+            let signal = v.pointer("/payload/signal").cloned().unwrap_or(Value::Null);
+            if let Some(reply) = media.handle_signal(&signal).await? {
+                send_app(relay, e2e, &reply).await?;
+            }
         }
         Some("vnext.hello") => {
             let peer_e2e = v
