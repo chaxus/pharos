@@ -2,11 +2,17 @@
  * Minimal vNext client helpers for the Phase-0/1 console shell.
  */
 
+import { isCleartextType, openSealed, roomIdFromToken, sealJson, type SealedEnvelope } from "./e2e";
+
 export type VNextRole = "device" | "client";
 
 /** Must match apps/host-mac session_loop until rooms carry a real session id. */
 export const SESSION_ID = "live";
 
+/**
+ * Build the WS URL. When a pairing token is set we send `room=<sha256[:32]>` only —
+ * the raw token stays local as the E2E key.
+ */
 export function vnextWsUrl(origin: string, role: VNextRole, token?: string): string {
   const trimmed = origin.trim().replace(/\/$/, "");
   const base = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
@@ -18,7 +24,7 @@ export function vnextWsUrl(origin: string, role: VNextRole, token?: string): str
   }
   base.search = "";
   base.searchParams.set("role", role);
-  if (token && token.trim()) base.searchParams.set("token", token.trim());
+  if (token && token.trim()) base.searchParams.set("room", roomIdFromToken(token.trim()));
   else base.searchParams.set("room", "echo");
   return base.toString();
 }
@@ -38,6 +44,8 @@ export async function loginWithKey(origin: string, key: string): Promise<void> {
 export function openVnextClient(opts: {
   origin: string;
   token?: string;
+  /** E2E secret; defaults to pairing token, else the login key when provided via `e2eSecret`. */
+  e2eSecret: string;
   onMessage: (text: string) => void;
   onOpen?: () => void;
   onClose?: () => void;
@@ -46,15 +54,43 @@ export function openVnextClient(opts: {
   if (typeof WebSocket === "undefined") {
     throw new Error("WebSocket is not available on this nsh target yet");
   }
+  const secret = opts.e2eSecret;
   const ws = new WebSocket(vnextWsUrl(opts.origin, "client", opts.token));
   ws.addEventListener("open", () => opts.onOpen?.());
   ws.addEventListener("message", (ev) => {
     const data = (ev as { data?: unknown }).data;
-    opts.onMessage(typeof data === "string" ? data : String(data ?? ""));
+    const text = typeof data === "string" ? data : String(data ?? "");
+    void (async () => {
+      try {
+        const frame = parseVnextFrame(text);
+        if (frame?.type === "vnext.sealed") {
+          const inner = (await openSealed(secret, frame as unknown as SealedEnvelope)) as VNextFrame;
+          opts.onMessage(JSON.stringify(inner));
+          return;
+        }
+        opts.onMessage(text);
+      } catch (e) {
+        opts.onError?.(e instanceof Error ? e.message : String(e));
+      }
+    })();
   });
   ws.addEventListener("close", () => opts.onClose?.());
   ws.addEventListener("error", () => opts.onError?.("socket error"));
   return ws;
+}
+
+/** Seal an application envelope (not hello) before send. */
+export async function sendEnvelope(
+  ws: WebSocket,
+  secret: string,
+  envelope: { v: number; type: string; payload: unknown },
+): Promise<void> {
+  if (isCleartextType(envelope.type)) {
+    ws.send(JSON.stringify(envelope));
+    return;
+  }
+  const sealed = await sealJson(secret, envelope);
+  ws.send(JSON.stringify(sealed));
 }
 
 export type VNextFrame = { v: number; type: string; payload: unknown };
@@ -87,15 +123,14 @@ export function sessionStop(sessionId: string) {
   return { v: 1 as const, type: "session.stop" as const, payload: { sessionId } };
 }
 
-/** Phase 1 hello: plaintext (`e2e: false`) until the E2E control plane lands. */
-export function clientHello(e2e = false) {
+export function clientHello(e2e = true) {
   return {
     v: 1 as const,
     type: "vnext.hello" as const,
     payload: {
       role: "client" as const,
       e2e,
-      features: ["session.enqueue", "session.decide", "session.stop", "media.request"],
+      features: ["session.enqueue", "session.decide", "session.stop", "media.request", "vnext.sealed"],
     },
   };
 }

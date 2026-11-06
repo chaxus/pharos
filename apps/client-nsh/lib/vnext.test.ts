@@ -32,7 +32,7 @@ test("enqueue and decide helpers", () => {
     type: "session.stop",
     payload: { sessionId: "live" },
   });
-  expect(clientHello().payload.e2e).toBe(false);
+  expect(clientHello().payload.e2e).toBe(true);
   expect(mediaRequest("live").type).toBe("media.request");
 });
 
