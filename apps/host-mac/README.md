@@ -61,7 +61,7 @@ nsh run apps/client-nsh --target web
 
 ## Permissions / screen spike
 
-Remote screen needs **Screen Recording** (and later **Accessibility** for input).
+Remote screen needs **Screen Recording** (and later **Accessibility** for input). Media path is **WebRTC** (not DO tunnels): nsh **Screen** sends `media.request`; until PeerConnection lands the host answers `media.unavailable` with reason `webrtc_not_ready`.
 
 ```bash
 cargo run --manifest-path apps/host-mac/Cargo.toml -- screen-spike
