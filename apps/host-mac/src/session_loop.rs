@@ -1,0 +1,100 @@
+//! Forward ACP bridge events over the vNext relay; accept enqueue/decide from clients.
+
+use crate::acp_bridge::AcpBridge;
+use crate::relay::{RelayConn, Role, RoomOrToken};
+use anyhow::{bail, Context, Result};
+use serde_json::{json, Value};
+use std::path::Path;
+
+const SESSION_ID: &str = "live";
+
+pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
+    let mut relay = RelayConn::connect(opts.url, opts.key, Role::Device, opts.room_or_token).await?;
+    let mut bridge = AcpBridge::spawn(&AcpBridge::default_script()?).await?;
+    bridge.start_fake_fixture(opts.fixture, opts.cwd).await?;
+
+    // Announce ready so the phone knows a device is hosting.
+    relay
+        .send_text(
+            &json!({
+                "v": 1,
+                "type": "session.ready",
+                "payload": { "sessionId": SESSION_ID, "harness": "fake-acp" }
+            })
+            .to_string(),
+        )
+        .await?;
+
+    loop {
+        tokio::select! {
+            msg = bridge.recv() => {
+                let msg = msg?;
+                if msg.get("op").and_then(|v| v.as_str()) == Some("event") {
+                    let event = msg.get("event").cloned().unwrap_or(Value::Null);
+                    let envelope = json!({
+                        "v": 1,
+                        "type": "session.event",
+                        "payload": { "sessionId": SESSION_ID, "event": event }
+                    });
+                    relay.send_text(&envelope.to_string()).await?;
+                } else if msg.get("op").and_then(|v| v.as_str()) == Some("error") {
+                    bail!("bridge error: {}", msg.get("message").unwrap_or(&Value::Null));
+                }
+            }
+            frame = relay.recv_text() => {
+                match frame? {
+                    None => bail!("relay closed"),
+                    Some(text) => handle_client_frame(&mut bridge, &text).await?,
+                }
+            }
+        }
+    }
+}
+
+async fn handle_client_frame(bridge: &mut AcpBridge, text: &str) -> Result<()> {
+    let v: Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(_) => return Ok(()), // ignore non-JSON echo leftovers
+    };
+    if v.get("v").and_then(|x| x.as_u64()) != Some(1) {
+        return Ok(());
+    }
+    match v.get("type").and_then(|t| t.as_str()) {
+        Some("session.enqueue") => {
+            let prompt = v
+                .pointer("/payload/prompt")
+                .and_then(|p| p.as_str())
+                .context("enqueue prompt")?;
+            bridge
+                .send(json!({ "op": "enqueue", "prompt": prompt }))
+                .await?;
+        }
+        Some("session.decide") => {
+            let request_id = v
+                .pointer("/payload/requestId")
+                .and_then(|p| p.as_str())
+                .context("decide requestId")?;
+            let allow = v
+                .pointer("/payload/allow")
+                .and_then(|p| p.as_bool())
+                .unwrap_or(false);
+            bridge
+                .send(json!({
+                    "op": "decide",
+                    "requestId": request_id,
+                    "allow": allow
+                }))
+                .await?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub struct SessionLoopOpts<'a> {
+    pub url: &'a str,
+    pub key: &'a str,
+    pub room_or_token: RoomOrToken<'a>,
+    pub fixture: &'a Path,
+    pub cwd: &'a Path,
+}

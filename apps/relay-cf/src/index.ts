@@ -25,6 +25,8 @@
  *   GET  /ws?role=cli          device socket. x-agents-token (paired device) or
  *                              x-agents-key (shared key). Headers, not the query
  *                              string, which lands in request logs.
+ *   GET  /vnext/ws?role=…      Phase-0+ control plane (x-agents-key). role=device|client.
+ *                              Optional room= (default echo). Hibernation DO fan-out.
  *   ANY  /p/:device/:port/*    dev-server preview tunnel (cookie auth)
  *   everything else            static assets; unmatched paths with a /p/ Referer fall
  *                              back to the tunnel, which is how absolute-path
@@ -45,6 +47,8 @@ import { Hub } from './hub.ts';
 import type { Env } from './env.ts';
 import { Limiter } from './limiter.ts';
 import { Directory } from './directory.ts';
+import { VNextEcho } from './vnext/echo.ts';
+import { vnextWs } from './vnext/routes.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
 import {
   deviceCode,
@@ -65,7 +69,7 @@ import {
   hasLegacyCookie,
   clearLegacyCookie,
 } from './auth.ts';
-export { Hub, Limiter, Directory };
+export { Hub, Limiter, Directory, VNextEcho };
 
 const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
 
@@ -137,6 +141,7 @@ export default {
     }
 
     if (url.pathname === '/ws') return ws(request, env, url);
+    if (url.pathname === '/vnext/ws') return vnextWs(request, env, url);
 
     if (url.pathname === '/robots.txt') return robots(env);
     if (url.pathname === '/sitemap.xml') return sitemap(env);

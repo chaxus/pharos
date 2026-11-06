@@ -14,6 +14,7 @@
  * notes/implemented/architecture/2026-08-02-pivot-to-cloudflare.)
  */
 export * from './control.ts';
+export * from './vnext.ts';
 
 /** Safely parse an incoming string as a message for one direction; returns null on failure. */
 export function parseMessage<T>(raw: string): T | null {

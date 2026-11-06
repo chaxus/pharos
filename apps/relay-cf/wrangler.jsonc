@@ -65,6 +65,8 @@
       // 账号 / 设备 / 配对码。**一个实例**,不是 D1——理由见 src/directory.ts 顶部：
       // D1 要 `wrangler d1 create` 再把 id 填进配置,而"fork 一条命令部署"是硬约束。
       { "name": "DIRECTORY", "class_name": "Directory" },
+      // Phase-0+ vNext control plane (hibernation WebSocket rooms).
+      { "name": "VNEXT_ECHO", "class_name": "VNextEcho" },
     ],
   },
   // migration 是**追加**的,不能改写 v1——已部署的实例按 tag 记录自己走到哪一步了。
@@ -72,6 +74,7 @@
     { "tag": "v1", "new_sqlite_classes": ["Hub"] },
     { "tag": "v2", "new_sqlite_classes": ["Limiter"] },
     { "tag": "v3", "new_sqlite_classes": ["Directory"] },
+    { "tag": "v4", "new_sqlite_classes": ["VNextEcho"] },
   ],
   "observability": { "enabled": true },
 }
