@@ -119,9 +119,9 @@
 - Create: `apps/host-mac/src/screen_spike.rs` — capture one frame to `/tmp/agents-host-spike.png` when feature flag / subcommand `screen-spike`
 - Document TCC requirements in README
 
-- [ ] **Step 1: Subcommand writes a PNG on developer Mac with Screen Recording granted**
+- [x] **Step 1: Subcommand writes a PNG on developer Mac with Screen Recording granted** — verified `agents-host screen-spike` → PNG
 
-- [ ] **Step 2: Without permission, exit non-zero with stderr `screen_recording_denied`**
+- [x] **Step 2: Without permission, exit non-zero with stderr `screen_recording_denied`** — stable token in `screen_spike.rs`
 
 ---
 
@@ -131,7 +131,7 @@
 - Modify: design note open questions → mark Phase 0–1 tasks started
 - Keep `Status: proposed` until Phase 1 acceptance criteria 1–3 land, then `git mv` to `implemented/`
 
-- [ ] **Step 1: Update note with media spike decision when Task 6/media choice lands**
+- [x] **Step 1: Update note with media spike decision when Task 6/media choice lands** — **WebRTC** locked (see architecture note §5.2 / §14)
 
 ---
 

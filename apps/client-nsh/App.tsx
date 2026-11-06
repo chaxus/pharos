@@ -13,6 +13,7 @@ import {
   parseVnextFrame,
   sessionDecide,
   sessionEnqueue,
+  sessionStop,
   SESSION_ID,
 } from "./lib/vnext";
 
@@ -104,6 +105,13 @@ function App() {
     pending.set(null);
   };
 
+  const stop = () => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify(sessionStop(SESSION_ID)));
+    push("→ stop");
+    pending.set(null);
+  };
+
   return (
     <View class="flex-1 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] px-4 gap-3 bg-background">
       <Text class="text-2xl font-semibold text-foreground mt-4">agents</Text>
@@ -115,6 +123,7 @@ function App() {
 
       <View class="flex-row gap-2">
         <Btn label="Connect" onPress={connect} />
+        <Btn label="Stop" onPress={stop} />
         <Btn
           label="Disconnect"
           onPress={() => {

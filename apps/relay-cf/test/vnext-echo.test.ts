@@ -61,6 +61,23 @@ describe('vNext echo fan-out', () => {
     client.ws.close();
   });
 
+  it('forwards_client_text_only_to_device', async () => {
+    const device = await openVnext('device');
+    const clientA = await openVnext('client');
+    const clientB = await openVnext('client');
+
+    clientA.ws.send('enqueue-from-phone');
+    await settle();
+
+    expect(device.frames).toContain('enqueue-from-phone');
+    expect(clientB.frames).not.toContain('enqueue-from-phone');
+    expect(clientA.frames).not.toContain('enqueue-from-phone');
+
+    device.ws.close();
+    clientA.ws.close();
+    clientB.ws.close();
+  });
+
   it('allows_client_with_session_cookie', async () => {
     const login = await SELF.fetch(`${ORIGIN}/api/login`, {
       method: 'POST',
