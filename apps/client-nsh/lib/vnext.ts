@@ -130,7 +130,14 @@ export function clientHello(e2e = true) {
     payload: {
       role: "client" as const,
       e2e,
-      features: ["session.enqueue", "session.decide", "session.stop", "media.request", "vnext.sealed"],
+      features: [
+        "session.enqueue",
+        "session.decide",
+        "session.stop",
+        "media.request",
+        "media.signal",
+        "vnext.sealed",
+      ],
     },
   };
 }
