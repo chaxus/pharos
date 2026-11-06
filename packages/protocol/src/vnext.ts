@@ -1,0 +1,66 @@
+/**
+ * vNext control-plane envelopes (Phase 0+).
+ *
+ * The relay fans opaque JSON; session chat/approvals ride these envelopes until a
+ * richer DO hub lands.
+ */
+
+import type { SessionEvent } from './control.ts';
+
+export const VNEXT_PROTOCOL_VERSION = 1 as const;
+
+export type VNextEnvelope = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: string;
+  payload: unknown;
+};
+
+/** Device → clients: host is ready to take enqueue/decide. */
+export type VNextSessionReady = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'session.ready';
+  payload: { sessionId: string; harness: string };
+};
+
+/** Device → clients: one ACP/session feed event. */
+export type VNextSessionEvent = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'session.event';
+  payload: { sessionId: string; event: SessionEvent };
+};
+
+/** Client → device: enqueue a user prompt. */
+export type VNextSessionEnqueue = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'session.enqueue';
+  payload: { sessionId: string; prompt: string };
+};
+
+/** Client → device: answer an approval request. */
+export type VNextSessionDecide = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'session.decide';
+  payload: { sessionId: string; requestId: string; allow: boolean };
+};
+
+export function isVNextEnvelope(value: unknown): value is VNextEnvelope {
+  if (!value || typeof value !== 'object') return false;
+  const o = value as Record<string, unknown>;
+  return o.v === VNEXT_PROTOCOL_VERSION && typeof o.type === 'string' && 'payload' in o;
+}
+
+export function sessionEventEnvelope(sessionId: string, event: SessionEvent): VNextSessionEvent {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'session.event', payload: { sessionId, event } };
+}
+
+export function sessionEnqueueEnvelope(sessionId: string, prompt: string): VNextSessionEnqueue {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'session.enqueue', payload: { sessionId, prompt } };
+}
+
+export function sessionDecideEnvelope(
+  sessionId: string,
+  requestId: string,
+  allow: boolean,
+): VNextSessionDecide {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'session.decide', payload: { sessionId, requestId, allow } };
+}
