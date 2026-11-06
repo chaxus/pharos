@@ -87,6 +87,19 @@ export function sessionStop(sessionId: string) {
   return { v: 1 as const, type: "session.stop" as const, payload: { sessionId } };
 }
 
+/** Phase 1 hello: plaintext (`e2e: false`) until the E2E control plane lands. */
+export function clientHello(e2e = false) {
+  return {
+    v: 1 as const,
+    type: "vnext.hello" as const,
+    payload: {
+      role: "client" as const,
+      e2e,
+      features: ["session.enqueue", "session.decide", "session.stop"],
+    },
+  };
+}
+
 /** One-line summary of a SessionEvent-shaped object for the log pane. */
 export function formatSessionFrame(event: Record<string, unknown> | undefined): string {
   if (!event || typeof event.kind !== "string") return "← session.event";

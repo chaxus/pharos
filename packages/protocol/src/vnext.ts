@@ -15,6 +15,16 @@ export type VNextEnvelope = {
   payload: unknown;
 };
 
+/**
+ * Peer capability hello. Phase 1 still ships `e2e: false` (shared-key rooms, plaintext
+ * frames). When `AGENTS_REQUIRE_E2E=1`, a peer that announces `e2e: false` is refused.
+ */
+export type VNextHello = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'vnext.hello';
+  payload: { role: 'device' | 'client'; e2e: boolean; features: string[] };
+};
+
 /** Device → clients: host is ready to take enqueue/decide. */
 export type VNextSessionReady = {
   v: typeof VNEXT_PROTOCOL_VERSION;
@@ -49,6 +59,14 @@ export type VNextSessionStop = {
   type: 'session.stop';
   payload: { sessionId: string };
 };
+
+export function helloEnvelope(
+  role: 'device' | 'client',
+  e2e: boolean,
+  features: string[] = [],
+): VNextHello {
+  return { v: VNEXT_PROTOCOL_VERSION, type: 'vnext.hello', payload: { role, e2e, features } };
+}
 
 export function isVNextEnvelope(value: unknown): value is VNextEnvelope {
   if (!value || typeof value !== 'object') return false;
