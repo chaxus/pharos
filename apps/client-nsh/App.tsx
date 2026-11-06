@@ -7,6 +7,7 @@
 import { mount, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
+  clientHello,
   formatSessionFrame,
   loginWithKey,
   openVnextClient,
@@ -30,6 +31,7 @@ function App() {
   const pending = signal<Pending>(null);
   const sessions = signal<SessionRow[]>([]);
   const activeSession = signal(SESSION_ID);
+  const plane = signal("—");
   let socket: WebSocket | null = null;
 
   const push = (line: string) => {
@@ -40,6 +42,12 @@ function App() {
     const frame = parseVnextFrame(text);
     if (!frame) {
       push(`← ${text}`);
+      return;
+    }
+    if (frame.type === "vnext.hello") {
+      const e2e = Boolean((frame.payload as { e2e?: boolean }).e2e);
+      plane.set(e2e ? "E2E" : "plaintext (Phase 1 stub)");
+      push(`hello · ${e2e ? "e2e" : "plaintext"}`);
       return;
     }
     if (frame.type === "session.ready") {
@@ -84,10 +92,14 @@ function App() {
       socket?.close();
       pending.set(null);
       sessions.set([]);
+      plane.set("—");
       socket = openVnextClient({
         origin: origin(),
         token: token() || undefined,
-        onOpen: () => status.set("connected"),
+        onOpen: () => {
+          status.set("connected");
+          socket?.send(JSON.stringify(clientHello(false)));
+        },
         onClose: () => status.set("disconnected"),
         onError: (err) => {
           status.set("error");
@@ -151,6 +163,7 @@ function App() {
       </View>
 
       <Text class="text-sm text-foreground">Status: {status()}</Text>
+      <Text class="text-xs text-muted-foreground">Control plane: {plane()}</Text>
 
       <View class="rounded-(--radius) border border-border p-2 gap-1">
         <Text class="text-xs text-muted-foreground">Sessions</Text>

@@ -165,7 +165,7 @@ nsh ──WSS──► CF DO ◄──outbound WSS── Rust host
 ```
 
 - 配对码 / QR；建议 routing token 哈希路由。
-- 默认 E2E；中继不落盘明文业务。
+- 默认目标 E2E；中继不落盘明文业务。Phase 1 先发 `vnext.hello`（`e2e: false`）作明文 stub；`AGENTS_REQUIRE_E2E=1` 时拒绝明文对端（实现完成前本机也会自拒）。
 - Hibernation 必开。
 - 部署方 CF 站点可访问 → **不为一期做自建中继**；保留 `relayUrl`。
 - Phase 0/1 会话帧（中继按 role 定向转发，不解释正文）：`session.ready` / `session.event`（device→client）、`session.enqueue` / `session.decide` / `session.stop`（client→device）。类型在 `packages/protocol/src/vnext.ts`；host 入口 `agents-host session-run`。
@@ -349,4 +349,4 @@ Rust host
 1. ~~确认本篇~~（已确认）。  
 2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
 3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
-4. **Phase 1 进行中**：role 定向 fan-out、`session.stop`、`session-run --harness dsh`、`agents-host pair`、nsh Sessions 列表（`session.ready`）；下一步审批 UX 对齐现控制台 + E2E 密文 stub + WebRTC 媒体骨架。
+4. **Phase 1 进行中**：role fan-out、`session.stop`、`--harness dsh`、`pair`、Sessions 列表、`vnext.hello` 明文 stub 已落地；下一步审批 UX 对齐现控制台 + 真 E2E + WebRTC 媒体骨架。
