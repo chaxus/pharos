@@ -2,7 +2,7 @@
 
 use crate::acp_bridge::AcpBridge;
 use crate::e2e::{self, E2eBox};
-use crate::media::{self, WEBRTC_NOT_READY};
+use crate::media;
 use crate::relay::{RelayConn, Role, RoomOrToken};
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -162,7 +162,7 @@ async fn handle_client_frame(
                 let signal = v.pointer("/payload/signal").cloned().unwrap_or(Value::Null);
                 media::handle_signal(session_id, &signal)
             } else {
-                media::unavailable_envelope(session_id, WEBRTC_NOT_READY)
+                media::handle_request(session_id)
             };
             send_app(relay, e2e, &reply).await?;
         }
