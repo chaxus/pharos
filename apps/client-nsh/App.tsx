@@ -4,7 +4,7 @@
  * Chat / approval UX mirrors the ranui console: when a permission is pending the
  * approval panel owns the composer and the text input is hidden.
  */
-import { mount, signal, Text, View } from "nsh";
+import { Image, mount, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   clientHello,
@@ -19,6 +19,7 @@ import {
   sessionStop,
   SESSION_ID,
 } from "./lib/vnext";
+import { mediaSignal, ScreenSession, webrtcAvailable, type JpegFrame } from "./lib/webrtc";
 
 type Pending = { requestId: string; tool: string; summary: string } | null;
 type SessionRow = { sessionId: string; harness: string };
@@ -35,8 +36,10 @@ function App() {
   const activeSession = signal(SESSION_ID);
   const plane = signal("—");
   const mediaNote = signal("");
+  const screenFrame = signal<JpegFrame | null>(null);
   let socket: WebSocket | null = null;
   let e2eSecret = "";
+  let screen: ScreenSession | null = null;
 
   const sendApp = async (envelope: { v: number; type: string; payload: unknown }) => {
     if (!socket || socket.readyState !== WebSocket.OPEN || !e2eSecret) return;
@@ -45,6 +48,39 @@ function App() {
 
   const push = (line: string) => {
     log.update((rows) => [...rows.slice(-80), line]);
+  };
+
+  const ensureScreen = () => {
+    if (screen) return screen;
+    screen = new ScreenSession({
+      onIce: (ice) => {
+        void sendApp(
+          mediaSignal(activeSession(), {
+            kind: "ice",
+            candidate: ice.candidate,
+            sdpMid: ice.sdpMid ?? null,
+            sdpMLineIndex: ice.sdpMLineIndex ?? null,
+          }),
+        );
+      },
+      onAnswer: (sdp) => {
+        void sendApp(mediaSignal(activeSession(), { kind: "answer", sdp }));
+        push("→ answer");
+      },
+      onFrame: (frame) => {
+        screenFrame.set(frame);
+        mediaNote.set(`frame ${frame.width}x${frame.height}`);
+      },
+      onStatus: (note) => {
+        mediaNote.set(note);
+        push(`screen · ${note}`);
+      },
+      onError: (err) => {
+        mediaNote.set(err);
+        push(`screen · err ${err}`);
+      },
+    });
+    return screen;
   };
 
   const onFrame = (text: string) => {
@@ -80,14 +116,12 @@ function App() {
     }
     if (frame.type === "media.signal") {
       const signal = (frame.payload as { signal?: Record<string, unknown> }).signal ?? {};
-      const capture = signal.capture as { width?: number; height?: number; ok?: boolean } | undefined;
-      if (capture?.ok) {
-        mediaNote.set(`capture ${capture.width}x${capture.height} · PeerConnection pending`);
-        push(`screen · capture ok ${capture.width}x${capture.height} (stub offer)`);
-      } else {
-        mediaNote.set(String(signal.status ?? signal.kind ?? "signal"));
-        push(`screen · ${String(signal.kind ?? "signal")}`);
+      if (!webrtcAvailable()) {
+        mediaNote.set("WebRTC unavailable on this target");
+        push("screen · WebRTC unavailable");
+        return;
       }
+      void ensureScreen().handleSignal(signal);
       return;
     }
     if (frame.type === "session.event") {
@@ -118,6 +152,7 @@ function App() {
       status.set("logging in…");
       await loginWithKey(origin(), key());
       status.set("connecting…");
+      teardownScreen();
       socket?.close();
       pending.set(null);
       sessions.set([]);
@@ -174,9 +209,21 @@ function App() {
 
   const requestScreen = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (!webrtcAvailable()) {
+      mediaNote.set("WebRTC unavailable on this target — use --target web");
+      push("screen · WebRTC unavailable");
+      return;
+    }
     mediaNote.set("requesting…");
+    screenFrame.set(null);
     void sendApp(mediaRequest(activeSession()));
     push("→ media.request");
+  };
+
+  const teardownScreen = () => {
+    void screen?.close();
+    screen = null;
+    screenFrame.set(null);
   };
 
   return (
@@ -195,6 +242,7 @@ function App() {
         <Btn
           label="Disconnect"
           onPress={() => {
+            teardownScreen();
             socket?.close();
             socket = null;
             status.set("disconnected");
@@ -209,6 +257,11 @@ function App() {
       <Text class="text-xs text-muted-foreground">Control plane: {plane()}</Text>
       <If when={mediaNote() !== ""}>
         <Text class="text-xs text-muted-foreground">Screen: {mediaNote()}</Text>
+      </If>
+      <If when={screenFrame() !== null}>
+        <View class="rounded-(--radius) border border-border overflow-hidden h-48">
+          <Image src={screenFrame()!.dataUrl} class="w-full h-full" />
+        </View>
       </If>
 
       <View class="rounded-(--radius) border border-border p-2 gap-1">

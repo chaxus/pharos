@@ -62,13 +62,17 @@ nsh run apps/client-nsh --target web
 # Connect with the same key, then send a prompt (try "say text" or "ask").
 ```
 
-## Permissions / screen spike
+## Permissions / remote screen (WebRTC DataChannel)
 
-Remote screen needs **Screen Recording** (and later **Accessibility** for input). Media path is **WebRTC** (not DO tunnels): nsh **Screen** sends `media.request`; the host captures a local PNG via ScreenCaptureKit and answers `media.signal` with a **stub SDP offer** (`webrtc_pc_pending`). Pixel bytes stay on the Mac until a real PeerConnection track is wired.
+Remote screen needs **Screen Recording** (and later **Accessibility** for input). Media path is **WebRTC** (not DO tunnels):
+
+1. nsh **Screen** sends sealed `media.request`
+2. Host probes ScreenCaptureKit, creates a `webrtc-rs` PeerConnection + DataChannel `screen`, and pushes a real SDP **offer** (+ ICE) as sealed `media.signal`
+3. nsh (web target) answers + exchanges ICE; JPEG frames ride the DataChannel as `{t:"jpeg",w,h,b64}` — pixels never enter the Durable Object
 
 ```bash
 cargo run --manifest-path apps/host-mac/Cargo.toml -- screen-spike
 # → /tmp/agents-host-spike.png
 ```
 
-If Screen Recording is denied, stderr includes the stable token `screen_recording_denied` and the process exits non-zero. Grant the permission to the terminal (or the installed host binary) in System Settings → Privacy & Security → Screen Recording.
+If Screen Recording is denied, stderr includes the stable token `screen_recording_denied` and `media.unavailable` carries `screen_recording_denied`. Grant the permission to the terminal (or the installed host binary) in System Settings → Privacy & Security → Screen Recording. A true video track (VP8/H264) is still next; this phase ships JPEG-over-DataChannel.
