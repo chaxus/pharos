@@ -18,6 +18,7 @@ import {
 } from "./lib/vnext";
 
 type Pending = { requestId: string; tool: string; summary: string } | null;
+type SessionRow = { sessionId: string; harness: string };
 
 function App() {
   const origin = signal("http://127.0.0.1:8787");
@@ -27,6 +28,8 @@ function App() {
   const log = signal<string[]>([]);
   const draft = signal("");
   const pending = signal<Pending>(null);
+  const sessions = signal<SessionRow[]>([]);
+  const activeSession = signal(SESSION_ID);
   let socket: WebSocket | null = null;
 
   const push = (line: string) => {
@@ -40,7 +43,16 @@ function App() {
       return;
     }
     if (frame.type === "session.ready") {
-      push(`ready · ${String((frame.payload as { harness?: string }).harness ?? "host")}`);
+      const payload = frame.payload as { sessionId?: string; harness?: string };
+      const sessionId = String(payload.sessionId ?? SESSION_ID);
+      const harness = String(payload.harness ?? "host");
+      sessions.update((rows) => {
+        const next = rows.filter((r) => r.sessionId !== sessionId);
+        next.push({ sessionId, harness });
+        return next;
+      });
+      activeSession.set(sessionId);
+      push(`ready · ${harness} · ${sessionId}`);
       return;
     }
     if (frame.type === "session.event") {
@@ -71,6 +83,7 @@ function App() {
       status.set("connecting…");
       socket?.close();
       pending.set(null);
+      sessions.set([]);
       socket = openVnextClient({
         origin: origin(),
         token: token() || undefined,
@@ -91,7 +104,8 @@ function App() {
   const send = () => {
     const text = draft().trim();
     if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
-    const envelope = sessionEnqueue(SESSION_ID, text);
+    const sid = activeSession();
+    const envelope = sessionEnqueue(sid, text);
     socket.send(JSON.stringify(envelope));
     push(`→ ${text}`);
     draft.set("");
@@ -100,14 +114,14 @@ function App() {
   const decide = (allow: boolean) => {
     const p = pending();
     if (!p || !socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(sessionDecide(SESSION_ID, p.requestId, allow)));
+    socket.send(JSON.stringify(sessionDecide(activeSession(), p.requestId, allow)));
     push(allow ? `→ allow ${p.tool}` : `→ deny ${p.tool}`);
     pending.set(null);
   };
 
   const stop = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(sessionStop(SESSION_ID)));
+    socket.send(JSON.stringify(sessionStop(activeSession())));
     push("→ stop");
     pending.set(null);
   };
@@ -131,11 +145,19 @@ function App() {
             socket = null;
             status.set("disconnected");
             pending.set(null);
+            sessions.set([]);
           }}
         />
       </View>
 
       <Text class="text-sm text-foreground">Status: {status()}</Text>
+
+      <View class="rounded-(--radius) border border-border p-2 gap-1">
+        <Text class="text-xs text-muted-foreground">Sessions</Text>
+        <If when={sessions().length === 0} else={<SessionList rows={sessions} active={activeSession} />}>
+          <Text class="text-sm text-muted-foreground">Waiting for session.ready from the host…</Text>
+        </If>
+      </View>
 
       <If when={pending() !== null}>
         <View class="rounded-(--radius) border border-border p-3 gap-2">
@@ -173,6 +195,30 @@ function LogLines(props: { rows: { (): string[] } }) {
   return (
     <Each of={props.rows()}>
       {(line) => <Text class="text-xs text-foreground font-mono">{line()}</Text>}
+    </Each>
+  );
+}
+
+function SessionList(props: {
+  rows: { (): SessionRow[] };
+  active: { (): string; set: (v: string) => void };
+}) {
+  return (
+    <Each of={props.rows()}>
+      {(row) => (
+        <View
+          onPress={() => props.active.set(row().sessionId)}
+          role="button"
+          class="flex-row justify-between py-1"
+        >
+          <Text class="text-sm text-foreground">
+            {row().harness} · {row().sessionId}
+          </Text>
+          <Text class="text-xs text-muted-foreground">
+            {props.active() === row().sessionId ? "active" : "select"}
+          </Text>
+        </View>
+      )}
     </Each>
   );
 }

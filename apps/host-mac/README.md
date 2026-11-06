@@ -30,6 +30,14 @@ cargo run --manifest-path apps/host-mac/Cargo.toml -- acp-smoke
 
 Real dsh: point the bridge `harness` at your DeepSeek Harness launch command (see `~/Desktop/deepseek-harness` and `~/.config/agents` harnesses). Do not commit API keys.
 
+## Pairing token
+
+```bash
+cargo run --manifest-path apps/host-mac/Cargo.toml -- pair
+# token=…  room=… (SHA-256 prefix; same as the Worker)
+# Then: session-run --token <token>  and paste the token into nsh.
+```
+
 ## Session loop (ACP events → nsh)
 
 Host a fake-ACP session and fan `session.event` frames to every client in the room. The phone sends `session.enqueue` / `session.decide`.
