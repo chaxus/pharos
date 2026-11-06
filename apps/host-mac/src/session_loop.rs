@@ -22,6 +22,28 @@ pub async fn run_session_loop(opts: SessionLoopOpts<'_>) -> Result<()> {
         .or_else(|| opts.harness.get("command").and_then(|v| v.as_str()))
         .unwrap_or("acp");
 
+    // Phase 1: plaintext control plane. AGENTS_REQUIRE_E2E=1 will refuse peers that
+    // also announce e2e:false once both sides speak vnext.hello.
+    let require_e2e = std::env::var("AGENTS_REQUIRE_E2E").ok().as_deref() == Some("1");
+    let device_e2e = false;
+    if require_e2e && !device_e2e {
+        bail!("AGENTS_REQUIRE_E2E=1 but this host build still speaks plaintext (e2e unimplemented)");
+    }
+    relay
+        .send_text(
+            &json!({
+                "v": 1,
+                "type": "vnext.hello",
+                "payload": {
+                    "role": "device",
+                    "e2e": device_e2e,
+                    "features": ["session.enqueue", "session.decide", "session.stop", "session.event"]
+                }
+            })
+            .to_string(),
+        )
+        .await?;
+
     // Announce ready so the phone knows a device is hosting.
     relay
         .send_text(
@@ -97,6 +119,16 @@ async fn handle_client_frame(bridge: &mut AcpBridge, text: &str) -> Result<()> {
         }
         Some("session.stop") => {
             bridge.send(json!({ "op": "stop" })).await?;
+        }
+        Some("vnext.hello") => {
+            let peer_e2e = v
+                .pointer("/payload/e2e")
+                .and_then(|p| p.as_bool())
+                .unwrap_or(false);
+            let require_e2e = std::env::var("AGENTS_REQUIRE_E2E").ok().as_deref() == Some("1");
+            if require_e2e && !peer_e2e {
+                bail!("peer announced e2e=false while AGENTS_REQUIRE_E2E=1");
+            }
         }
         _ => {}
     }
