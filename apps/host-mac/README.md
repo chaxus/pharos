@@ -34,9 +34,12 @@ Real dsh: point the bridge `harness` at your DeepSeek Harness launch command (se
 
 ```bash
 cargo run --manifest-path apps/host-mac/Cargo.toml -- pair
-# token=…  room=… (SHA-256 prefix; same as the Worker)
-# Then: session-run --token <token>  and paste the token into nsh.
+# token=…  room=… (SHA-256 prefix)
+# session-run --token <token>  connects with room=<hash> and seals frames with the token.
+# Paste the same token into nsh — it is the E2E key and never goes on the WS query string.
 ```
+
+Control-plane frames after `vnext.hello` are `vnext.sealed` (AES-256-GCM). Echo smoke without a pairing token derives the key from `AGENTS_KEY` (the Worker also has that key — use a pairing token for E2E against the relay).
 
 ## Session loop (ACP events → nsh)
 
