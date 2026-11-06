@@ -78,6 +78,18 @@ function App() {
       push(`screen · ${reason}`);
       return;
     }
+    if (frame.type === "media.signal") {
+      const signal = (frame.payload as { signal?: Record<string, unknown> }).signal ?? {};
+      const capture = signal.capture as { width?: number; height?: number; ok?: boolean } | undefined;
+      if (capture?.ok) {
+        mediaNote.set(`capture ${capture.width}x${capture.height} · PeerConnection pending`);
+        push(`screen · capture ok ${capture.width}x${capture.height} (stub offer)`);
+      } else {
+        mediaNote.set(String(signal.status ?? signal.kind ?? "signal"));
+        push(`screen · ${String(signal.kind ?? "signal")}`);
+      }
+      return;
+    }
     if (frame.type === "session.event") {
       const event = (frame.payload as { event?: Record<string, unknown> }).event;
       if (event && event.kind === "permission") {

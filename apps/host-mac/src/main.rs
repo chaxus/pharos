@@ -117,8 +117,8 @@ async fn main() -> Result<()> {
         }
         Commands::AcpSmoke { fixture, cwd } => acp_smoke(fixture, cwd).await,
         Commands::ScreenSpike { out } => {
-            screen_spike::capture_png(&out)?;
-            println!("wrote {}", out.display());
+            let info = screen_spike::capture_png(&out)?;
+            println!("wrote {} ({}x{})", out.display(), info.width, info.height);
             Ok(())
         }
         Commands::Pair { bytes } => {
