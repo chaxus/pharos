@@ -13,6 +13,7 @@ import {
   mediaRequest,
   openVnextClient,
   parseVnextFrame,
+  sendEnvelope,
   sessionDecide,
   sessionEnqueue,
   sessionStop,
@@ -35,6 +36,12 @@ function App() {
   const plane = signal("—");
   const mediaNote = signal("");
   let socket: WebSocket | null = null;
+  let e2eSecret = "";
+
+  const sendApp = async (envelope: { v: number; type: string; payload: unknown }) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN || !e2eSecret) return;
+    await sendEnvelope(socket, e2eSecret, envelope);
+  };
 
   const push = (line: string) => {
     log.update((rows) => [...rows.slice(-80), line]);
@@ -48,7 +55,7 @@ function App() {
     }
     if (frame.type === "vnext.hello") {
       const e2e = Boolean((frame.payload as { e2e?: boolean }).e2e);
-      plane.set(e2e ? "E2E" : "plaintext (Phase 1 stub)");
+      plane.set(e2e ? "E2E (AES-256-GCM)" : "plaintext");
       push(`hello · ${e2e ? "e2e" : "plaintext"}`);
       return;
     }
@@ -104,12 +111,17 @@ function App() {
       sessions.set([]);
       plane.set("—");
       mediaNote.set("");
+      // Pairing token is the E2E secret; echo smoke falls back to the login key
+      // (Worker also has that key — true E2E against the relay needs a pairing token).
+      e2eSecret = (token().trim() || key().trim());
+      if (!e2eSecret) throw new Error("key or pairing token required for E2E");
       socket = openVnextClient({
         origin: origin(),
         token: token() || undefined,
+        e2eSecret,
         onOpen: () => {
           status.set("connected");
-          socket?.send(JSON.stringify(clientHello(false)));
+          void sendEnvelope(socket!, e2eSecret, clientHello(true));
         },
         onClose: () => status.set("disconnected"),
         onError: (err) => {
@@ -128,7 +140,7 @@ function App() {
     if (pending()) return;
     const text = draft().trim();
     if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(sessionEnqueue(activeSession(), text)));
+    void sendApp(sessionEnqueue(activeSession(), text));
     push(`→ ${text}`);
     draft.set("");
   };
@@ -136,14 +148,14 @@ function App() {
   const decide = (allow: boolean) => {
     const p = pending();
     if (!p || !socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(sessionDecide(activeSession(), p.requestId, allow)));
+    void sendApp(sessionDecide(activeSession(), p.requestId, allow));
     push(allow ? `✓ Allowed · ${p.summary || p.tool}` : `✕ Denied · ${p.summary || p.tool}`);
     pending.set(null);
   };
 
   const stop = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(sessionStop(activeSession())));
+    void sendApp(sessionStop(activeSession()));
     push("→ stop");
     pending.set(null);
   };
@@ -151,7 +163,7 @@ function App() {
   const requestScreen = () => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     mediaNote.set("requesting…");
-    socket.send(JSON.stringify(mediaRequest(activeSession())));
+    void sendApp(mediaRequest(activeSession()));
     push("→ media.request");
   };
 

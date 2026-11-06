@@ -165,7 +165,7 @@ nsh ──WSS──► CF DO ◄──outbound WSS── Rust host
 ```
 
 - 配对码 / QR；建议 routing token 哈希路由。
-- 默认目标 E2E；中继不落盘明文业务。Phase 1 先发 `vnext.hello`（`e2e: false`）作明文 stub；`AGENTS_REQUIRE_E2E=1` 时拒绝明文对端（实现完成前本机也会自拒）。
+- 默认 E2E：`vnext.hello` 明文协商后，业务帧为 `vnext.sealed`（AES-256-GCM，HKDF 自 pairing token；echo 烟测可退回 `AGENTS_KEY`）。连接用 `room=<sha256(token)[:32]>`，原始 token 不上 WS query。`AGENTS_REQUIRE_E2E=1` 拒绝 `e2e:false` 对端。
 - Hibernation 必开。
 - 部署方 CF 站点可访问 → **不为一期做自建中继**；保留 `relayUrl`。
 - Phase 0/1 会话帧（中继按 role 定向转发，不解释正文）：`session.ready` / `session.event`（device→client）、`session.enqueue` / `session.decide` / `session.stop`（client→device）。类型在 `packages/protocol/src/vnext.ts`；host 入口 `agents-host session-run`。
@@ -349,4 +349,4 @@ Rust host
 1. ~~确认本篇~~（已确认）。  
 2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
 3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
-4. **Phase 1→2**：审批已接管 composer；`media.request` / `media.unavailable(webrtc_not_ready)` 骨架已通。下一步真 E2E 与 WebRTC PeerConnection（像素仍不走 DO）。
+4. **Phase 1→2**：审批接管 composer、控制面 E2E（`vnext.sealed`）、`media.request` stub 已通。下一步 WebRTC PeerConnection（像素仍不走 DO）。

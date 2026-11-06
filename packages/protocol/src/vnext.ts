@@ -16,13 +16,20 @@ export type VNextEnvelope = {
 };
 
 /**
- * Peer capability hello. Phase 1 still ships `e2e: false` (shared-key rooms, plaintext
- * frames). When `AGENTS_REQUIRE_E2E=1`, a peer that announces `e2e: false` is refused.
+ * Peer capability hello (always cleartext). When `e2e: true`, subsequent application
+ * frames are `vnext.sealed` (AES-256-GCM). `AGENTS_REQUIRE_E2E=1` refuses `e2e: false`.
  */
 export type VNextHello = {
   v: typeof VNEXT_PROTOCOL_VERSION;
   type: 'vnext.hello';
   payload: { role: 'device' | 'client'; e2e: boolean; features: string[] };
+};
+
+/** Encrypted application frame. Inner plaintext is a normal vNext envelope JSON. */
+export type VNextSealed = {
+  v: typeof VNEXT_PROTOCOL_VERSION;
+  type: 'vnext.sealed';
+  payload: { alg: 'AES-256-GCM'; nonce: string; ciphertext: string };
 };
 
 /** Device → clients: host is ready to take enqueue/decide. */
