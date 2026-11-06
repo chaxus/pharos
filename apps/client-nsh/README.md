@@ -22,4 +22,4 @@ Against a local relay:
 2. `cargo run --manifest-path apps/host-mac/Cargo.toml -- session-run` (same `AGENTS_KEY`)
 3. `nsh run apps/client-nsh --target web` — Connect, send a prompt
 
-The shell sends `session.enqueue` / `session.decide` / `session.stop`; the host fans `session.event` (Allow/Deny on `permission`).
+The shell sends `session.enqueue` / `session.decide` / `session.stop` / `media.request`. Pending approvals **replace** the composer (same as the ranui console). Screen requests get `media.unavailable` until WebRTC lands.

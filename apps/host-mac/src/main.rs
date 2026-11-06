@@ -2,6 +2,7 @@
 
 mod acp_bridge;
 mod config;
+mod media;
 mod pair;
 mod relay;
 mod screen_spike;

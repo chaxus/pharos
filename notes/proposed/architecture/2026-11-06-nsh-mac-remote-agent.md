@@ -349,4 +349,4 @@ Rust host
 1. ~~确认本篇~~（已确认）。  
 2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
 3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
-4. **Phase 1 进行中**：role fan-out、`session.stop`、`--harness dsh`、`pair`、Sessions 列表、`vnext.hello` 明文 stub 已落地；下一步审批 UX 对齐现控制台 + 真 E2E + WebRTC 媒体骨架。
+4. **Phase 1→2**：审批已接管 composer；`media.request` / `media.unavailable(webrtc_not_ready)` 骨架已通。下一步真 E2E 与 WebRTC PeerConnection（像素仍不走 DO）。

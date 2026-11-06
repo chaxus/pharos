@@ -95,9 +95,13 @@ export function clientHello(e2e = false) {
     payload: {
       role: "client" as const,
       e2e,
-      features: ["session.enqueue", "session.decide", "session.stop"],
+      features: ["session.enqueue", "session.decide", "session.stop", "media.request"],
     },
   };
+}
+
+export function mediaRequest(sessionId: string) {
+  return { v: 1 as const, type: "media.request" as const, payload: { sessionId } };
 }
 
 /** One-line summary of a SessionEvent-shaped object for the log pane. */
