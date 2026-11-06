@@ -11,7 +11,8 @@
  * config.ts, the launchd service in daemon.ts, device pairing in login.ts, and the preview
  * tunnel in tunnel.ts — each reachable without opening a socket.
  */
-import { hostname } from 'node:os';
+import { hostname, homedir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import {
   CONTROL_VERSION,
@@ -163,15 +164,31 @@ function resolveHarness(name: string | undefined): AcpHarness | null {
   return harness;
 }
 
+/**
+ * Expand a leading `~` to this device's home directory.
+ *
+ * The dispatch cwd is free-typed on the phone, and `~/Desktop/agents` is the obvious thing
+ * to type. `spawn()` does no shell expansion, so a literal `~` reaches the OS as a directory
+ * named "~" and the SDK subprocess dies with ENOENT. Only the device knows its own HOME, so
+ * the expansion belongs here, not in the browser. Idempotent: an already-absolute path is
+ * returned unchanged, so this is safe to run again on a revived session's stored cwd.
+ */
+function expandHome(p: string): string {
+  if (p === '~') return homedir();
+  if (p.startsWith('~/')) return join(homedir(), p.slice(2));
+  return p;
+}
+
 /** Build a session host — used both for new sessions and for reviving old ones. */
 function makeHost(
   sessionId: string,
-  cwd: string,
+  cwdInput: string,
   initialSdkSessionId?: string,
   profile?: string,
   harnessName?: string,
   revived = false,
 ): Host {
+  const cwd = expandHome(cwdInput);
   const harness = resolveHarness(harnessName);
   if (harness) {
     const acp = new AcpSessionHost({
@@ -294,19 +311,22 @@ function failSession(sessionId: string, cwd: string, detail: string): void {
 async function handle(msg: RelayToCli): Promise<void> {
   switch (msg.t) {
     case 'task.new': {
+      // Canonicalise the free-typed path once, so the stored session, the logs and the
+      // revive-from-disk path all agree on an absolute cwd (the phone may send `~/…`).
+      const cwd = expandHome(msg.cwd);
       try {
         // Resolve before recording anything: a bad profile must not leave a half-created
         // session behind that the phone can keep messaging.
-        const host = makeHost(msg.sessionId, msg.cwd, undefined, msg.profile, msg.harness);
+        const host = makeHost(msg.sessionId, cwd, undefined, msg.profile, msg.harness);
         sessStore[msg.sessionId] = {
-          cwd: msg.cwd,
+          cwd,
           updatedAt: Date.now(),
           profile: msg.profile,
           harness: msg.harness,
         };
         saveSessStore();
         console.log(
-          `New task [${msg.sessionId.slice(0, 8)}] ${msg.cwd}` +
+          `New task [${msg.sessionId.slice(0, 8)}] ${cwd}` +
             (msg.harness ? ` (harness ${msg.harness})` : '') +
             (msg.profile ? ` (profile ${msg.profile})` : '') +
             `: ${msg.prompt.slice(0, 60)}`,
@@ -314,7 +334,7 @@ async function handle(msg: RelayToCli): Promise<void> {
         host.enqueue(msg.prompt);
       } catch (e) {
         sessions.delete(msg.sessionId);
-        failSession(msg.sessionId, msg.cwd, e instanceof Error ? e.message : String(e));
+        failSession(msg.sessionId, cwd, e instanceof Error ? e.message : String(e));
       }
       break;
     }
