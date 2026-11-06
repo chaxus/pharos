@@ -2,6 +2,7 @@ import { expect, test } from "nsh/test";
 import {
   clientHello,
   formatSessionFrame,
+  mediaRequest,
   parseVnextFrame,
   sessionDecide,
   sessionEnqueue,
@@ -32,6 +33,7 @@ test("enqueue and decide helpers", () => {
     payload: { sessionId: "live" },
   });
   expect(clientHello().payload.e2e).toBe(false);
+  expect(mediaRequest("live").type).toBe("media.request");
 });
 
 test("formatSessionFrame summarizes kinds", () => {
