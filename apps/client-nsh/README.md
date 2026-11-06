@@ -22,4 +22,4 @@ Against a local relay:
 2. `cargo run --manifest-path apps/host-mac/Cargo.toml -- session-run` (same `AGENTS_KEY`)
 3. `nsh run apps/client-nsh --target web` — Connect, send a prompt
 
-The shell sends sealed `session.*` / `media.request` (AES-256-GCM). Pending approvals **replace** the composer. Pairing token is the E2E key (WS uses `room=<hash>` only). Screen → host captures locally and returns a stub SDP `media.signal` (`webrtc_pc_pending`); real PeerConnection is next.
+The shell sends sealed `session.*` / `media.request` / `media.signal` (AES-256-GCM). Pending approvals **replace** the composer. Pairing token is the E2E key (WS uses `room=<hash>` only). **Screen** (web target): accept host SDP offer, exchange ICE, render JPEG frames from DataChannel `screen`. Native targets without `RTCPeerConnection` surface a clear status instead of hanging.
