@@ -6,8 +6,14 @@ use std::path::Path;
 /// Stable stderr token when Screen Recording is missing or capture is refused.
 pub const SCREEN_RECORDING_DENIED: &str = "screen_recording_denied";
 
+#[derive(Debug, Clone, Copy)]
+pub struct CaptureInfo {
+    pub width: u32,
+    pub height: u32,
+}
+
 #[cfg(target_os = "macos")]
-pub fn capture_png(path: &Path) -> Result<()> {
+pub fn capture_png(path: &Path) -> Result<CaptureInfo> {
     use screencapturekit::prelude::*;
     use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
 
@@ -43,20 +49,21 @@ pub fn capture_png(path: &Path) -> Result<()> {
     })?;
 
     let rgba = image.rgba_data().context("rgba_data")?;
+    let w = image.width() as u32;
+    let h = image.height() as u32;
     let file = std::fs::File::create(path).with_context(|| format!("create {}", path.display()))?;
-    let mut encoder = png::Encoder::new(
-        std::io::BufWriter::new(file),
-        image.width() as u32,
-        image.height() as u32,
-    );
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w, h);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header()?;
     writer.write_image_data(&rgba)?;
-    Ok(())
+    Ok(CaptureInfo {
+        width: w,
+        height: h,
+    })
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn capture_png(_path: &Path) -> Result<()> {
+pub fn capture_png(_path: &Path) -> Result<CaptureInfo> {
     anyhow::bail!("screen-spike is macOS-only");
 }
