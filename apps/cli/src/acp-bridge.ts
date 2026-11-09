@@ -26,10 +26,7 @@ export type BridgeIn =
   | { op: 'stop' }
   | { op: 'dispose' };
 
-export type BridgeOut =
-  | { op: 'ready' }
-  | { op: 'event'; event: SessionEvent }
-  | { op: 'error'; message: string };
+export type BridgeOut = { op: 'ready' } | { op: 'event'; event: SessionEvent } | { op: 'error'; message: string };
 
 function write(msg: BridgeOut): void {
   process.stdout.write(`${JSON.stringify(msg)}\n`);

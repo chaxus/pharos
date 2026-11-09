@@ -88,11 +88,7 @@ export type VNextMediaSignal = {
   payload: { sessionId: string; signal: unknown };
 };
 
-export function helloEnvelope(
-  role: 'device' | 'client',
-  e2e: boolean,
-  features: string[] = [],
-): VNextHello {
+export function helloEnvelope(role: 'device' | 'client', e2e: boolean, features: string[] = []): VNextHello {
   return { v: VNEXT_PROTOCOL_VERSION, type: 'vnext.hello', payload: { role, e2e, features } };
 }
 
@@ -110,11 +106,7 @@ export function sessionEnqueueEnvelope(sessionId: string, prompt: string): VNext
   return { v: VNEXT_PROTOCOL_VERSION, type: 'session.enqueue', payload: { sessionId, prompt } };
 }
 
-export function sessionDecideEnvelope(
-  sessionId: string,
-  requestId: string,
-  allow: boolean,
-): VNextSessionDecide {
+export function sessionDecideEnvelope(sessionId: string, requestId: string, allow: boolean): VNextSessionDecide {
   return { v: VNEXT_PROTOCOL_VERSION, type: 'session.decide', payload: { sessionId, requestId, allow } };
 }
 
@@ -126,10 +118,7 @@ export function mediaRequestEnvelope(sessionId: string): VNextMediaRequest {
   return { v: VNEXT_PROTOCOL_VERSION, type: 'media.request', payload: { sessionId } };
 }
 
-export function mediaUnavailableEnvelope(
-  sessionId: string,
-  reason: string,
-): VNextMediaUnavailable {
+export function mediaUnavailableEnvelope(sessionId: string, reason: string): VNextMediaUnavailable {
   return { v: VNEXT_PROTOCOL_VERSION, type: 'media.unavailable', payload: { sessionId, reason } };
 }
 

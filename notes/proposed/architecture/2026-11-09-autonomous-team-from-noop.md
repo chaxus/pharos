@@ -118,7 +118,7 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 
 | 刀          | 交付                                                                                                                     | 采用来源                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                         | noop 语义 / agents 仓库形状 |
+| 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                          | noop 语义 / agents 仓库形状 |
 | 1（本变更） | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
 | 2           | primary daemon：routines、shadow judge、提案批、medic                                                                    | noop                        |
 | 3           | DO task lease、Web Push 内答题、budget 计量；magpie 式读历史 consent / 作用域 key                                        | agents 承载 + noop/magpie   |
