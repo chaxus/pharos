@@ -8,7 +8,14 @@
  *
  * Pure functions of their inputs, so they can be checked without a store or a socket.
  */
-import type { ChoiceRequest, PermissionRequest, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
+import type {
+  ChoiceRequest,
+  DeviceSummary,
+  PermissionRequest,
+  SessionEvent,
+  SessionSummary,
+  UsageRecord,
+} from '@alixex/agents-protocol';
 
 /** One entry in the session feed. `k` is a monotonic key for `For`. */
 export interface FeedItem {
@@ -117,4 +124,43 @@ export function queuedIn(items: readonly FeedItem[], working: WorkingMode): stri
     .filter((item) => item.ev.kind === 'user')
     .map((item) => (item.ev.kind === 'user' ? item.ev.text : ''));
   return working === null ? outstanding : outstanding.slice(1);
+}
+
+/** Why a waiting session is parked — drives the board inbox badge. */
+export type NeedsYouKind = 'choice' | 'approval' | 'waiting';
+
+export interface NeedsYouItem {
+  deviceId: string;
+  deviceName: string;
+  session: SessionSummary;
+  kind: NeedsYouKind;
+}
+
+/** Prefer a choice card label when the relay recorded one; else a tool approval. */
+export function needsYouKind(s: SessionSummary): NeedsYouKind {
+  if (s.pendingChoice) return 'choice';
+  if (s.pending) return 'approval';
+  return 'waiting';
+}
+
+/**
+ * Cross-device inbox of sessions parked on you — noop's "answer when it asks"
+ * surface, before a full fleet home exists.
+ *
+ * Newest first so the thing that just stopped is at the top of a phone screen.
+ */
+export function needsYouInbox(devices: readonly DeviceSummary[]): NeedsYouItem[] {
+  const items: NeedsYouItem[] = [];
+  for (const d of devices) {
+    for (const s of d.sessions) {
+      if (s.status !== 'waiting') continue;
+      items.push({
+        deviceId: d.id,
+        deviceName: d.name,
+        session: s,
+        kind: needsYouKind(s),
+      });
+    }
+  }
+  return items.toSorted((a, b) => b.session.updatedAt - a.session.updatedAt);
 }

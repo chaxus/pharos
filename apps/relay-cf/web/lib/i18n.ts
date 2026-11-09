@@ -64,6 +64,10 @@ const en = {
   'board.noDevice': 'No devices yet. Run the CLI once on each machine to connect it.',
   'board.noSession': 'No sessions',
   'board.needApproval': 'Needs you',
+  'board.inboxTitle': 'Needs you',
+  'board.inboxCount': '{n}',
+  'board.kindChoice': 'Decision',
+  'board.kindApproval': 'Approval',
   'session.untitled': '(session)',
 
   // Session status
@@ -218,6 +222,10 @@ const zhCN: Record<MsgKey, string> = {
   'board.noDevice': '还没有设备。在每台 Mac 上跑一次 CLI 即可接入。',
   'board.noSession': '暂无会话',
   'board.needApproval': '需要你',
+  'board.inboxTitle': '需要你',
+  'board.inboxCount': '{n}',
+  'board.kindChoice': '决策',
+  'board.kindApproval': '批准',
   'session.untitled': '(会话)',
 
   // Session status
