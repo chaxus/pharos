@@ -34,11 +34,7 @@ export class VNextEcho extends DurableObject {
     const from = attachment?.role;
     // Device events go to phones; phone enqueue/decide go to the host — never peer-to-peer.
     const targets =
-      from === 'device'
-        ? this.ctx.getWebSockets('client')
-        : from === 'client'
-          ? this.ctx.getWebSockets('device')
-          : [];
+      from === 'device' ? this.ctx.getWebSockets('client') : from === 'client' ? this.ctx.getWebSockets('device') : [];
     for (const peer of targets) {
       if (peer === ws) continue;
       try {

@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "catalog:",
+    "@alixex/agents-fleet": "workspace:*",
     "@alixex/agents-protocol": "workspace:*",
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "ranuts": "catalog:",

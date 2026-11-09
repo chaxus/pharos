@@ -230,6 +230,28 @@
   gap: var(--ran-space-2);
   justify-content: flex-end;
 }
+.approval.choice {
+  border-top-color: var(--ran-color-primary);
+  background: var(--ran-color-fill-secondary);
+}
+.choice-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ran-space-2);
+  margin-bottom: var(--ran-space-3);
+}
+.choice-options .choice-opt {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  min-height: var(--ran-control-height, 2rem);
+}
+.choice-options .choice-opt.recommended {
+  outline: 2px solid var(--ran-color-primary);
+  outline-offset: 1px;
+  font-weight: 600;
+}
 .composer.hidden,
 .slash-bar.hidden {
   display: none;

@@ -8,7 +8,14 @@
  *
  * Pure functions of their inputs, so they can be checked without a store or a socket.
  */
-import type { PermissionRequest, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
+import type {
+  ChoiceRequest,
+  DeviceSummary,
+  PermissionRequest,
+  SessionEvent,
+  SessionSummary,
+  UsageRecord,
+} from '@alixex/agents-protocol';
 
 /** One entry in the session feed. `k` is a monotonic key for `For`. */
 export interface FeedItem {
@@ -17,7 +24,19 @@ export interface FeedItem {
 }
 
 /** What the status bar above the composer is showing. */
-export type WorkingMode = 'sent' | 'run' | 'perm' | 'offline' | null;
+export type WorkingMode = 'sent' | 'run' | 'perm' | 'choice' | 'offline' | null;
+
+/**
+ * Map a session row's status onto the composer status bar.
+ *
+ * `waiting` covers both tool approvals and fleet choice cards; prefer the choice
+ * label when `pendingChoice` is set so the bar matches the card above the input.
+ */
+export function workingFromSession(status: string, pendingChoice?: ChoiceRequest | null): WorkingMode {
+  if (status === 'running') return 'run';
+  if (status === 'waiting') return pendingChoice ? 'choice' : 'perm';
+  return null;
+}
 
 /** Token totals folded from every usage event in the open session. */
 export interface SessionStats {
@@ -68,6 +87,24 @@ export function pendingApprovalIn(
 }
 
 /**
+ * The choice card the composer is standing in for, or null.
+ *
+ * Tool approvals win the composer when both somehow appear.
+ */
+export function pendingChoiceIn(
+  items: readonly FeedItem[],
+  answered: Record<string, string>,
+  decided: Record<string, boolean> = {},
+): ChoiceRequest | null {
+  if (pendingApprovalIn(items, decided)) return null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const ev = items[i]?.ev;
+    if (ev?.kind === 'choice' && answered[ev.req.choiceId] === undefined) return ev.req;
+  }
+  return null;
+}
+
+/**
  * Messages sent but not yet taken up by the agent.
  *
  * A turn ends with a result, so user messages after the last one are still outstanding. While
@@ -87,4 +124,76 @@ export function queuedIn(items: readonly FeedItem[], working: WorkingMode): stri
     .filter((item) => item.ev.kind === 'user')
     .map((item) => (item.ev.kind === 'user' ? item.ev.text : ''));
   return working === null ? outstanding : outstanding.slice(1);
+}
+
+/** Why a waiting session is parked — drives the board inbox badge. */
+export type NeedsYouKind = 'choice' | 'approval' | 'waiting';
+
+export interface NeedsYouItem {
+  deviceId: string;
+  deviceName: string;
+  session: SessionSummary;
+  kind: NeedsYouKind;
+}
+
+/** Prefer a choice card label when the relay recorded one; else a tool approval. */
+export function needsYouKind(s: SessionSummary): NeedsYouKind {
+  if (s.pendingChoice) return 'choice';
+  if (s.pending) return 'approval';
+  return 'waiting';
+}
+
+/**
+ * Leading letter/number of an option or recommendation (`B: wait` → `B`).
+ * Same shape the device scores with `@alixex/agents-fleet`'s `choice()`.
+ */
+export function optionKey(s: string | undefined): string {
+  const t = (s ?? '').trim();
+  const m = t.match(/^([A-Za-z]|\d+(?:\s*[,，]\s*\d+)*)(?=$|[\s:：.)、,，])/);
+  return m ? m[1]!.replace(/\s/g, '').replace(/，/g, ',').toUpperCase() : t.toLowerCase();
+}
+
+/** True when this option is the card's recommendation (letter match, not full string). */
+export function isRecommendedOption(option: string, recommendation?: string): boolean {
+  if (!recommendation) return false;
+  return optionKey(option) === optionKey(recommendation);
+}
+
+/** Clear pending approval/choice on one session row (optimistic inbox dismiss). */
+export function withSessionRunning(
+  devices: readonly DeviceSummary[],
+  deviceId: string,
+  sessionId: string,
+): DeviceSummary[] {
+  return devices.map((d) => {
+    if (d.id !== deviceId) return d;
+    return {
+      ...d,
+      sessions: d.sessions.map((s) =>
+        s.sessionId === sessionId ? { ...s, status: 'running' as const, pending: null, pendingChoice: null } : s,
+      ),
+    };
+  });
+}
+
+/**
+ * Cross-device inbox of sessions parked on you — noop's "answer when it asks"
+ * surface, before a full fleet home exists.
+ *
+ * Newest first so the thing that just stopped is at the top of a phone screen.
+ */
+export function needsYouInbox(devices: readonly DeviceSummary[]): NeedsYouItem[] {
+  const items: NeedsYouItem[] = [];
+  for (const d of devices) {
+    for (const s of d.sessions) {
+      if (s.status !== 'waiting') continue;
+      items.push({
+        deviceId: d.id,
+        deviceName: d.name,
+        session: s,
+        kind: needsYouKind(s),
+      });
+    }
+  }
+  return items.toSorted((a, b) => b.session.updatedAt - a.session.updatedAt);
 }

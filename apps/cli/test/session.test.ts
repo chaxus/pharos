@@ -317,16 +317,53 @@ describe('权限转发', () => {
     host.enqueue('go');
     const t = await waitForTurn(1);
 
-    const decision = t.askPermission('Bash', { command: 'rm -rf /' });
+    // Non-gated: ordinary Bash still uses the binary permission card.
+    const decision = t.askPermission('Bash', { command: 'ls /tmp' });
     await tick();
 
     const perm = events.find((e) => e.kind === 'permission');
-    expect(perm?.kind === 'permission' && perm.req.summary).toBe('rm -rf /');
+    expect(perm?.kind === 'permission' && perm.req.summary).toBe('ls /tmp');
     if (perm?.kind !== 'permission') throw new Error('没有权限事件');
 
     host.decide(perm.req.requestId, true);
     expect((await decision).behavior).toBe('allow');
     expect(events.some((e) => e.kind === 'decision' && e.allow === true)).toBe(true);
+    t.finish();
+  });
+
+  it('不可逆 Bash 走选择卡,选 A 放行并解锁本会话的 gate', async () => {
+    const events: SessionEvent[] = [];
+    const host = makeHost(events);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+
+    const decision = t.askPermission('Bash', { command: 'gh pr merge 12 --squash' });
+    await tick();
+
+    const card = events.find((e) => e.kind === 'choice');
+    expect(card?.kind).toBe('choice');
+    if (card?.kind !== 'choice') throw new Error('没有选择卡');
+    host.answerChoice(card.req.choiceId, 'A: Allow once');
+    expect((await decision).behavior).toBe('allow');
+    expect(events.some((e) => e.kind === 'choiceAnswer' && !e.ignored)).toBe(true);
+    t.finish();
+  });
+
+  it('不可逆 Bash 选 B 拒绝,且不发 permission 事件', async () => {
+    const events: SessionEvent[] = [];
+    const host = makeHost(events);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+
+    const decision = t.askPermission('Bash', { command: 'git push --force origin main' });
+    await tick();
+
+    const card = events.find((e) => e.kind === 'choice');
+    expect(card?.kind).toBe('choice');
+    if (card?.kind !== 'choice') throw new Error('没有选择卡');
+    host.answerChoice(card.req.choiceId, 'B: Deny');
+    expect((await decision).behavior).toBe('deny');
+    expect(events.some((e) => e.kind === 'permission')).toBe(false);
     t.finish();
   });
 

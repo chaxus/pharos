@@ -28,6 +28,9 @@ const en = {
   'action.allow': 'Allow',
   'action.deny': 'Deny',
   'action.voice': '🎤 Voice input',
+  'choice.ignore': 'Skip',
+  'choice.recommended': 'Recommended: {rec}',
+  'choice.recommendedShort': 'Recommended',
 
   // Login
   'login.label': 'Access key (the AGENTS_KEY you set when deploying)',
@@ -61,12 +64,16 @@ const en = {
   // Board
   'board.noDevice': 'No devices yet. Run the CLI once on each machine to connect it.',
   'board.noSession': 'No sessions',
-  'board.needApproval': 'Needs approval',
+  'board.needApproval': 'Needs you',
+  'board.inboxTitle': 'Needs you',
+  'board.inboxCount': '{n}',
+  'board.kindChoice': 'Decision',
+  'board.kindApproval': 'Approval',
   'session.untitled': '(session)',
 
   // Session status
   'status.running': 'Running',
-  'status.waiting': 'Awaiting approval',
+  'status.waiting': 'Needs you',
   'status.done': 'Done',
   'status.error': 'Error',
   'status.interrupted': 'Stopped',
@@ -75,6 +82,7 @@ const en = {
   'working.sent': 'Sent, waiting for the device…',
   'working.run': 'Working…',
   'working.perm': 'Waiting for your approval (see the card above)',
+  'working.choice': 'Waiting for your decision (see the card above)',
   'working.offline': 'Disconnected, reconnecting…',
 
   // Session feed
@@ -89,6 +97,8 @@ const en = {
   'task.harnessDefault': 'Claude Code',
   'feed.thinking': 'Thinking',
   'feed.permWaiting': 'Waiting on you: {tool}',
+  'feed.choiceWaiting': 'Waiting on you: {question}',
+  'feed.choiceAnswered': 'Decision answered · {question}',
   // The approval takes over the composer; see views/session.ts for why.
   'approval.headline': 'Approve {tool}?',
   'plan.title': 'Plan',
@@ -108,6 +118,7 @@ const en = {
   'task.dirLabel': 'Project directory',
   'task.dirPick': 'Pick a directory',
   'task.dirPlaceholder': 'Absolute path, e.g. /Users/me/dev/my-project',
+  'task.dirOther': 'Or type another absolute path',
   'task.profileLabel': 'Provider',
   'task.profileDefault': "This machine's default",
   'task.promptLabel': 'What to do',
@@ -178,6 +189,9 @@ const zhCN: Record<MsgKey, string> = {
   'action.allow': '允许',
   'action.deny': '拒绝',
   'action.voice': '🎤 语音输入',
+  'choice.ignore': '跳过',
+  'choice.recommended': '建议：{rec}',
+  'choice.recommendedShort': '建议',
 
   // Login
   'login.label': '访问密钥（部署时设置的 AGENTS_KEY）',
@@ -210,12 +224,16 @@ const zhCN: Record<MsgKey, string> = {
   // Board
   'board.noDevice': '还没有设备。在每台 Mac 上跑一次 CLI 即可接入。',
   'board.noSession': '暂无会话',
-  'board.needApproval': '需批准',
+  'board.needApproval': '需要你',
+  'board.inboxTitle': '需要你',
+  'board.inboxCount': '{n}',
+  'board.kindChoice': '决策',
+  'board.kindApproval': '批准',
   'session.untitled': '(会话)',
 
   // Session status
   'status.running': '运行中',
-  'status.waiting': '等批准',
+  'status.waiting': '需要你',
   'status.done': '完成',
   'status.error': '出错',
   'status.interrupted': '已停止',
@@ -224,6 +242,7 @@ const zhCN: Record<MsgKey, string> = {
   'working.sent': '已发送，等待设备响应…',
   'working.run': '正在执行…',
   'working.perm': '等待你批准（见上方卡片）',
+  'working.choice': '等待你决策（见上方卡片）',
   'working.offline': '连接断开，重连中…',
 
   // Session feed
@@ -238,6 +257,8 @@ const zhCN: Record<MsgKey, string> = {
   'task.harnessDefault': 'Claude Code',
   'feed.thinking': '思考中',
   'feed.permWaiting': '等你决定：{tool}',
+  'feed.choiceWaiting': '等你决定：{question}',
+  'feed.choiceAnswered': '已决策 · {question}',
   'approval.headline': '允许使用 {tool}？',
   'plan.title': '计划',
   'plan.completed': '{n} 已完成',
@@ -256,6 +277,7 @@ const zhCN: Record<MsgKey, string> = {
   'task.dirLabel': '项目目录',
   'task.dirPick': '选择目录',
   'task.dirPlaceholder': '绝对路径，如 /Users/me/dev/my-project',
+  'task.dirOther': '或输入其它绝对路径',
   'task.profileLabel': '模型来源',
   'task.profileDefault': '本机默认',
   'task.promptLabel': '要做什么',

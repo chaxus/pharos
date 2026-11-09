@@ -14,25 +14,25 @@ Status: proposed
 
 在手机上操作自己的电脑，完成**开发任务的派发、观察、审批与必要时的整桌操控**。体验对标分层（**只作产品参照，不引入其运行时依赖**）：
 
-| 参照 | 在本方案中的角色 |
-| ---- | ---------------- |
-| **Herdr / Alma** | 业界分层参照：本机跑 agent、手机聊天审批、远程屏幕逃生舱；**一期不依赖 Herdr** |
-| **UU 远程** | 像素远程桌面的能力上限参照（非一期对标画质） |
-| **本仓库现控制台** | **聊天 / 会话 / 审批交互与事件语义对齐**；壳换成 nsh |
+| 参照               | 在本方案中的角色                                                               |
+| ------------------ | ------------------------------------------------------------------------------ |
+| **Herdr / Alma**   | 业界分层参照：本机跑 agent、手机聊天审批、远程屏幕逃生舱；**一期不依赖 Herdr** |
+| **UU 远程**        | 像素远程桌面的能力上限参照（非一期对标画质）                                   |
+| **本仓库现控制台** | **聊天 / 会话 / 审批交互与事件语义对齐**；壳换成 nsh                           |
 
 产品形态锁定为会话结论 **B**：远程桌面 **+** Agent。
 
 ### 1.2 一期范围（已确认）
 
-| 维度 | 决策 |
-| ---- | ---- |
-| 被控端 OS | **仅 macOS**（Apple silicon 优先） |
-| 客户端 | **nsh** → iOS / Android / 桌面 / Web；**聊天信息架构对齐现有 ranui 控制台**（列表、会话流、审批接管输入区），不是另发明一套 |
-| 中继 | **Cloudflare Workers + Durable Objects**（Hibernation）；Mac **只出站**；部署方实测 CF 站点可访问 → **默认只做 CF**；`relayUrl` 可配置，自建中继列二期 |
-| 计费 | 控制面先 **Workers Free**；需要余量再 Paid |
-| Agent | **一期只支持 DeepSeek harness（dsh）**；路径 = **ACP stdio 子进程**（对齐现有 `apps/cli` 的 `acp.ts` / 配置里的 harness 条目）；**不接** Claude Agent SDK 主路径、**不接** 其他 harness、**不依赖 Herdr** |
-| Host 语言 | **Rust** 常驻程序（launchd） |
-| 远程桌面 | Screen Recording + Accessibility；与控制面通道分离 |
+| 维度      | 决策                                                                                                                                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 被控端 OS | **仅 macOS**（Apple silicon 优先）                                                                                                                                                                        |
+| 客户端    | **nsh** → iOS / Android / 桌面 / Web；**聊天信息架构对齐现有 ranui 控制台**（列表、会话流、审批接管输入区），不是另发明一套                                                                               |
+| 中继      | **Cloudflare Workers + Durable Objects**（Hibernation）；Mac **只出站**；部署方实测 CF 站点可访问 → **默认只做 CF**；`relayUrl` 可配置，自建中继列二期                                                    |
+| 计费      | 控制面先 **Workers Free**；需要余量再 Paid                                                                                                                                                                |
+| Agent     | **一期只支持 DeepSeek harness（dsh）**；路径 = **ACP stdio 子进程**（对齐现有 `apps/cli` 的 `acp.ts` / 配置里的 harness 条目）；**不接** Claude Agent SDK 主路径、**不接** 其他 harness、**不依赖 Herdr** |
+| Host 语言 | **Rust** 常驻程序（launchd）                                                                                                                                                                              |
+| 远程桌面  | Screen Recording + Accessibility；与控制面通道分离                                                                                                                                                        |
 
 ### 1.3 一期成功标准（可验收）
 
@@ -84,13 +84,13 @@ Herdr / Alma / UU 的分层教训仍成立（agent 活在本机、手机附着�
 
 ### 3.1 逻辑组件
 
-| 组件 | 技术 | 职责 |
-| ---- | ---- | ---- |
-| **clients** | nsh TSX | 配对、设备/会话列表、聊天流、审批 UI、远程屏幕；交互对齐现 `web/views/*` |
-| **relay** | CF Worker + DO | 设备注册、路由、密文转发；演进现有 `apps/relay-cf` |
-| **host** | **Rust**（`apps/host-mac`） | 出站中继、配对、TCC 引导、屏幕/键鼠、**驱动 ACP→dsh** |
-| **agent** | DeepSeek Harness via ACP | 本机子进程；凭证与 profile 在设备侧（参考 `deepseek-harness` 与 `~/.config/agents` harness 配置形态） |
-| **protocol** | `packages/protocol` | 控制面事件尽量复用/小步演进现有形状（session 事件、审批、`dev.req`）；媒体通道另版 |
+| 组件         | 技术                        | 职责                                                                                                  |
+| ------------ | --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **clients**  | nsh TSX                     | 配对、设备/会话列表、聊天流、审批 UI、远程屏幕；交互对齐现 `web/views/*`                              |
+| **relay**    | CF Worker + DO              | 设备注册、路由、密文转发；演进现有 `apps/relay-cf`                                                    |
+| **host**     | **Rust**（`apps/host-mac`） | 出站中继、配对、TCC 引导、屏幕/键鼠、**驱动 ACP→dsh**                                                 |
+| **agent**    | DeepSeek Harness via ACP    | 本机子进程；凭证与 profile 在设备侧（参考 `deepseek-harness` 与 `~/.config/agents` harness 配置形态） |
+| **protocol** | `packages/protocol`         | 控制面事件尽量复用/小步演进现有形状（session 事件、审批、`dev.req`）；媒体通道另版                    |
 
 ### 3.2 部署拓扑
 
@@ -109,13 +109,13 @@ Herdr / Alma / UU 的分层教训仍成立（agent 活在本机、手机附着�
 
 ### 3.3 仓库布局（已确认）
 
-| 路径 | 职责 |
-| ---- | ---- |
-| `apps/host-mac` | 新建：Rust 常驻宿主 |
-| `apps/client-nsh` | 新建：nsh 多端客户端 |
-| `apps/relay-cf` | 演进：中继 +（过渡期）旧 web 或改托管 nsh web 产物 |
-| `packages/protocol` | 演进：控制面兼容；媒体帧另议 |
-| `apps/cli` | 过渡：现有 Node ACP/SDK 逻辑作行为参照与回归源；能力迁入 Rust host 后降级/删除 |
+| 路径                | 职责                                                                           |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `apps/host-mac`     | 新建：Rust 常驻宿主                                                            |
+| `apps/client-nsh`   | 新建：nsh 多端客户端                                                           |
+| `apps/relay-cf`     | 演进：中继 +（过渡期）旧 web 或改托管 nsh web 产物                             |
+| `packages/protocol` | 演进：控制面兼容；媒体帧另议                                                   |
+| `apps/cli`          | 过渡：现有 Node ACP/SDK 逻辑作行为参照与回归源；能力迁入 Rust host 后降级/删除 |
 
 ### 3.4 与「现聊天」对齐的含义
 
@@ -139,12 +139,12 @@ Herdr / Alma / UU 的分层教训仍成立（agent 活在本机、手机附着�
 
 ### 4.2 不做的
 
-| 不做 | 原因 |
-| ---- | ---- |
-| 依赖 Herdr | 用户明确不想依赖；一期单 harness 不需要多路 PTY 复用器 |
-| Claude Agent SDK 主路径 | 一期只要 DeepSeek harness；SDK 与 dsh 是两条宿主 |
-| dsh TypeScript SDK 作控制面 | 历史否决：审批未实现 |
-| 写 Cordis 插件锁进 dsh | 预览期破坏兼容，维护跑步机 |
+| 不做                        | 原因                                                   |
+| --------------------------- | ------------------------------------------------------ |
+| 依赖 Herdr                  | 用户明确不想依赖；一期单 harness 不需要多路 PTY 复用器 |
+| Claude Agent SDK 主路径     | 一期只要 DeepSeek harness；SDK 与 dsh 是两条宿主       |
+| dsh TypeScript SDK 作控制面 | 历史否决：审批未实现                                   |
+| 写 Cordis 插件锁进 dsh      | 预览期破坏兼容，维护跑步机                             |
 
 ### 4.3 会话生命周期
 
@@ -172,12 +172,12 @@ nsh ──WSS──► CF DO ◄──outbound WSS── Rust host
 
 ### 5.2 像素通道
 
-| 阶段 | 策略 |
-| ---- | ---- |
-| 一期 / Phase 2 | **已锁定 WebRTC**（控制面仍走 CF DO；像素不经 DO 明文长烧，以免打爆 Free） |
-| 二期 | P2P + TURN；输入 DataChannel |
-| 不对标 | UU 真彩矩阵 |
-| 否决 | 一期默认「整帧塞进 DO 隧道」——尖刺证明 ScreenCaptureKit 可行，但媒体路径不走 DO |
+| 阶段           | 策略                                                                            |
+| -------------- | ------------------------------------------------------------------------------- |
+| 一期 / Phase 2 | **已锁定 WebRTC**（控制面仍走 CF DO；像素不经 DO 明文长烧，以免打爆 Free）      |
+| 二期           | P2P + TURN；输入 DataChannel                                                    |
+| 不对标         | UU 真彩矩阵                                                                     |
+| 否决           | 一期默认「整帧塞进 DO 隧道」——尖刺证明 ScreenCaptureKit 可行，但媒体路径不走 DO |
 
 ---
 
@@ -196,10 +196,10 @@ Rust host
 
 ### 6.2 TCC
 
-| 权限 | 用途 |
-| ---- | ---- |
+| 权限             | 用途 |
+| ---------------- | ---- |
 | Screen Recording | 捕获 |
-| Accessibility | 注入 |
+| Accessibility    | 注入 |
 
 缺录屏→黑屏；缺辅助功能→只能看不能控；引导文案诚实；bundle 签名一致。
 
@@ -213,12 +213,12 @@ Rust host
 
 ### 7.1 屏幕（对齐现控制台 + 远程屏幕）
 
-1. 配对 / 设备  
-2. 会话列表（状态点：跑 / 待你 / 完）  
-3. 会话详情：聊天流（对齐现 feed 推导）  
-4. 审批：接管输入区（对齐 2026-08-17）  
-5. 远程屏幕（横屏；显式入口）  
-6. 设置：`relayUrl`、关于  
+1. 配对 / 设备
+2. 会话列表（状态点：跑 / 待你 / 完）
+3. 会话详情：聊天流（对齐现 feed 推导）
+4. 审批：接管输入区（对齐 2026-08-17）
+5. 远程屏幕（横屏；显式入口）
+6. 设置：`relayUrl`、关于
 
 一期 **无**「选 Claude / Codex / 其他 harness」；派活即 DeepSeek。
 
@@ -234,9 +234,9 @@ Rust host
 
 ## 8. 中继与协议
 
-- 演进 `apps/relay-cf`；鉴权、limiter、会话生命周期必测。  
-- 控制面优先兼容现有 session/approval 事件，避免 nsh 与旧页语义分裂过久。  
-- 媒体另通道/另帧类型。  
+- 演进 `apps/relay-cf`；鉴权、limiter、会话生命周期必测。
+- 控制面优先兼容现有 session/approval 事件，避免 nsh 与旧页语义分裂过久。
+- 媒体另通道/另帧类型。
 - `dev.req` / `dev.res` 精神保留（问谁答谁）。
 
 ---
@@ -245,15 +245,15 @@ Rust host
 
 ### Phase 0 — 尖刺
 
-- Rust host ↔ CF DO Hibernation 回显。  
-- E2E 样例。  
-- ScreenCaptureKit 本机预览。  
+- Rust host ↔ CF DO Hibernation 回显。
+- E2E 样例。
+- ScreenCaptureKit 本机预览。
 - ACP→dsh 最小回合（可先对齐现 `acp.ts` 行为）。
 
 ### Phase 1 — DeepSeek 控制面 + nsh 聊天
 
-- 配对、列表、聊天、审批、停止。  
-- 仅 dsh。  
+- 配对、列表、聊天、审批、停止。
+- 仅 dsh。
 - 旧 Web 只读或并行。
 
 ### Phase 2 — 远程屏幕 MVP
@@ -262,68 +262,68 @@ Rust host
 
 ### Phase 3 — 硬化
 
-- LAN 直连、WebRTC P2P、多设备、推送、用量。  
+- LAN 直连、WebRTC P2P、多设备、推送、用量。
 - 可选：Docker 自建中继文档。
 
 ### Phase 4 — 清理
 
-- 移除 Claude SDK 主路径与多余 harness 面。  
+- 移除 Claude SDK 主路径与多余 harness 面。
 - README 双语与 gates。
 
 ---
 
 ## 10. 迁移与兼容
 
-| 资产 | 策略 |
-| ---- | ---- |
-| `apps/relay-cf` | 演进；保 auth/limiter 测试纪律 |
-| `apps/cli` Claude SDK | deprecated → 删除（Phase 4） |
-| `apps/cli` ACP | 行为规范；逻辑迁入 Rust host |
-| `packages/protocol` | 小步演进；媒体另版本 |
-| `~/.config/agents` | 保留 url/key/name；harnesses 只保留 / 只文档化 dsh |
+| 资产                                             | 策略                                                                                                                          |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `apps/relay-cf`                                  | 演进；保 auth/limiter 测试纪律                                                                                                |
+| `apps/cli` Claude SDK                            | deprecated → 删除（Phase 4）                                                                                                  |
+| `apps/cli` ACP                                   | 行为规范；逻辑迁入 Rust host                                                                                                  |
+| `packages/protocol`                              | 小步演进；媒体另版本                                                                                                          |
+| `~/.config/agents`                               | 保留 url/key/name；harnesses 只保留 / 只文档化 dsh                                                                            |
 | profiles 作 DeepSeek **provider** 喂 Claude host | 一期产品面不主推；与 **dsh harness** 区分仍见 [2026-08-03](../../implemented/feature/2026-08-03-multi-agent-and-providers.md) |
 
 ---
 
 ## 11. 测试策略
 
-| 面 | 要求 |
-| -- | ---- |
-| 鉴权 / 配对 | 必测 |
-| 中继 | workerd；Hibernation 重连 |
-| Host / ACP | 不依赖真实用户 home 密钥；dsh 可用假 ACP fixture |
-| 审批超时否决 | 保留 30 分钟自动拒绝纪律 |
-| TCC | 手动清单 + 错误码 |
-| nsh | 至少 web + macos 冒烟 |
+| 面           | 要求                                             |
+| ------------ | ------------------------------------------------ |
+| 鉴权 / 配对  | 必测                                             |
+| 中继         | workerd；Hibernation 重连                        |
+| Host / ACP   | 不依赖真实用户 home 密钥；dsh 可用假 ACP fixture |
+| 审批超时否决 | 保留 30 分钟自动拒绝纪律                         |
+| TCC          | 手动清单 + 错误码                                |
+| nsh          | 至少 web + macos 冒烟                            |
 
 ---
 
 ## 12. 风险与缓解
 
-| 风险 | 缓解 |
-| ---- | ---- |
-| dsh 预览期破坏兼容 | 启动命令在配置；锁测过的版本；参考本地 harness checkout |
-| Free DO 被视频打满 | 媒体分流；限帧；Hibernation |
+| 风险                 | 缓解                                                     |
+| -------------------- | -------------------------------------------------------- |
+| dsh 预览期破坏兼容   | 启动命令在配置；锁测过的版本；参考本地 harness checkout  |
+| Free DO 被视频打满   | 媒体分流；限帧；Hibernation                              |
 | Rust 重写 ACP 周期长 | 允许短期 Node ACP helper 由 Rust 监管，产品只见一个 host |
-| Sequoia 录屏摩擦 | 文案诚实 |
-| 范围膨胀 | 一期单 harness + 门禁 Phase |
+| Sequoia 录屏摩擦     | 文案诚实                                                 |
+| 范围膨胀             | 一期单 harness + 门禁 Phase                              |
 
 ---
 
 ## 13. 被否决的方案
 
-| 方案 | 否决理由 |
-| ---- | -------- |
-| 仅形态 A（无远程桌面） | 用户选 B |
-| 一期 Win/Linux 被控 | 拖慢 Mac |
-| 默认自建 VPS 中继 | 部署方 CF 可用；运维成本高；二期可选 |
-| 依赖 Herdr | 用户明确不想依赖 |
-| 一期多 harness / Claude SDK 主路径 | 用户只要 DeepSeek harness |
-| 聊天另起一套信息架构 | 用户要求对齐现控制台，仅换 nsh 壳 |
-| Host 用 Node 长期 | 用户指定 Rust 常驻 |
-| Agent 语义塞进 RDP 协议 | 分层已被 Alma/UU 反面教材证明 |
-| PWA-only | 要原生多端；用 nsh |
-| 一期像素走 DO 明文隧道 | 易打爆 Free Duration/带宽；ScreenCaptureKit 只证明捕获，不证明 DO 传视频 |
+| 方案                               | 否决理由                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| 仅形态 A（无远程桌面）             | 用户选 B                                                                 |
+| 一期 Win/Linux 被控                | 拖慢 Mac                                                                 |
+| 默认自建 VPS 中继                  | 部署方 CF 可用；运维成本高；二期可选                                     |
+| 依赖 Herdr                         | 用户明确不想依赖                                                         |
+| 一期多 harness / Claude SDK 主路径 | 用户只要 DeepSeek harness                                                |
+| 聊天另起一套信息架构               | 用户要求对齐现控制台，仅换 nsh 壳                                        |
+| Host 用 Node 长期                  | 用户指定 Rust 常驻                                                       |
+| Agent 语义塞进 RDP 协议            | 分层已被 Alma/UU 反面教材证明                                            |
+| PWA-only                           | 要原生多端；用 nsh                                                       |
+| 一期像素走 DO 明文隧道             | 易打爆 Free Duration/带宽；ScreenCaptureKit 只证明捕获，不证明 DO 传视频 |
 
 ---
 
@@ -331,22 +331,22 @@ Rust host
 
 ### 已拍板
 
-1. Agent：**仅 DeepSeek harness，ACP 路径**；聊天对齐现控制台。  
-2. **不依赖 Herdr**。  
-3. 中继：**默认 CF**；`relayUrl` 可配；自建二期。  
-4. Host：**Rust**；目录：`apps/host-mac`、`apps/client-nsh`、演进 `relay-cf` / `protocol`。  
+1. Agent：**仅 DeepSeek harness，ACP 路径**；聊天对齐现控制台。
+2. **不依赖 Herdr**。
+3. 中继：**默认 CF**；`relayUrl` 可配；自建二期。
+4. Host：**Rust**；目录：`apps/host-mac`、`apps/client-nsh`、演进 `relay-cf` / `protocol`。
 5. 客户端：**nsh**。
 
 ### 实施计划开头尖刺再锁
 
-1. ~~远程屏幕一期：隧道低帧 vs WebRTC~~ → **锁定 WebRTC**（2026-11-06，ScreenCaptureKit spike 已过）。  
+1. ~~远程屏幕一期：隧道低帧 vs WebRTC~~ → **锁定 WebRTC**（2026-11-06，ScreenCaptureKit spike 已过）。
 2. ACP 在 Rust 内原生实现 vs **Rust 监管 Node ACP helper**（仍取后者；不影响对外架构）。
 
 ---
 
 ## 15. 下一步
 
-1. ~~确认本篇~~（已确认）。  
-2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。  
-3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。  
+1. ~~确认本篇~~（已确认）。
+2. ~~实施计划~~ → [`docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md`](../../../docs/superpowers/plans/2026-11-06-nsh-mac-deepseek-phase0-1.md)。
+3. **Phase 0 尖刺已齐**（Hibernation / pairing / ACP bridge / nsh enqueue·decide / screen-spike / WebRTC 锁定）。
 4. **Phase 2 进行中**：`media.request` → ScreenCaptureKit 本地捕获 + `webrtc-rs` PeerConnection；SDP/ICE 走 sealed `media.signal`，像素经 DataChannel `screen` 的 JPEG（不进 DO）。下一步真视频轨（VP8/H264）。
