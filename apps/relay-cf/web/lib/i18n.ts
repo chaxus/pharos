@@ -30,6 +30,7 @@ const en = {
   'action.voice': '🎤 Voice input',
   'choice.ignore': 'Skip',
   'choice.recommended': 'Recommended: {rec}',
+  'choice.recommendedShort': 'Recommended',
 
   // Login
   'login.label': 'Access key (the AGENTS_KEY you set when deploying)',
@@ -117,6 +118,7 @@ const en = {
   'task.dirLabel': 'Project directory',
   'task.dirPick': 'Pick a directory',
   'task.dirPlaceholder': 'Absolute path, e.g. /Users/me/dev/my-project',
+  'task.dirOther': 'Or type another absolute path',
   'task.profileLabel': 'Provider',
   'task.profileDefault': "This machine's default",
   'task.promptLabel': 'What to do',
@@ -189,6 +191,7 @@ const zhCN: Record<MsgKey, string> = {
   'action.voice': '🎤 语音输入',
   'choice.ignore': '跳过',
   'choice.recommended': '建议：{rec}',
+  'choice.recommendedShort': '建议',
 
   // Login
   'login.label': '访问密钥（部署时设置的 AGENTS_KEY）',
@@ -274,6 +277,7 @@ const zhCN: Record<MsgKey, string> = {
   'task.dirLabel': '项目目录',
   'task.dirPick': '选择目录',
   'task.dirPlaceholder': '绝对路径，如 /Users/me/dev/my-project',
+  'task.dirOther': '或输入其它绝对路径',
   'task.profileLabel': '模型来源',
   'task.profileDefault': '本机默认',
   'task.promptLabel': '要做什么',

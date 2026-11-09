@@ -55,9 +55,10 @@ Once it is set up, this is the whole thing — there is nothing to launch and no
 open. Your machine sits connected; you open a web page.
 
 **Check on what is running.** Open the page on your phone. Anything parked on you — tool
-approvals or decision cards — is collected at the top in a **Needs you** inbox; tap a row to
-jump straight into that session. Below that, every machine is a card, every session a row,
-each with a coloured dot: running, needs you, done, failed.
+approvals or decision cards — is collected at the top in a **Needs you** inbox; answer right
+there (recommended options are highlighted), or tap the row to open the full session. Below
+that, every machine is a card, every session a row, each with a coloured dot: running, needs
+you, done, failed.
 
 **Send a task to a machine.** Tap **New task**, pick the machine and the project directory,
 describe what you want, send. That is the same as walking to that machine and typing it into

@@ -144,6 +144,39 @@ export function needsYouKind(s: SessionSummary): NeedsYouKind {
 }
 
 /**
+ * Leading letter/number of an option or recommendation (`B: wait` → `B`).
+ * Same shape the device scores with `@alixex/agents-fleet`'s `choice()`.
+ */
+export function optionKey(s: string | undefined): string {
+  const t = (s ?? '').trim();
+  const m = t.match(/^([A-Za-z]|\d+(?:\s*[,，]\s*\d+)*)(?=$|[\s:：.)、,，])/);
+  return m ? m[1]!.replace(/\s/g, '').replace(/，/g, ',').toUpperCase() : t.toLowerCase();
+}
+
+/** True when this option is the card's recommendation (letter match, not full string). */
+export function isRecommendedOption(option: string, recommendation?: string): boolean {
+  if (!recommendation) return false;
+  return optionKey(option) === optionKey(recommendation);
+}
+
+/** Clear pending approval/choice on one session row (optimistic inbox dismiss). */
+export function withSessionRunning(
+  devices: readonly DeviceSummary[],
+  deviceId: string,
+  sessionId: string,
+): DeviceSummary[] {
+  return devices.map((d) => {
+    if (d.id !== deviceId) return d;
+    return {
+      ...d,
+      sessions: d.sessions.map((s) =>
+        s.sessionId === sessionId ? { ...s, status: 'running' as const, pending: null, pendingChoice: null } : s,
+      ),
+    };
+  });
+}
+
+/**
  * Cross-device inbox of sessions parked on you — noop's "answer when it asks"
  * surface, before a full fleet home exists.
  *

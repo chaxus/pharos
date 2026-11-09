@@ -247,6 +247,11 @@
   height: auto;
   min-height: var(--ran-control-height, 2rem);
 }
+.choice-options .choice-opt.recommended {
+  outline: 2px solid var(--ran-color-primary);
+  outline-offset: 1px;
+  font-weight: 600;
+}
 .composer.hidden,
 .slash-bar.hidden {
   display: none;
