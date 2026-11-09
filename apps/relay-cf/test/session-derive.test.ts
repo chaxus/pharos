@@ -11,11 +11,13 @@ import type { SessionEvent } from '@alixex/agents-protocol';
 import {
   emptyStats,
   foldUsage,
+  isRecommendedOption,
   needsYouInbox,
   needsYouKind,
   pendingApprovalIn,
   pendingChoiceIn,
   queuedIn,
+  withSessionRunning,
   workingFromSession,
   type FeedItem,
 } from '../web/session-derive.ts';
@@ -152,6 +154,38 @@ describe('needsYouInbox', () => {
 
   it('classifies a bare waiting row as waiting', () => {
     expect(needsYouKind(sess({ sessionId: 'x', status: 'waiting' }))).toBe('waiting');
+  });
+});
+
+describe('isRecommendedOption', () => {
+  it('matches by leading letter, not the whole string', () => {
+    expect(isRecommendedOption('B: Wait for the fix', 'B')).toBe(true);
+    expect(isRecommendedOption('A: Publish now', 'B')).toBe(false);
+  });
+});
+
+describe('withSessionRunning', () => {
+  it('clears pending fields on the matched session only', () => {
+    const devices: DeviceSummary[] = [
+      {
+        id: 'd1',
+        name: 'Mac',
+        online: true,
+        projects: [],
+        profiles: [],
+        sessions: [
+          sess({
+            sessionId: 's1',
+            status: 'waiting',
+            pendingChoice: { choiceId: 'c', question: '?', options: ['A'] },
+          }),
+          sess({ sessionId: 's2', status: 'waiting', pending: { requestId: 'p', tool: 'Bash', summary: 'ls' } }),
+        ],
+      },
+    ];
+    const next = withSessionRunning(devices, 'd1', 's1');
+    expect(next[0]?.sessions[0]).toMatchObject({ status: 'running', pending: null, pendingChoice: null });
+    expect(next[0]?.sessions[1]?.status).toBe('waiting');
   });
 });
 

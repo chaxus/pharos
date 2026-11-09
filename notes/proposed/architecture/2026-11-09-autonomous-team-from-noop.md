@@ -130,7 +130,8 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 - `SessionSummary.pendingChoice`；看板「需要你」覆盖工具审批与决策卡。
 - CLI：`SessionHost.askChoice`；`isGatedBash` 命中时发选择卡（A 本会话解锁 / B 拒绝），仍只走 `canUseTool`，不传 `permissionMode` / `allowedTools`。
 - 控制台：选择卡占 composer（与审批同槽；审批优先）。
-- 看板顶部 **Needs you** 收件箱：跨设备聚合 `status === 'waiting'`，区分决策 / 批准，点进会话——noop「有事才找你」的第一层表面，尚未到一句话派活 / Push。
+- 看板顶部 **Needs you** 收件箱：跨设备聚合 `status === 'waiting'`，区分决策 / 批准；**可内联答题**（推荐选项高亮），也可点进会话——noop「有事才找你」的第一层表面，尚未到一句话派活 / Push。
+- 新任务：仅一个 `projects` 时自动锁目录并聚焦 prompt，少一次点选。
 
 ---
 

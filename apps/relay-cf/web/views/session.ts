@@ -9,6 +9,7 @@ import { Div, View, For, Show } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
 import { truncate } from '../lib/format.ts';
 import { WORKING_KEY } from '../lib/status.ts';
+import { isRecommendedOption } from '../session-derive.ts';
 import { feedItem } from './feed.ts';
 import { backButton, layerDisplay } from './common.ts';
 import type { Store, FeedItem } from '../store.ts';
@@ -106,27 +107,24 @@ function choicePanel(store: Store) {
         .text(() => pending()?.question ?? ''),
       View('pre')
         .class('approval-cmd')
-        .text(() => {
-          const req = pending();
-          if (!req) return '';
-          const rec = req.recommendation ? `\n${t('choice.recommended', { rec: req.recommendation })}` : '';
-          return `${req.summary ?? ''}${rec}`.trim();
-        }),
+        .text(() => pending()?.summary ?? ''),
       Div()
         .class('choice-options')
         .children(
           For({
             each: () => pending()?.options ?? [],
             key: (opt: string) => opt,
-            render: (opt: string) =>
-              View('r-button')
+            render: (opt: string) => {
+              const recommended = () => isRecommendedOption(opt, pending()?.recommendation);
+              return View('r-button')
                 .attr('type', 'primary')
-                .class('choice-opt')
-                .text(opt)
+                .class(() => (recommended() ? 'choice-opt recommended' : 'choice-opt'))
+                .text(() => (recommended() ? `${opt} · ${t('choice.recommendedShort')}` : opt))
                 .on('click', () => {
                   const req = pending();
                   if (req) store.answerChoice(req.choiceId, opt);
-                }),
+                });
+            },
           }),
         ),
       Div()

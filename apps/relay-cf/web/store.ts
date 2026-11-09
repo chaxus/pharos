@@ -20,6 +20,7 @@ import {
   pendingApprovalIn,
   pendingChoiceIn,
   queuedIn,
+  withSessionRunning,
   workingFromSession,
   type FeedItem,
   type SessionStats,
@@ -314,12 +315,18 @@ export function createStore() {
 
   function openTask(d: DeviceSummary): void {
     setTaskFor(d);
-    setPickedCwd('');
+    // One advertised directory: lock it in and skip the picker. Paths usually
+    // contain a username, so we never invent one when the list is empty or many.
+    const alone = d.projects.length === 1 ? (d.projects[0] ?? '') : '';
+    setPickedCwd(alone);
     // Never sticky: a profile usually costs money, and silently reusing the last
     // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
     setPickedHarness('');
-    queueMicrotask(() => refs.taskPrompt.current?.focus());
+    queueMicrotask(() => {
+      if (refs.taskCwd.current) refs.taskCwd.current.value = '';
+      refs.taskPrompt.current?.focus();
+    });
   }
 
   function submitTask(): void {
@@ -371,25 +378,42 @@ export function createStore() {
 
   const { menu, menuIdx, setMenu, refreshMenu, pickCommand, menuKeydown } = createSlashMenu(refs.msgInput, sendSlash);
 
+  /** Tool approval from the open session or the board inbox. */
+  function decideFor(deviceId: string, sessionId: string, requestId: string, allow: boolean): void {
+    send({ t: 'perm.decision', deviceId, sessionId, requestId, allow });
+    if (sess()?.sessionId === sessionId) setDecided({ ...decided(), [requestId]: allow });
+    setDevices(withSessionRunning(devices(), deviceId, sessionId));
+  }
+
   function decide(requestId: string, allow: boolean): void {
     const cur = sess();
     if (!cur) return;
-    send({ t: 'perm.decision', deviceId: cur.deviceId, sessionId: cur.sessionId, requestId, allow });
-    setDecided({ ...decided(), [requestId]: allow });
+    decideFor(cur.deviceId, cur.sessionId, requestId, allow);
+  }
+
+  /** Choice answer from the open session or the board inbox. */
+  function answerChoiceFor(deviceId: string, sessionId: string, choiceId: string, answer: string): void {
+    send({ t: 'choice.answer', deviceId, sessionId, choiceId, answer });
+    if (sess()?.sessionId === sessionId) setAnsweredChoices({ ...answeredChoices(), [choiceId]: answer });
+    setDevices(withSessionRunning(devices(), deviceId, sessionId));
   }
 
   function answerChoice(choiceId: string, answer: string): void {
     const cur = sess();
     if (!cur) return;
-    send({ t: 'choice.answer', deviceId: cur.deviceId, sessionId: cur.sessionId, choiceId, answer });
-    setAnsweredChoices({ ...answeredChoices(), [choiceId]: answer });
+    answerChoiceFor(cur.deviceId, cur.sessionId, choiceId, answer);
+  }
+
+  function ignoreChoiceFor(deviceId: string, sessionId: string, choiceId: string): void {
+    send({ t: 'choice.ignore', deviceId, sessionId, choiceId });
+    if (sess()?.sessionId === sessionId) setAnsweredChoices({ ...answeredChoices(), [choiceId]: 'ignore' });
+    setDevices(withSessionRunning(devices(), deviceId, sessionId));
   }
 
   function ignoreChoice(choiceId: string): void {
     const cur = sess();
     if (!cur) return;
-    send({ t: 'choice.ignore', deviceId: cur.deviceId, sessionId: cur.sessionId, choiceId });
-    setAnsweredChoices({ ...answeredChoices(), [choiceId]: 'ignore' });
+    ignoreChoiceFor(cur.deviceId, cur.sessionId, choiceId);
   }
 
   function openPreview(d: DeviceSummary): void {
@@ -429,6 +453,7 @@ export function createStore() {
     sessHarness,
     pickedHarness,
     setPickedHarness,
+    pickedCwd,
     setPickedCwd,
     pickedProfile,
     setPickedProfile,
@@ -442,8 +467,11 @@ export function createStore() {
     sendMsg,
     sendSlash,
     decide,
+    decideFor,
     answerChoice,
+    answerChoiceFor,
     ignoreChoice,
+    ignoreChoiceFor,
     openPreview,
     setPreviewFor,
     setTaskFor,

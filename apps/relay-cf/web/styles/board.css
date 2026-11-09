@@ -116,12 +116,41 @@
   font-size: var(--text-xs);
   color: var(--ran-color-text-secondary);
 }
-.inbox .sess {
+.inbox-item {
   border-top: 1px solid var(--ran-color-border);
+  padding-bottom: var(--ran-space-2);
 }
-.inbox .sess:first-of-type {
+.inbox-item:first-of-type {
   border-top: 0;
+}
+.inbox-row {
+  border-top: 0;
+  width: 100%;
 }
 .inbox-row .title {
   font-weight: 550;
+}
+.inbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ran-space-2);
+  padding: 0 var(--ran-space-1) var(--ran-space-1);
+  justify-content: flex-end;
+}
+.inbox-actions.choice {
+  flex-direction: column;
+  align-items: stretch;
+}
+.inbox-actions .choice-opt {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  min-height: var(--ran-control-height, 2rem);
+}
+.inbox-actions .choice-opt.recommended,
+.choice-options .choice-opt.recommended {
+  outline: 2px solid var(--ran-color-primary);
+  outline-offset: 1px;
+  font-weight: 600;
 }
