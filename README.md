@@ -54,10 +54,10 @@ prompt you in the terminal, a remote one puts the same prompt on your phone.
 Once it is set up, this is the whole thing — there is nothing to launch and nothing to keep
 open. Your machine sits connected; you open a web page.
 
-**Check on what is running.** Open the page on your phone. Every machine is a card, every
-session a row, each with a coloured dot: running, waiting for you, done, failed. A session
-waiting for approval says so on the card, so you can tell at a glance whether anything needs
-you.
+**Check on what is running.** Open the page on your phone. Anything parked on you — tool
+approvals or decision cards — is collected at the top in a **Needs you** inbox; tap a row to
+jump straight into that session. Below that, every machine is a card, every session a row,
+each with a coloured dot: running, needs you, done, failed.
 
 **Send a task to a machine.** Tap **New task**, pick the machine and the project directory,
 describe what you want, send. That is the same as walking to that machine and typing it into

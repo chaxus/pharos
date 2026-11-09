@@ -11,12 +11,15 @@ import type { SessionEvent } from '@alixex/agents-protocol';
 import {
   emptyStats,
   foldUsage,
+  needsYouInbox,
+  needsYouKind,
   pendingApprovalIn,
   pendingChoiceIn,
   queuedIn,
   workingFromSession,
   type FeedItem,
 } from '../web/session-derive.ts';
+import type { DeviceSummary, SessionSummary } from '@alixex/agents-protocol';
 
 let key = 0;
 const feed = (...events: SessionEvent[]): FeedItem[] => events.map((ev) => ({ k: key++, ev }));
@@ -90,6 +93,65 @@ describe('workingFromSession', () => {
 
   it('maps running to run', () => {
     expect(workingFromSession('running')).toBe('run');
+  });
+});
+
+const sess = (partial: Partial<SessionSummary> & Pick<SessionSummary, 'sessionId' | 'status'>): SessionSummary => ({
+  deviceId: 'd1',
+  cwd: '/p',
+  title: partial.title ?? partial.sessionId,
+  updatedAt: partial.updatedAt ?? 0,
+  pending: null,
+  ...partial,
+});
+
+describe('needsYouInbox', () => {
+  it('collects waiting sessions across devices, newest first', () => {
+    const devices: DeviceSummary[] = [
+      {
+        id: 'mac',
+        name: 'Mac',
+        online: true,
+        projects: [],
+        profiles: [],
+        harnesses: [],
+        sessions: [
+          sess({
+            sessionId: 'old',
+            status: 'waiting',
+            updatedAt: 1,
+            pending: { requestId: 'p', tool: 'Bash', summary: 'ls' },
+          }),
+          sess({ sessionId: 'run', status: 'running', updatedAt: 9 }),
+        ],
+      },
+      {
+        id: 'linux',
+        name: 'Linux',
+        online: true,
+        projects: [],
+        profiles: [],
+        harnesses: [],
+        sessions: [
+          sess({
+            sessionId: 'new',
+            deviceId: 'linux',
+            status: 'waiting',
+            updatedAt: 5,
+            pendingChoice: { choiceId: 'c', question: 'Merge?', options: ['A', 'B'] },
+          }),
+        ],
+      },
+    ];
+    const inbox = needsYouInbox(devices);
+    expect(inbox.map((i) => i.session.sessionId)).toEqual(['new', 'old']);
+    expect(inbox[0]?.kind).toBe('choice');
+    expect(inbox[0]?.deviceName).toBe('Linux');
+    expect(inbox[1]?.kind).toBe('approval');
+  });
+
+  it('classifies a bare waiting row as waiting', () => {
+    expect(needsYouKind(sess({ sessionId: 'x', status: 'waiting' }))).toBe('waiting');
   });
 });
 

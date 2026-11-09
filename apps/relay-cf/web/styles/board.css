@@ -85,3 +85,43 @@
   padding: 2px var(--ran-space-2);
   flex: none;
 }
+.badge.choice {
+  color: var(--ran-color-text);
+  background: var(--ran-color-bg-elevated);
+  border: 1px solid var(--ran-color-border);
+}
+
+/* Cross-device "needs you" strip — answer-first surface above the machine cards. */
+.inbox {
+  display: none;
+  background: var(--ran-color-bg-subtle);
+  border: 1px solid var(--ran-color-border);
+  border-radius: var(--ran-radius-md);
+  padding: var(--ran-space-3) var(--ran-space-4) var(--ran-space-2);
+  margin-bottom: var(--ran-space-4);
+}
+.inbox.show {
+  display: block;
+}
+.inbox-hd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ran-space-2);
+  margin-bottom: var(--ran-space-1);
+}
+.inbox-title {
+  font-weight: 650;
+}
+.inbox-count {
+  font-size: var(--text-xs);
+  color: var(--ran-color-text-secondary);
+}
+.inbox .sess {
+  border-top: 1px solid var(--ran-color-border);
+}
+.inbox .sess:first-of-type {
+  border-top: 0;
+}
+.inbox-row .title {
+  font-weight: 550;
+}
