@@ -8,7 +8,7 @@
  *
  * Pure functions of their inputs, so they can be checked without a store or a socket.
  */
-import type { PermissionRequest, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
+import type { ChoiceRequest, PermissionRequest, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
 
 /** One entry in the session feed. `k` is a monotonic key for `For`. */
 export interface FeedItem {
@@ -17,7 +17,19 @@ export interface FeedItem {
 }
 
 /** What the status bar above the composer is showing. */
-export type WorkingMode = 'sent' | 'run' | 'perm' | 'offline' | null;
+export type WorkingMode = 'sent' | 'run' | 'perm' | 'choice' | 'offline' | null;
+
+/**
+ * Map a session row's status onto the composer status bar.
+ *
+ * `waiting` covers both tool approvals and fleet choice cards; prefer the choice
+ * label when `pendingChoice` is set so the bar matches the card above the input.
+ */
+export function workingFromSession(status: string, pendingChoice?: ChoiceRequest | null): WorkingMode {
+  if (status === 'running') return 'run';
+  if (status === 'waiting') return pendingChoice ? 'choice' : 'perm';
+  return null;
+}
 
 /** Token totals folded from every usage event in the open session. */
 export interface SessionStats {
@@ -63,6 +75,24 @@ export function pendingApprovalIn(
   for (let i = items.length - 1; i >= 0; i--) {
     const ev = items[i]?.ev;
     if (ev?.kind === 'permission' && decided[ev.req.requestId] === undefined) return ev.req;
+  }
+  return null;
+}
+
+/**
+ * The choice card the composer is standing in for, or null.
+ *
+ * Tool approvals win the composer when both somehow appear.
+ */
+export function pendingChoiceIn(
+  items: readonly FeedItem[],
+  answered: Record<string, string>,
+  decided: Record<string, boolean> = {},
+): ChoiceRequest | null {
+  if (pendingApprovalIn(items, decided)) return null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const ev = items[i]?.ev;
+    if (ev?.kind === 'choice' && answered[ev.req.choiceId] === undefined) return ev.req;
   }
   return null;
 }

@@ -21,6 +21,7 @@ import {
   type RelayToWebCtl,
   type SessionEvent,
   type PermissionRequest,
+  type ChoiceRequest,
   type SessionStatus,
 } from '@alixex/agents-protocol';
 import { deferred, withTimeout } from 'ranuts/utils';
@@ -201,9 +202,9 @@ export class Hub extends DurableObject<Env> {
     // The session row may not exist yet (a device can report before task.new).
     this.store.createSession(sessionId, deviceId, cwd, event.kind === 'user' ? event.text.slice(0, 80) : '(session)');
 
-    const { status, pending } = statusFromEvent(stored);
+    const { status, pending, pendingChoice } = statusFromEvent(stored);
     if (status !== null) {
-      this.store.setSessionStatus(sessionId, status, pending);
+      this.store.setSessionStatus(sessionId, status, pending, pendingChoice);
       // That statement wrote updated_at too, so the throttle clock restarts here.
       this.noteTouched(sessionId);
     } else if (this.shouldTouch(sessionId)) {
@@ -304,6 +305,23 @@ export class Hub extends DurableObject<Env> {
           requestId: msg.requestId,
           allow: msg.allow,
         });
+        break;
+      }
+      case 'choice.answer': {
+        const cli = this.requireCli(ws, msg.deviceId);
+        if (!cli) return;
+        this.sendCli(cli, {
+          t: 'choice.answer',
+          sessionId: msg.sessionId,
+          choiceId: msg.choiceId,
+          answer: msg.answer,
+        });
+        break;
+      }
+      case 'choice.ignore': {
+        const cli = this.requireCli(ws, msg.deviceId);
+        if (!cli) return;
+        this.sendCli(cli, { t: 'choice.ignore', sessionId: msg.sessionId, choiceId: msg.choiceId });
         break;
       }
       case 'sess.load': {
@@ -431,22 +449,33 @@ export class Hub extends DurableObject<Env> {
   }
 }
 
-/** How an event moves the session's status and pending approval. */
+/** How an event moves the session's status and pending approval / choice. */
 function statusFromEvent(e: SessionEvent): {
   status: SessionStatus | null;
-  /** undefined = leave the pending approval untouched. */
+  /** undefined = leave the pending tool approval untouched. */
   pending: PermissionRequest | null | undefined;
+  /** undefined = leave the pending choice card untouched. */
+  pendingChoice: ChoiceRequest | null | undefined;
 } {
   switch (e.kind) {
     case 'permission':
-      return { status: 'waiting', pending: e.req };
+      // Tool approval wins the composer; clear any open choice card.
+      return { status: 'waiting', pending: e.req, pendingChoice: null };
     case 'decision':
-      return { status: 'running', pending: null };
+      return { status: 'running', pending: null, pendingChoice: undefined };
+    case 'choice':
+      return { status: 'waiting', pending: null, pendingChoice: e.req };
+    case 'choiceAnswer':
+      return { status: 'running', pending: undefined, pendingChoice: null };
     case 'status':
-      return { status: e.status, pending: e.status === 'waiting' ? undefined : null };
+      return {
+        status: e.status,
+        pending: e.status === 'waiting' ? undefined : null,
+        pendingChoice: e.status === 'waiting' ? undefined : null,
+      };
     case 'result':
-      return { status: e.ok ? 'done' : 'error', pending: null };
+      return { status: e.ok ? 'done' : 'error', pending: null, pendingChoice: null };
     default:
-      return { status: null, pending: undefined };
+      return { status: null, pending: undefined, pendingChoice: undefined };
   }
 }

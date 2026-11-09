@@ -11,6 +11,7 @@ import type {
   SessionSummary,
   DeviceSummary,
   PermissionRequest,
+  ChoiceRequest,
   SessionStatus,
   AgentProfileSummary,
   HarnessSummary,
@@ -39,6 +40,7 @@ interface StoredSessionRow extends Record<string, SqlStorageValue> {
   status: string;
   updated_at: number;
   pending: string | null;
+  pending_choice: string | null;
   profile: string | null;
   harness: string | null;
 }
@@ -91,6 +93,7 @@ export class HubStorage {
       `ALTER TABLE sessions ADD COLUMN profile TEXT`,
       `ALTER TABLE devices ADD COLUMN harnesses TEXT NOT NULL DEFAULT '[]'`,
       `ALTER TABLE sessions ADD COLUMN harness TEXT`,
+      `ALTER TABLE sessions ADD COLUMN pending_choice TEXT`,
     ]) {
       try {
         this.sql.exec(patch);
@@ -188,24 +191,14 @@ export class HubStorage {
   sessionSummary(sessionId: string): SessionSummary | null {
     const rows = this.sql
       .exec<StoredSessionRow>(
-        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile, harness
+        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, pending_choice, profile, harness
          FROM sessions WHERE session_id = ?`,
         sessionId,
       )
       .toArray();
     const s = rows[0];
     if (!s) return null;
-    return {
-      sessionId: s.session_id,
-      deviceId: s.device_id,
-      cwd: s.cwd,
-      title: s.title,
-      status: s.status as SessionStatus,
-      updatedAt: s.updated_at,
-      pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
-      ...(s.profile ? { profile: s.profile } : {}),
-      ...(s.harness ? { harness: s.harness } : {}),
-    };
+    return rowToSummary(s);
   }
 
   sessionCwd(sessionId: string): string {
@@ -217,11 +210,29 @@ export class HubStorage {
     this.sql.exec(`UPDATE sessions SET updated_at = ? WHERE session_id = ?`, at, sessionId);
   }
 
-  setSessionStatus(sessionId: string, status: SessionStatus, pending: PermissionRequest | null | undefined): void {
+  setSessionStatus(
+    sessionId: string,
+    status: SessionStatus,
+    pending: PermissionRequest | null | undefined,
+    pendingChoice: ChoiceRequest | null | undefined = undefined,
+  ): void {
     const now = Date.now();
-    if (pending === undefined) {
+    if (pending === undefined && pendingChoice === undefined) {
       this.sql.exec(`UPDATE sessions SET status = ?, updated_at = ? WHERE session_id = ?`, status, now, sessionId);
-    } else {
+      return;
+    }
+    if (pending !== undefined && pendingChoice !== undefined) {
+      this.sql.exec(
+        `UPDATE sessions SET status = ?, pending = ?, pending_choice = ?, updated_at = ? WHERE session_id = ?`,
+        status,
+        pending ? JSON.stringify(pending) : null,
+        pendingChoice ? JSON.stringify(pendingChoice) : null,
+        now,
+        sessionId,
+      );
+      return;
+    }
+    if (pending !== undefined) {
       this.sql.exec(
         `UPDATE sessions SET status = ?, pending = ?, updated_at = ? WHERE session_id = ?`,
         status,
@@ -229,7 +240,15 @@ export class HubStorage {
         now,
         sessionId,
       );
+      return;
     }
+    this.sql.exec(
+      `UPDATE sessions SET status = ?, pending_choice = ?, updated_at = ? WHERE session_id = ?`,
+      status,
+      pendingChoice ? JSON.stringify(pendingChoice) : null,
+      now,
+      sessionId,
+    );
   }
 
   /** Fill in a title from the first user message, without overwriting a real one. */
@@ -285,7 +304,7 @@ export class HubStorage {
       .toArray();
     const sessions = this.sql
       .exec<StoredSessionRow>(
-        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, profile, harness
+        `SELECT session_id, device_id, cwd, title, status, updated_at, pending, pending_choice, profile, harness
          FROM sessions ORDER BY updated_at DESC LIMIT ?`,
         SNAPSHOT_SESSION_LIMIT,
       )
@@ -297,21 +316,24 @@ export class HubStorage {
       projects: JSON.parse(d.projects) as string[],
       profiles: JSON.parse(d.profiles) as AgentProfileSummary[],
       harnesses: JSON.parse(d.harnesses) as HarnessSummary[],
-      sessions: sessions
-        .filter((s) => s.device_id === d.id)
-        .map((s): SessionSummary => ({
-          sessionId: s.session_id,
-          deviceId: s.device_id,
-          cwd: s.cwd,
-          title: s.title,
-          status: s.status as SessionStatus,
-          updatedAt: s.updated_at,
-          pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
-          ...(s.profile ? { profile: s.profile } : {}),
-          ...(s.harness ? { harness: s.harness } : {}),
-        })),
+      sessions: sessions.filter((s) => s.device_id === d.id).map(rowToSummary),
     }));
   }
+}
+
+function rowToSummary(s: StoredSessionRow): SessionSummary {
+  return {
+    sessionId: s.session_id,
+    deviceId: s.device_id,
+    cwd: s.cwd,
+    title: s.title,
+    status: s.status as SessionStatus,
+    updatedAt: s.updated_at,
+    pending: s.pending ? (JSON.parse(s.pending) as PermissionRequest) : null,
+    pendingChoice: s.pending_choice ? (JSON.parse(s.pending_choice) as ChoiceRequest) : null,
+    ...(s.profile ? { profile: s.profile } : {}),
+    ...(s.harness ? { harness: s.harness } : {}),
+  };
 }
 
 /** Truncate long text before it is stored, so history stays replayable. */
@@ -326,6 +348,11 @@ function capEvent(e: SessionEvent): SessionEvent {
       return e.summary.length > EVENT_TEXT_CAP ? { ...e, summary: cut(e.summary) } : e;
     case 'toolResult':
       return e.output.length > EVENT_TEXT_CAP ? { ...e, output: cut(e.output) } : e;
+    case 'choice': {
+      const summary = e.req.summary;
+      if (!summary || summary.length <= EVENT_TEXT_CAP) return e;
+      return { ...e, req: { ...e.req, summary: cut(summary) } };
+    }
     default:
       return e;
   }

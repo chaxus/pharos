@@ -5,8 +5,13 @@
 **See, steer and approve the coding agents running on your own machines — from your phone.**
 
 One web page (installable as a PWA) shows every session on every machine you own. Tap into a
-session to answer the agent, approve or reject the commands it wants to run, dispatch a new
-task, or proxy a machine's dev server into your browser.
+session to answer the agent, approve or reject the commands it wants to run, answer a
+**decision card** when something irreversible is at stake, dispatch a new task, or proxy a
+machine's dev server into your browser.
+
+The long-term product direction is a hybrid: keep this realtime control plane (and
+remote = local permissions), and grow an autonomous team brain on top — see
+[`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](./notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
 
 ```
    phone / any browser  ──►  https://<your domain or workers.dev>
@@ -24,15 +29,16 @@ was the part that made them not worth opening.
 
 ## What it does
 
-|                           |                                                                                                       |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Status board**          | Every machine × every session at a glance: running, waiting for approval, done, failed                |
-| **Dispatch from a phone** | Pick a machine, pick a project directory, describe the task (typing or dictation)                     |
-| **Remote approval**       | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny    |
-| **Dev-server preview**    | Proxy `localhost:5173` on the device into your phone browser                                          |
-| **Session history**       | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart |
-| **Logs & export**         | Browse the agent's own transcripts on the device and download any session as Markdown or raw JSONL    |
-| **Token usage**           | Tokens per day and per model across **every** session on that machine, including ones you ran locally |
+|                           |                                                                                                           |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Status board**          | Every machine × every session at a glance: running, needs you, done, failed                               |
+| **Dispatch from a phone** | Pick a machine, pick a project directory, describe the task (typing or dictation)                         |
+| **Remote approval**       | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny        |
+| **Decision cards**        | Irreversible steps (merge, force-push, publish, …) ask with options + a recommendation, not a bare yes/no |
+| **Dev-server preview**    | Proxy `localhost:5173` on the device into your phone browser                                              |
+| **Session history**       | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart     |
+| **Logs & export**         | Browse the agent's own transcripts on the device and download any session as Markdown or raw JSONL        |
+| **Token usage**           | Tokens per day and per model across **every** session on that machine, including ones you ran locally     |
 
 English and Simplified Chinese, light and dark following the system.
 
@@ -65,6 +71,10 @@ would in a terminal. `/` in the message box completes slash commands (`/model`, 
 **Approve a command.** When the agent wants to run something your settings say to ask about, a
 card appears with the exact command. Allow or deny. Nothing runs while you decide; an approval
 nobody answers for 30 minutes is treated as a denial.
+
+**Answer a decision.** For irreversible Bash (merge, force-push, publish, …) the card is a
+short list of options with a recommendation — pick one, or skip. Same composer slot as
+approvals; same 30-minute timeout.
 
 **Look at the result.** Tool output is collapsed under each call — tap to expand. To keep a
 session, open **Logs** on the machine's card and export it as Markdown (for reading) or raw
@@ -233,6 +243,8 @@ a terminal, where the CLI refuses to ask rather than hang.
 | **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                                |
 | **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/agents-cli` |
 | **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/agents-protocol`                    |
+| **Fleet**      | `packages/fleet`    | Autonomy helpers, choice-card parsing, irreversible Bash gates (no DOM / wrangler)                         |
+| **Templates**  | `templates/fleet`   | Seed agents / memory / policies for a future fleet data directory                                          |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 
