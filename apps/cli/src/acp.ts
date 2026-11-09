@@ -163,6 +163,14 @@ export class AcpSessionHost {
     resolve(allow ? 'allow' : null);
   }
 
+  /**
+   * Choice cards are a SessionHost / fleet concern today. ACP harnesses still use
+   * binary approvals; these keep the Host map's shape identical so the CLI never
+   * branches on harness when a phone answers a card.
+   */
+  answerChoice(_choiceId: string, _answer: string): void {}
+  ignoreChoice(_choiceId: string): void {}
+
   /** Cancel the running turn. ACP cancellation is per session and settles the prompt as cancelled. */
   async stop(): Promise<void> {
     this.epoch++;

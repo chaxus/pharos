@@ -9,16 +9,21 @@ the _why_ lives in [`notes/`](./notes/README.md), never restated here.
 
 ## What this project is
 
-A self-hosted console for driving coding agents that run on your own machines. Four parts:
+A self-hosted console for driving coding agents that run on your own machines — and, in
+progress, an autonomous team layer on top of that control plane. Parts:
 
 | Part       | Directory           | What it does                                                                                                             |
 | ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Relay      | `apps/relay-cf`     | Cloudflare Worker + one Durable Object: hosts the site and the console, routes WebSocket traffic, stores session history |
 | Console    | `apps/relay-cf/web` | The web UI (ranui + builder, Vite), served by the same Worker                                                            |
-| Device CLI | `apps/cli`          | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK                                |
-| Protocol   | `packages/protocol` | Wire types shared by all three. **Single source of truth** — change it here first                                        |
+| Device CLI | `apps/cli`          | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK / ACP                          |
+| Protocol   | `packages/protocol` | Wire types shared by relay, CLI and web. **Single source of truth** — change it here first                               |
+| Fleet      | `packages/fleet`    | Autonomy, choice-card helpers, hard gates — product brain primitives (no DOM, no wrangler); npm: `@alixex/agents-fleet`  |
+| Templates  | `templates/fleet`   | Seed agents / memory / policies for a future fleet data directory                                                        |
 
 Why this shape and not ttyd / tmux / Tailscale: [the pivot note](./notes/implemented/architecture/2026-08-02-pivot-to-cloudflare.md).
+The hybrid with noop's autonomous team (agents keeps the realtime control plane and
+remote=local permissions; fleet brain comes from noop): [the architecture note](./notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
 The device installs **one** command, and that constraint is the product.
 
 Inside the relay, `src/hub.ts` only routes and fans out WebSocket traffic; every SQL statement
@@ -37,7 +42,7 @@ pnpm check                       # everything CI runs: typecheck, lint, format, 
 pnpm typecheck                   # every package
 pnpm lint                        # oxlint (CI runs it with --deny-warnings)
 pnpm format                      # prettier --write (CI checks it; see the gates)
-pnpm test                        # relay (real workerd) + CLI
+pnpm test                        # relay (real workerd) + CLI + fleet
 
 pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
 pnpm --filter @agents/relay-cf dev:web  # console with hot reload
@@ -141,7 +146,14 @@ be a dispatch parameter. If it can only be changed in a global config file, it i
 and agents must not touch it. `env`/`model` are not a precedent for anything else.
 
 The one policy this repo owns: an approval nobody answers within 30 minutes is treated as a
-denial, because the alternative is a session parked forever. It only ever tightens.
+denial, because the alternative is a session parked forever. It only ever tightens. The same
+timeout applies to **choice cards** (fleet / irreversible-gate questions with options).
+
+**Choice cards vs tool approvals.** `kind: 'decision'` on the wire already means a permission
+was answered; business questions use `choice` / `choiceAnswer` and `choice.answer` /
+`choice.ignore`. Irreversible Bash (merge, force-push, publish, …) is detected with
+`@alixex/agents-fleet`'s `isGatedBash` inside `canUseTool` and upgraded to a choice card —
+still never via `permissionMode` / `allowedTools`.
 
 Provider profiles (`apps/cli/src/profiles.ts`) are optional and live entirely on the device:
 base URL, key and model stay in `~/.config/agents/config.json`. **The wire carries only the
@@ -251,9 +263,10 @@ and `files` ships only `bin/` + `dist/`, because **Node refuses to strip types a
 something that cannot start. `bin/agents.js` loads `src/` when it exists and `dist/` when it
 does not, which is exactly "checkout" versus "installed"; `agents install` writes a plist that
 goes through that same file rather than naming an entry of its own. Nothing in a checkout
-exercises any of this, so CI packs both published packages, installs the tarballs and runs the
-binary. Same for `packages/protocol`, whose `publishConfig` swaps its source-pointing
-`exports` for the build.
+exercises any of this, so CI packs the published packages (protocol, fleet, CLI), installs the
+tarballs and runs the binary. Same for `packages/protocol` and `packages/fleet`, whose
+`publishConfig` swaps source-pointing `exports` for the build. A published CLI must never
+depend on a private workspace package — that is why fleet is `@alixex/agents-fleet` on npm.
 
 ## Safety
 

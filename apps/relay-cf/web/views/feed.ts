@@ -2,7 +2,7 @@
 import { Div, View } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
 import type { Store, FeedItem } from '../store.ts';
-import type { PermissionRequest } from '@alixex/agents-protocol';
+import type { ChoiceRequest, PermissionRequest } from '@alixex/agents-protocol';
 
 /**
  * The record of an approval, once it has been answered.
@@ -19,6 +19,20 @@ function permRecord(store: Store, req: PermissionRequest) {
       const verdict = decided()[req.requestId];
       if (verdict === undefined) return t('feed.permWaiting', { tool: req.tool });
       return `${verdict ? t('feed.permAllowed') : t('feed.permDenied')} · ${req.summary}`;
+    });
+}
+
+/** Same idea as {@link permRecord}: pending choices live in the composer, answered ones stay as a trail. */
+function choiceRecord(store: Store, req: ChoiceRequest) {
+  return Div()
+    .class(() => (store.pendingChoice()?.choiceId === req.choiceId ? 'ev perm pending' : 'ev perm decided'))
+    .text(() => {
+      // answeredChoices is private to the store; pendingChoice being null after this id
+      // means it was answered — the answer text is already gone from the open card.
+      if (store.pendingChoice()?.choiceId === req.choiceId) {
+        return t('feed.choiceWaiting', { question: req.question });
+      }
+      return t('feed.choiceAnswered', { question: req.question });
     });
 }
 
@@ -86,6 +100,12 @@ export function feedItem(store: Store, item: FeedItem) {
       return null;
     case 'permission':
       return permRecord(store, ev.req);
+    case 'choice':
+      return choiceRecord(store, ev.req);
+    case 'decision':
+    case 'choiceAnswer':
+      // The matching permission / choice row already shows the outcome.
+      return null;
     case 'status':
       return Div()
         .class('ev meta')

@@ -10,7 +10,8 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, truncateWithMarker, withTimeoutFallback } from 'ranuts/utils';
-import type { PlanEntry, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
+import { choice, isGatedBash } from '@alixex/agents-fleet';
+import type { ChoiceRequest, PlanEntry, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
 interface SdkContentBlock {
@@ -85,6 +86,14 @@ export class SessionHost {
   private active: ActiveQuery | null = null;
   private chain: Promise<void> = Promise.resolve();
   private readonly pendingPerms = new Map<string, (allow: boolean) => void>();
+  /** Fleet / product choice cards parked until the phone answers or ignores them. */
+  private readonly pendingChoices = new Map<string, (answer: string | null) => void>();
+  /**
+   * After the owner allows a gated irreversible action once, further gated Bash
+   * calls in this host may proceed through the normal permission path until stop.
+   * Additive only — never widens beyond what canUseTool already asks about.
+   */
+  private gateOverride = false;
   /** Only stop() advances this; it invalidates turns queued at the moment of the stop. */
   private epoch = 0;
   /** Extra query() options from a dispatched profile. Empty object when none was picked. */
@@ -143,13 +152,63 @@ export class SessionHost {
     }
   }
 
+  /** Owner picked an option on a choice card (`A`, `1,3`, free text, …). */
+  answerChoice(choiceId: string, answer: string): void {
+    const resolve = this.pendingChoices.get(choiceId);
+    if (!resolve) return;
+    this.pendingChoices.delete(choiceId);
+    resolve(answer);
+  }
+
+  /** Owner skipped the card without choosing — not a rejection of the underlying work. */
+  ignoreChoice(choiceId: string): void {
+    const resolve = this.pendingChoices.get(choiceId);
+    if (!resolve) return;
+    this.pendingChoices.delete(choiceId);
+    resolve(null);
+  }
+
+  /**
+   * Park the turn on a choice card until the phone answers.
+   * Returns the answer text, or null when ignored / timed out.
+   */
+  async askChoice(req: Omit<ChoiceRequest, 'choiceId'> & { choiceId?: string }): Promise<string | null> {
+    const choiceId = req.choiceId ?? crypto.randomUUID();
+    const full: ChoiceRequest = {
+      choiceId,
+      question: req.question,
+      options: req.options,
+      ...(req.recommendation ? { recommendation: req.recommendation } : {}),
+      ...(req.summary ? { summary: req.summary } : {}),
+    };
+    this.emit({ kind: 'choice', req: full, ts: Date.now() });
+    const pending = deferred<string | null>();
+    this.pendingChoices.set(choiceId, pending.resolve);
+    const answer = await withTimeoutFallback(pending.promise, PERMISSION_TIMEOUT_MS, null, () =>
+      this.pendingChoices.delete(choiceId),
+    );
+    this.emit({
+      kind: 'choiceAnswer',
+      choiceId,
+      answer: answer ?? 'ignore',
+      ...(answer === null ? { ignored: true } : {}),
+      ts: Date.now(),
+    });
+    return answer;
+  }
+
   /** Interrupt the running turn and void whatever is queued; later messages are unaffected. */
   async stop(): Promise<void> {
     this.epoch++;
+    this.gateOverride = false;
     // Settle parked approvals as denials, or the SDK turn hangs forever
     for (const [id, resolve] of this.pendingPerms) {
       this.pendingPerms.delete(id);
       resolve(false);
+    }
+    for (const [id, resolve] of this.pendingChoices) {
+      this.pendingChoices.delete(id);
+      resolve(null);
     }
     try {
       await this.active?.interrupt();
@@ -195,10 +254,35 @@ export class SessionHost {
           // options would mean agents deciding something the machine has already decided,
           // and every past attempt to "help" here ended up diverging from local behaviour.
           canUseTool: async (toolName: string, input: unknown) => {
+            const summary = summarize(toolName, input);
+            // Irreversible Bash (merge, force-push, publish, …): ask with options, not
+            // a bare allow/deny. Still goes through canUseTool — never permissionMode /
+            // allowedTools — so the machine's own deny rules remain the floor.
+            if (toolName === 'Bash' && !this.gateOverride) {
+              const command = bashCommand(input);
+              if (command && isGatedBash(command)) {
+                const answer = await this.askChoice({
+                  question: 'Allow this irreversible step?',
+                  summary: command,
+                  options: ['A: Allow once — unlock gated actions for this session', 'B: Deny — leave the gate closed'],
+                  recommendation: 'B',
+                });
+                const picked = choice(answer ?? undefined);
+                if (picked === 'A') {
+                  this.gateOverride = true;
+                  return { behavior: 'allow' as const, updatedInput: input as Record<string, unknown> };
+                }
+                return {
+                  behavior: 'deny' as const,
+                  message: 'Denied by the user on a gated action card in the agents web UI',
+                };
+              }
+            }
+
             const requestId = crypto.randomUUID();
             this.emit({
               kind: 'permission',
-              req: { requestId, tool: toolName, summary: summarize(toolName, input) },
+              req: { requestId, tool: toolName, summary },
               ts: Date.now(),
             });
             // Time it out: without this the turn hangs forever, the board shows
@@ -367,4 +451,10 @@ function summarize(tool: string, input: unknown): string {
   if (typeof i.url === 'string') return String(i.url);
   const s = JSON.stringify(i);
   return s.length > 200 ? s.slice(0, 200) + '…' : s;
+}
+
+/** Bash tool payload's command string, or null when the shape is unexpected. */
+function bashCommand(input: unknown): string | null {
+  const command = (input as { command?: unknown } | null)?.command;
+  return typeof command === 'string' ? command : null;
 }

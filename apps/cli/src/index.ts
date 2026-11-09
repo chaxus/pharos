@@ -84,7 +84,9 @@ const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
  * Both host kinds answer the same three calls, so the device never branches on harness after
  * dispatch. Only AcpSessionHost owns a subprocess, hence the optional disposer.
  */
-type Host = Pick<SessionHost, 'enqueue' | 'decide' | 'stop'> & { dispose?: () => Promise<void> };
+type Host = Pick<SessionHost, 'enqueue' | 'decide' | 'answerChoice' | 'ignoreChoice' | 'stop'> & {
+  dispose?: () => Promise<void>;
+};
 const sessions = new Map<string, Host>();
 
 // ── Session map on disk: agents session → SDK session, so a restart can resume ──
@@ -373,6 +375,12 @@ async function handle(msg: RelayToCli): Promise<void> {
     case 'perm.decision':
       // No revival here: approvals only ever live in memory, so a restart clears them
       sessions.get(msg.sessionId)?.decide(msg.requestId, msg.allow);
+      break;
+    case 'choice.answer':
+      sessions.get(msg.sessionId)?.answerChoice(msg.choiceId, msg.answer);
+      break;
+    case 'choice.ignore':
+      sessions.get(msg.sessionId)?.ignoreChoice(msg.choiceId);
       break;
     case 'http.req':
       void tunnel(msg, up);

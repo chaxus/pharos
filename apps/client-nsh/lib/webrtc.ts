@@ -45,11 +45,7 @@ type PeerConnectionLike = {
   setRemoteDescription: (desc: { type: string; sdp: string }) => Promise<void>;
   createAnswer: () => Promise<{ sdp?: string }>;
   setLocalDescription: (desc: { sdp?: string }) => Promise<void>;
-  addIceCandidate: (init: {
-    candidate: string;
-    sdpMid?: string;
-    sdpMLineIndex?: number;
-  }) => Promise<void>;
+  addIceCandidate: (init: { candidate: string; sdpMid?: string; sdpMLineIndex?: number }) => Promise<void>;
   close: () => void;
 };
 
@@ -67,13 +63,11 @@ type DataChannelLike = {
   onclose: (() => void) | null;
 };
 
-type PeerConnectionCtor = new (config: {
-  iceServers: { urls: string }[];
-}) => PeerConnectionLike;
+type PeerConnectionCtor = new (config: { iceServers: { urls: string }[] }) => PeerConnectionLike;
 
 function rtcCtor(): PeerConnectionCtor | null {
   const g = globalThis as { RTCPeerConnection?: PeerConnectionCtor };
-  return typeof g.RTCPeerConnection === "function" ? g.RTCPeerConnection : null;
+  return typeof g.RTCPeerConnection === 'function' ? g.RTCPeerConnection : null;
 }
 
 export function webrtcAvailable(): boolean {
@@ -92,26 +86,24 @@ export class ScreenSession {
 
   async handleSignal(signal: MediaSignal): Promise<void> {
     if (this.closed) return;
-    const kind = signal.kind ?? "";
-    if (kind === "offer") {
+    const kind = signal.kind ?? '';
+    if (kind === 'offer') {
       if (signal.stub) {
-        this.opts.onStatus("stub offer (host PC pending)");
+        this.opts.onStatus('stub offer (host PC pending)');
         return;
       }
-      await this.acceptOffer(String(signal.sdp ?? ""));
+      await this.acceptOffer(String(signal.sdp ?? ''));
       const queued = this.pendingIce.splice(0);
       for (const ice of queued) await this.addIce(ice);
       const cap = signal.capture;
       if (cap?.ok) {
-        this.opts.onStatus(
-          `offer · ${cap.width}x${cap.height} · ${signal.transport ?? "webrtc"}`,
-        );
+        this.opts.onStatus(`offer · ${cap.width}x${cap.height} · ${signal.transport ?? 'webrtc'}`);
       } else {
-        this.opts.onStatus("offer received");
+        this.opts.onStatus('offer received');
       }
       return;
     }
-    if (kind === "ice") {
+    if (kind === 'ice') {
       if (!this.pc) {
         this.pendingIce.push(signal);
         return;
@@ -119,8 +111,8 @@ export class ScreenSession {
       await this.addIce(signal);
       return;
     }
-    if (kind === "status") {
-      this.opts.onStatus(String(signal.status ?? signal.pc ?? "status"));
+    if (kind === 'status') {
+      this.opts.onStatus(String(signal.status ?? signal.pc ?? 'status'));
       return;
     }
   }
@@ -128,16 +120,16 @@ export class ScreenSession {
   private async acceptOffer(sdp: string): Promise<void> {
     const Ctor = rtcCtor();
     if (!Ctor) {
-      this.opts.onError("RTCPeerConnection unavailable on this target");
+      this.opts.onError('RTCPeerConnection unavailable on this target');
       return;
     }
     if (!sdp) {
-      this.opts.onError("empty offer sdp");
+      this.opts.onError('empty offer sdp');
       return;
     }
     await this.closePc();
     const pc = new Ctor({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
     });
     this.pc = pc;
 
@@ -155,23 +147,20 @@ export class ScreenSession {
       this.opts.onStatus(`pc · ${pc.connectionState}`);
     };
 
-    pc.ondatachannel = (ev) => {
+    pc.addEventListener('datachannel', (ev) => {
       const dc = ev.channel;
-      if (dc.label !== "screen") return;
-      dc.binaryType = "arraybuffer";
-      dc.onmessage = (msg) => {
+      if (dc.label !== 'screen') return;
+      dc.binaryType = 'arraybuffer';
+      dc.addEventListener('message', (msg) => {
         try {
-          const text =
-            typeof msg.data === "string"
-              ? msg.data
-              : new TextDecoder().decode(msg.data as ArrayBuffer);
+          const text = typeof msg.data === 'string' ? msg.data : new TextDecoder().decode(msg.data as ArrayBuffer);
           const parsed = JSON.parse(text) as {
             t?: string;
             w?: number;
             h?: number;
             b64?: string;
           };
-          if (parsed.t !== "jpeg" || !parsed.b64) return;
+          if (parsed.t !== 'jpeg' || !parsed.b64) return;
           this.opts.onFrame({
             width: Number(parsed.w ?? 0),
             height: Number(parsed.h ?? 0),
@@ -180,12 +169,12 @@ export class ScreenSession {
         } catch {
           /* ignore malformed frames */
         }
-      };
-      dc.onopen = () => this.opts.onStatus("datachannel open");
-      dc.onclose = () => this.opts.onStatus("datachannel closed");
-    };
+      });
+      dc.addEventListener('open', () => this.opts.onStatus('datachannel open'));
+      dc.addEventListener('close', () => this.opts.onStatus('datachannel closed'));
+    });
 
-    await pc.setRemoteDescription({ type: "offer", sdp });
+    await pc.setRemoteDescription({ type: 'offer', sdp });
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     if (answer.sdp) this.opts.onAnswer(answer.sdp);
@@ -197,8 +186,7 @@ export class ScreenSession {
       await this.pc.addIceCandidate({
         candidate: signal.candidate,
         sdpMid: signal.sdpMid ?? undefined,
-        sdpMLineIndex:
-          signal.sdpMLineIndex == null ? undefined : Number(signal.sdpMLineIndex),
+        sdpMLineIndex: signal.sdpMLineIndex == null ? undefined : Number(signal.sdpMLineIndex),
       });
     } catch (e) {
       this.opts.onError(e instanceof Error ? e.message : String(e));
@@ -226,8 +214,8 @@ export function mediaSignal(
   signal: Record<string, unknown>,
 ): {
   v: 1;
-  type: "media.signal";
+  type: 'media.signal';
   payload: { sessionId: string; signal: Record<string, unknown> };
 } {
-  return { v: 1, type: "media.signal", payload: { sessionId, signal } };
+  return { v: 1, type: 'media.signal', payload: { sessionId, signal } };
 }

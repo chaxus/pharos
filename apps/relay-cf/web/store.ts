@@ -11,19 +11,23 @@
 import { signal, createRef } from 'ranui/builder';
 import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
-import { matchCommands, type SlashCommand } from './lib/commands.ts';
 import { createLogsStore } from './logs-store.ts';
 import { createAuthStore } from './auth-store.ts';
+import { createSlashMenu } from './slash-menu.ts';
 import {
   emptyStats,
   foldUsage,
   pendingApprovalIn,
+  pendingChoiceIn,
   queuedIn,
+  withSessionRunning,
+  workingFromSession,
   type FeedItem,
   type SessionStats,
   type WorkingMode,
 } from './session-derive.ts';
 import type {
+  ChoiceRequest,
   DeviceSummary,
   HarnessSummary,
   PermissionRequest,
@@ -57,14 +61,13 @@ export function createStore() {
   const [sess, setSess] = signal<ActiveSess | null>(null);
   const [feed, setFeed] = signal<FeedItem[]>([]);
   const [decided, setDecided] = signal<Record<string, boolean>>({});
+  /** choiceId → answer text (or `ignore`) once the phone has responded. */
+  const [answeredChoices, setAnsweredChoices] = signal<Record<string, string>>({});
   const [working, setWorking] = signal<WorkingMode>(null);
   const [taskFor, setTaskFor] = signal<DeviceSummary | null>(null);
   const [previewFor, setPreviewFor] = signal<DeviceSummary | null>(null);
   /** tool_use_id → output. Keyed by id so a result arriving late still lands in its call row. */
   const [toolOutputs, setToolOutputs] = signal<Record<string, string>>({});
-  /** Slash-command completion: candidates plus the highlighted index. */
-  const [menu, setMenu] = signal<SlashCommand[]>([]);
-  const [menuIdx, setMenuIdx] = signal<number>(0);
   /** Directory chosen from the dropdown; a typed-in path takes precedence. */
   const [pickedCwd, setPickedCwd] = signal<string>('');
   /** Provider profile chosen for the next task; '' means the device's own default. */
@@ -92,7 +95,7 @@ export function createStore() {
     langSelect: createRef<HTMLElement>(),
   };
 
-  // Logs and token stats own their own slice; `send` is threaded in so they share this socket.
+  // Logs and auth own their own slices; `send` is shared for the socket.
   const logs = createLogsStore((msg) => send(msg));
   // Sign-in and pairing own theirs; they reach back only to open the socket once a session is real.
   const auth = createAuthStore({ loginKey: () => refs.loginKey.current, connect: () => connect() });
@@ -158,7 +161,7 @@ export function createStore() {
         const cur = sess();
         if (cur) {
           const s = msg.devices.flatMap((d) => d.sessions).find((x) => x.sessionId === cur.sessionId);
-          if (s) setWorking(s.status === 'running' ? 'run' : s.status === 'waiting' ? 'perm' : null);
+          if (s) setWorking(workingFromSession(s.status, s.pendingChoice));
         }
         break;
       }
@@ -174,7 +177,7 @@ export function createStore() {
           }),
         );
         if (sess()?.sessionId === msg.session.sessionId) {
-          setWorking(msg.session.status === 'running' ? 'run' : msg.session.status === 'waiting' ? 'perm' : null);
+          setWorking(workingFromSession(msg.session.status, msg.session.pendingChoice));
         }
         break;
       }
@@ -185,6 +188,7 @@ export function createStore() {
         if (sess()?.sessionId === msg.sessionId) {
           setFeed([]);
           setDecided({});
+          setAnsweredChoices({});
           setPlan([]);
           setStats(emptyStats());
           // Say so when history was clipped, otherwise it reads as lost messages.
@@ -213,6 +217,9 @@ export function createStore() {
    */
   const pendingApproval = (): PermissionRequest | null => pendingApprovalIn(feed(), decided());
 
+  /** The fleet / gate choice card standing in for the composer, or null. */
+  const pendingChoice = (): ChoiceRequest | null => pendingChoiceIn(feed(), answeredChoices(), decided());
+
   /**
    * Messages sent but not yet taken up by the agent.
    *
@@ -235,12 +242,17 @@ export function createStore() {
     // Status bar follows the event stream.
     if (ev.kind === 'user' || ev.kind === 'tool') setWorking('run');
     else if (ev.kind === 'permission') setWorking('perm');
-    else if (ev.kind === 'decision') setWorking('run');
+    else if (ev.kind === 'choice') setWorking('choice');
+    else if (ev.kind === 'decision' || ev.kind === 'choiceAnswer') setWorking('run');
     else if (ev.kind === 'result') setWorking(null);
     else if (ev.kind === 'status') setWorking(ev.status === 'running' ? 'run' : null);
 
     if (ev.kind === 'decision') {
       setDecided({ ...decided(), [ev.requestId]: ev.allow });
+      return;
+    }
+    if (ev.kind === 'choiceAnswer') {
+      setAnsweredChoices({ ...answeredChoices(), [ev.choiceId]: ev.answer });
       return;
     }
     // A plan is a whole snapshot, so the strip shows the latest and the feed shows none:
@@ -285,6 +297,7 @@ export function createStore() {
     setSess(s);
     setFeed([]);
     setDecided({});
+    setAnsweredChoices({});
     setPlan([]);
     setStats(emptyStats());
     setWorking(null);
@@ -302,12 +315,18 @@ export function createStore() {
 
   function openTask(d: DeviceSummary): void {
     setTaskFor(d);
-    setPickedCwd('');
+    // One advertised directory: lock it in and skip the picker. Paths usually
+    // contain a username, so we never invent one when the list is empty or many.
+    const alone = d.projects.length === 1 ? (d.projects[0] ?? '') : '';
+    setPickedCwd(alone);
     // Never sticky: a profile usually costs money, and silently reusing the last
     // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
     setPickedHarness('');
-    queueMicrotask(() => refs.taskPrompt.current?.focus());
+    queueMicrotask(() => {
+      if (refs.taskCwd.current) refs.taskCwd.current.value = '';
+      refs.taskPrompt.current?.focus();
+    });
   }
 
   function submitTask(): void {
@@ -357,11 +376,44 @@ export function createStore() {
     setWorking('sent');
   }
 
+  const { menu, menuIdx, setMenu, refreshMenu, pickCommand, menuKeydown } = createSlashMenu(refs.msgInput, sendSlash);
+
+  /** Tool approval from the open session or the board inbox. */
+  function decideFor(deviceId: string, sessionId: string, requestId: string, allow: boolean): void {
+    send({ t: 'perm.decision', deviceId, sessionId, requestId, allow });
+    if (sess()?.sessionId === sessionId) setDecided({ ...decided(), [requestId]: allow });
+    setDevices(withSessionRunning(devices(), deviceId, sessionId));
+  }
+
   function decide(requestId: string, allow: boolean): void {
     const cur = sess();
     if (!cur) return;
-    send({ t: 'perm.decision', deviceId: cur.deviceId, sessionId: cur.sessionId, requestId, allow });
-    setDecided({ ...decided(), [requestId]: allow });
+    decideFor(cur.deviceId, cur.sessionId, requestId, allow);
+  }
+
+  /** Choice answer from the open session or the board inbox. */
+  function answerChoiceFor(deviceId: string, sessionId: string, choiceId: string, answer: string): void {
+    send({ t: 'choice.answer', deviceId, sessionId, choiceId, answer });
+    if (sess()?.sessionId === sessionId) setAnsweredChoices({ ...answeredChoices(), [choiceId]: answer });
+    setDevices(withSessionRunning(devices(), deviceId, sessionId));
+  }
+
+  function answerChoice(choiceId: string, answer: string): void {
+    const cur = sess();
+    if (!cur) return;
+    answerChoiceFor(cur.deviceId, cur.sessionId, choiceId, answer);
+  }
+
+  function ignoreChoiceFor(deviceId: string, sessionId: string, choiceId: string): void {
+    send({ t: 'choice.ignore', deviceId, sessionId, choiceId });
+    if (sess()?.sessionId === sessionId) setAnsweredChoices({ ...answeredChoices(), [choiceId]: 'ignore' });
+    setDevices(withSessionRunning(devices(), deviceId, sessionId));
+  }
+
+  function ignoreChoice(choiceId: string): void {
+    const cur = sess();
+    if (!cur) return;
+    ignoreChoiceFor(cur.deviceId, cur.sessionId, choiceId);
   }
 
   function openPreview(d: DeviceSummary): void {
@@ -373,51 +425,6 @@ export function createStore() {
     const port = Number(refs.previewPort.current?.value || '5173');
     if (!dev || !port) return toast('preview.badPort');
     window.open(`/p/${encodeURIComponent(dev.id)}/${port}/`, '_blank');
-  }
-
-  // ── Slash completion ────────────────────────────────────────────────
-  /** Recompute candidates from the current input; collapses on its own when not a command. */
-  function refreshMenu(): void {
-    setMenu(matchCommands(refs.msgInput.current?.value ?? ''));
-    setMenuIdx(0);
-  }
-
-  /** Commands without arguments fire immediately; the rest prefill the composer. */
-  function pickCommand(c: SlashCommand): void {
-    const input = refs.msgInput.current;
-    setMenu([]);
-    if (!input) return;
-    if (c.takesArg) {
-      input.value = `${c.name} `;
-      input.focus();
-    } else {
-      input.value = '';
-      input.dispatchEvent(new Event('input'));
-      sendSlash(c.name);
-    }
-  }
-
-  /** Arrow keys / Enter belong to the menu while it is open. Returns true if consumed. */
-  function menuKeydown(e: KeyboardEvent): boolean {
-    const list = menu();
-    if (!list.length) return false;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      setMenuIdx((menuIdx() + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length);
-      return true;
-    }
-    if (e.key === 'Enter' || e.key === 'Tab') {
-      e.preventDefault();
-      const picked = list[menuIdx()];
-      if (picked) pickCommand(picked);
-      return true;
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      setMenu([]);
-      return true;
-    }
-    return false;
   }
 
   const deviceName = (id: string): string => devices().find((d) => d.id === id)?.name ?? id;
@@ -441,10 +448,12 @@ export function createStore() {
     plan,
     stats,
     pendingApproval,
+    pendingChoice,
     queued,
     sessHarness,
     pickedHarness,
     setPickedHarness,
+    pickedCwd,
     setPickedCwd,
     pickedProfile,
     setPickedProfile,
@@ -458,6 +467,11 @@ export function createStore() {
     sendMsg,
     sendSlash,
     decide,
+    decideFor,
+    answerChoice,
+    answerChoiceFor,
+    ignoreChoice,
+    ignoreChoiceFor,
     openPreview,
     setPreviewFor,
     setTaskFor,
