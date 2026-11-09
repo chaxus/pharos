@@ -74,7 +74,7 @@ importers:
       '@agentclientprotocol/sdk':
         specifier: 'catalog:'
         version: 1.3.0(zod@4.4.3)
-      '@agents/fleet':
+      '@alixex/agents-fleet':
         specifier: workspace:*
         version: link:../../packages/fleet
       '@alixex/agents-protocol':

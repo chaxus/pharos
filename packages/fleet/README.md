@@ -1,4 +1,4 @@
-# `@agents/fleet`
+# `@alixex/agents-fleet`
 
 Pure logic for the autonomous team layer: graduated autonomy, decision-card
 parsing, and hard gates. No DOM, no wrangler, no session host.
@@ -10,3 +10,6 @@ parsing, and hard gates. No DOM, no wrangler, no session host.
 Seed Markdown for a new fleet data directory lives in [`templates/fleet`](../../templates/fleet).
 
 Helpers adapted from [huacnlee/noop](https://github.com/huacnlee/noop) (MIT).
+
+Published alongside `@alixex/agents-cli` so the device binary can import gates
+without depending on a private workspace package.

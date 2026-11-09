@@ -72,9 +72,9 @@ jobs:
   # did not exist, and then a `bin` that loaded TypeScript from inside node_modules, where
   # Node refuses to strip types. Both were invisible locally and both were fatal on install.
   #
-  # So: pack the two published packages, install the tarballs into an empty project with npm
-  # (not pnpm — a user's package manager, and the one whose peer-dependency behaviour we rely
-  # on to supply zod), and run the binary.
+  # So: pack the published packages (protocol, fleet, CLI), install the tarballs into an empty
+  # project with npm (not pnpm — a user's package manager, and the one whose peer-dependency
+  # behaviour we rely on to supply zod), and run the binary.
   publishable:
     name: Installable package
     runs-on: ubuntu-latest
@@ -94,15 +94,17 @@ jobs:
         run: |
           mkdir -p /tmp/pack
           pnpm --filter @alixex/agents-protocol pack --pack-destination /tmp/pack
+          pnpm --filter @alixex/agents-fleet pack --pack-destination /tmp/pack
           pnpm --filter @alixex/agents-cli pack --pack-destination /tmp/pack
 
       - name: Install the tarballs and run the CLI
         run: |
           mkdir -p /tmp/consumer && cd /tmp/consumer
           npm init -y > /dev/null
-          # The protocol package is not on the registry yet, so it comes from its own tarball.
-          # Publishing order is protocol first, then the CLI that depends on it.
-          npm i /tmp/pack/alixex-agents-protocol-*.tgz /tmp/pack/alixex-agents-cli-*.tgz \
+          # Protocol and fleet are not on the registry yet, so they come from their own
+          # tarballs. Publishing order is protocol → fleet → CLI (the CLI depends on both).
+          npm i /tmp/pack/alixex-agents-protocol-*.tgz /tmp/pack/alixex-agents-fleet-*.tgz \
+            /tmp/pack/alixex-agents-cli-*.tgz \
             --no-audit --no-fund
           if [ -d node_modules/@alixex/agents-cli/src ]; then
             echo 'the CLI tarball still ships src/ — see "The CLI is a machine interface" in AGENTS.md'
