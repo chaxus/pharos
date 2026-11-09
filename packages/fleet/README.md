@@ -1,0 +1,12 @@
+# `@agents/fleet`
+
+Pure logic for the autonomous team layer: graduated autonomy, decision-card
+parsing, and hard gates. No DOM, no wrangler, no session host.
+
+**Architecture choice:** agents keeps the realtime control plane (WSS + DO +
+`canUseTool`); this package ports noop's _team brain_ semantics. See
+[`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](../../notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
+
+Seed Markdown for a new fleet data directory lives in [`templates/fleet`](../../templates/fleet).
+
+Helpers adapted from [huacnlee/noop](https://github.com/huacnlee/noop) (MIT).
