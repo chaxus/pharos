@@ -116,13 +116,20 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 
 ### 分期
 
-| 刀          | 交付                                                                           | 采用来源                    |
-| ----------- | ------------------------------------------------------------------------------ | --------------------------- |
-| 0（本变更） | `packages/fleet` 纯逻辑 + `templates/fleet` + 本篇                             | noop 语义 / agents 仓库形状 |
-| 1           | protocol `decision.*`；控制台/nsh 决策卡；CLI 阻塞发牌；gates 接入 Claude 路径 | 两边                        |
-| 2           | primary daemon：routines、shadow judge、提案批、medic                          | noop                        |
-| 3           | DO task lease、Web Push 内答题、budget 计量                                    | agents 承载 + noop 纪律     |
-| 4           | 自治升级、guest、MCP 工具面与 brain 共用                                       | noop                        |
+| 刀          | 交付                                                                                                                     | 采用来源                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| 0           | `packages/fleet` 纯逻辑 + `templates/fleet` + 本篇                                                                       | noop 语义 / agents 仓库形状 |
+| 1（本变更） | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
+| 2           | primary daemon：routines、shadow judge、提案批、medic                                                                    | noop                        |
+| 3           | DO task lease、Web Push 内答题、budget 计量；magpie 式读历史 consent / 作用域 key                                        | agents 承载 + noop/magpie   |
+| 4           | 自治升级、guest、MCP 工具面与 brain 共用                                                                                 | noop                        |
+
+### 第 1 刀已落地的契约
+
+- 线协议：`ChoiceRequest`、`SessionEvent.choice` / `choiceAnswer`、`choice.answer` / `choice.ignore`（web ↔ relay ↔ CLI）。
+- `SessionSummary.pendingChoice`；看板「需要你」覆盖工具审批与决策卡。
+- CLI：`SessionHost.askChoice`；`isGatedBash` 命中时发选择卡（A 本会话解锁 / B 拒绝），仍只走 `canUseTool`，不传 `permissionMode` / `allowedTools`。
+- 控制台：选择卡占 composer（与审批同槽；审批优先）。
 
 ---
 

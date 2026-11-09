@@ -90,6 +90,59 @@ function approvalPanel(store: Store) {
     );
 }
 
+/**
+ * A fleet / gate choice card: options + recommendation, same composer slot as approvals.
+ *
+ * Letter/number prefixes in each option (`A: …`) are what the device scores; the whole
+ * option string is what we send back so free-text nuance survives.
+ */
+function choicePanel(store: Store) {
+  const pending = store.pendingChoice;
+  return Div()
+    .class(() => (pending() && !store.pendingApproval() ? 'approval choice show' : 'approval choice'))
+    .children(
+      Div()
+        .class('approval-head')
+        .text(() => pending()?.question ?? ''),
+      View('pre')
+        .class('approval-cmd')
+        .text(() => {
+          const req = pending();
+          if (!req) return '';
+          const rec = req.recommendation ? `\n${t('choice.recommended', { rec: req.recommendation })}` : '';
+          return `${req.summary ?? ''}${rec}`.trim();
+        }),
+      Div()
+        .class('choice-options')
+        .children(
+          For({
+            each: () => pending()?.options ?? [],
+            key: (opt: string) => opt,
+            render: (opt: string) =>
+              View('r-button')
+                .attr('type', 'primary')
+                .class('choice-opt')
+                .text(opt)
+                .on('click', () => {
+                  const req = pending();
+                  if (req) store.answerChoice(req.choiceId, opt);
+                }),
+          }),
+        ),
+      Div()
+        .class('approval-btns')
+        .children(
+          View('r-button')
+            .attr('type', 'warning')
+            .text(() => t('choice.ignore'))
+            .on('click', () => {
+              const req = pending();
+              if (req) store.ignoreChoice(req.choiceId);
+            }),
+        ),
+    );
+}
+
 /** The agent's own todo list, collapsed to its counts until opened. */
 function planStrip(store: Store) {
   const counts = (): string => {
@@ -244,8 +297,9 @@ export function sessionView(store: Store) {
           planStrip(store),
           queueDock(store),
           approvalPanel(store),
+          choicePanel(store),
           Div()
-            .class(() => (store.pendingApproval() ? 'slash-bar hidden' : 'slash-bar'))
+            .class(() => (store.pendingApproval() || store.pendingChoice() ? 'slash-bar hidden' : 'slash-bar'))
             .children(
               ...SLASH_CHIPS.map((c) =>
                 View('button')
@@ -255,7 +309,7 @@ export function sessionView(store: Store) {
               ),
             ),
           Div()
-            .class(() => (store.pendingApproval() ? 'composer hidden' : 'composer'))
+            .class(() => (store.pendingApproval() || store.pendingChoice() ? 'composer hidden' : 'composer'))
             .children(
               View('textarea')
                 .ref(refs.msgInput)

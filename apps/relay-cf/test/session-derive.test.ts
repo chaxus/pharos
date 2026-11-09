@@ -8,7 +8,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { SessionEvent } from '@alixex/agents-protocol';
-import { emptyStats, foldUsage, pendingApprovalIn, queuedIn, type FeedItem } from '../web/session-derive.ts';
+import {
+  emptyStats,
+  foldUsage,
+  pendingApprovalIn,
+  pendingChoiceIn,
+  queuedIn,
+  workingFromSession,
+  type FeedItem,
+} from '../web/session-derive.ts';
 
 let key = 0;
 const feed = (...events: SessionEvent[]): FeedItem[] => events.map((ev) => ({ k: key++, ev }));
@@ -16,6 +24,16 @@ const feed = (...events: SessionEvent[]): FeedItem[] => events.map((ev) => ({ k:
 const permission = (requestId: string): SessionEvent => ({
   kind: 'permission',
   req: { requestId, tool: 'Bash', summary: 'rm -rf build' },
+  ts: 0,
+});
+const choice = (choiceId: string): SessionEvent => ({
+  kind: 'choice',
+  req: {
+    choiceId,
+    question: 'Merge?',
+    options: ['A: merge', 'B: wait'],
+    recommendation: 'B',
+  },
   ts: 0,
 });
 const user = (text: string): SessionEvent => ({ kind: 'user', text, ts: 0 });
@@ -38,6 +56,40 @@ describe('pendingApprovalIn', () => {
 
   it('reopens the panel when a later request follows a decided one', () => {
     expect(pendingApprovalIn(feed(permission('a'), permission('b')), { a: true })).toMatchObject({ requestId: 'b' });
+  });
+});
+
+describe('pendingChoiceIn', () => {
+  it('finds the unanswered choice', () => {
+    expect(pendingChoiceIn(feed(choice('c1')), {})).toMatchObject({ choiceId: 'c1' });
+  });
+
+  it('ignores one that was already answered', () => {
+    expect(pendingChoiceIn(feed(choice('c1')), { c1: 'A' })).toBeNull();
+  });
+
+  it('defers to an unanswered tool approval', () => {
+    expect(pendingChoiceIn(feed(choice('c1'), permission('p1')), {}, {})).toBeNull();
+  });
+
+  it('returns the choice once the permission is decided', () => {
+    expect(pendingChoiceIn(feed(choice('c1'), permission('p1')), {}, { p1: true })).toMatchObject({
+      choiceId: 'c1',
+    });
+  });
+});
+
+describe('workingFromSession', () => {
+  it('labels a waiting choice card as choice, not perm', () => {
+    expect(workingFromSession('waiting', { choiceId: 'c1', question: '?', options: ['A'] })).toBe('choice');
+  });
+
+  it('labels a waiting tool approval as perm', () => {
+    expect(workingFromSession('waiting', null)).toBe('perm');
+  });
+
+  it('maps running to run', () => {
+    expect(workingFromSession('running')).toBe('run');
   });
 });
 

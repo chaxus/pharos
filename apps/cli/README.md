@@ -5,8 +5,9 @@
 The only thing you install on a machine. It dials **out** to your
 [agents](https://github.com/chaxus/agents) relay, and when a task arrives it hosts the session
 locally through the Claude Agent SDK: messages stream back to the web console, tool calls that
-need permission are parked until you approve them from your phone, and the same connection
-carries the dev-server preview tunnel.
+need permission are parked until you approve them from your phone, irreversible Bash is upgraded
+to a **decision card** (options + recommendation) via `@agents/fleet` gates, and the same
+connection carries the dev-server preview tunnel.
 
 No public IP, no open port, no VPN, no tunnel software.
 

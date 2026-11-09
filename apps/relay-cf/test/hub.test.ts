@@ -61,6 +61,17 @@ async function openWebSocket(): Promise<{ ws: WebSocket; frames: RelayToWebCtl[]
 
 const settle = () => new Promise((r) => setTimeout(r, 50));
 
+/** Poll until a frame matching `pred` arrives, or fail after `ms`. Beats a fixed sleep under load. */
+async function waitFor<T>(frames: T[], pred: (f: T) => boolean, ms = 2000): Promise<T> {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    const hit = frames.find(pred);
+    if (hit) return hit;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('frame did not arrive in time');
+}
+
 describe('会话历史', () => {
   it('事件按 seq 落库并能原样回放', async () => {
     await seedEvents('s1', [textEvent('第一条'), textEvent('第二条'), textEvent('第三条')]);
@@ -486,10 +497,8 @@ describe('设备查询路由(日志 / token 统计)', () => {
       },
     ];
     cli.ws.send(JSON.stringify({ t: 'dev.res', reqId: 'r2', res: { k: 'log.index', entries } }));
-    await settle();
-
-    const res = frames.find((f) => f.t === 'dev.res');
-    if (res?.t !== 'dev.res') throw new Error('no reply reached the browser');
+    const res = await waitFor(frames, (f) => f.t === 'dev.res');
+    if (res.t !== 'dev.res') throw new Error('no reply reached the browser');
     expect(res.res).toEqual({ k: 'log.index', entries });
     ws.close();
     cli.ws.close();
@@ -509,9 +518,7 @@ describe('设备查询路由(日志 / token 统计)', () => {
         res: { k: 'usage.stats', rows: [], scannedSessions: 0, truncated: false },
       }),
     );
-    await settle();
-
-    expect(asker.frames.some((f) => f.t === 'dev.res')).toBe(true);
+    await waitFor(asker.frames, (f) => f.t === 'dev.res');
     // 日志里可能有路径和 token 花费,不该发给没问过的连接。
     expect(bystander.frames.some((f) => f.t === 'dev.res')).toBe(false);
     asker.ws.close();
@@ -525,6 +532,55 @@ describe('设备查询路由(日志 / token 统计)', () => {
     cli.ws.send(JSON.stringify({ t: 'dev.res', reqId: 'never-asked', res: { k: 'log.index', entries: [] } }));
     await settle();
     expect(frames.some((f) => f.t === 'dev.res')).toBe(false);
+    ws.close();
+    cli.ws.close();
+  });
+});
+
+describe('决策卡路由', () => {
+  async function openCli(deviceId: string): Promise<{ ws: WebSocket; got: CliToRelay[] }> {
+    const r = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=${deviceId}`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    const ws = r.webSocket!;
+    const got: CliToRelay[] = [];
+    ws.addEventListener('message', (e) => {
+      got.push(JSON.parse(e.data as string) as CliToRelay);
+    });
+    ws.accept();
+    await settle();
+    return { ws, got };
+  }
+
+  it('choice.answer 原样转给设备', async () => {
+    const cli = await openCli('dev-choice');
+    const { ws } = await openWebSocket();
+    ws.send(
+      JSON.stringify({
+        t: 'choice.answer',
+        deviceId: 'dev-choice',
+        sessionId: 's-c',
+        choiceId: 'c1',
+        answer: 'A: Allow once',
+      }),
+    );
+    await waitFor(cli.got, (f) => f.t === 'choice.answer');
+    expect(cli.got).toContainEqual({
+      t: 'choice.answer',
+      sessionId: 's-c',
+      choiceId: 'c1',
+      answer: 'A: Allow once',
+    });
+    ws.close();
+    cli.ws.close();
+  });
+
+  it('choice.ignore 原样转给设备', async () => {
+    const cli = await openCli('dev-choice-i');
+    const { ws } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'choice.ignore', deviceId: 'dev-choice-i', sessionId: 's-c', choiceId: 'c2' }));
+    await waitFor(cli.got, (f) => f.t === 'choice.ignore');
+    expect(cli.got).toContainEqual({ t: 'choice.ignore', sessionId: 's-c', choiceId: 'c2' });
     ws.close();
     cli.ws.close();
   });

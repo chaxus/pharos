@@ -53,12 +53,16 @@ agents **不提供任何权限配置**。会话的权限完全来自这台机器
 - 本机需要批准的，远程把**同一个询问**送到你手机上，而不是终端；
 - 本机设了 `bypassPermissions` 不询问的，**远程也不询问**；
 - 本机有 `permissions.deny` 规则的，远程照样拒绝，agents 无法也不会覆盖。
+- 不可逆 Bash（merge / force-push / publish…）额外叠一张**决策卡**（`@agents/fleet` 的
+  `isGatedBash`），仍只走 `canUseTool`——**从不**传 `permissionMode` / `allowedTools`，所以本机
+  deny 规则仍是底线；门禁只加严、不放宽。
 
 这是有意为之：曾经加过两次 agents 自己的权限层（一个只读工具白名单、一个 `permissionMode` 覆盖），
 两次都变成了**悄悄覆盖用户配置**，且两个真相来源让人说不清此刻哪个在生效。已全部删除。
 
 > **所以：想让远程更保守，去改这台机器的 claude 配置，别指望 agents 兜底。**
-> 如果你把 `bypassPermissions` 设成了默认，那么拿到密钥的人就能在你机器上**免批准执行任意命令**。
+> 如果你把 `bypassPermissions` 设成了默认，那么拿到密钥的人就能在你机器上**免批准执行任意命令**
+> （决策卡也只在 SDK 仍调用 `canUseTool` 时才会出现）。
 
 ## 网络暴露面
 

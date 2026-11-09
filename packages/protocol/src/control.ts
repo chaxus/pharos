@@ -23,6 +23,26 @@ export interface PermissionRequest {
 }
 
 /**
+ * A fleet / product decision card: options plus a recommendation, not a binary tool allow.
+ *
+ * Distinct from {@link PermissionRequest} on purpose. `kind: 'decision'` on the wire already
+ * means "a permission was answered"; choice cards are the noop-style business question the
+ * composer stands in for (merge? publish? which of these tasks?). See
+ * notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md.
+ */
+export interface ChoiceRequest {
+  choiceId: string;
+  /** Short question shown as the card headline (under ~30 characters ideally). */
+  question: string;
+  /** Options such as `A: merge now — ships without the fix`. */
+  options: string[];
+  /** Which option the agent recommends (letter, number, or free text). */
+  recommendation?: string;
+  /** Longer stakes / context the owner reads before choosing. */
+  summary?: string;
+}
+
+/**
  * Which agent produced a session or a usage figure.
  *
  * `claude` is the built-in host (the Claude Agent SDK, in-process). `acp` is any harness
@@ -141,7 +161,10 @@ export type SessionEvent =
   // Tool output, already truncated on the device (see the CLI's TOOL_RESULT_CAP)
   | { kind: 'toolResult'; id?: string; ok: boolean; output: string; ts: number }
   | { kind: 'permission'; req: PermissionRequest; ts: number }
+  /** Permission was answered (allow/deny). Not a fleet choice card — see `choice` / `choiceAnswer`. */
   | { kind: 'decision'; requestId: string; allow: boolean; ts: number }
+  | { kind: 'choice'; req: ChoiceRequest; ts: number }
+  | { kind: 'choiceAnswer'; choiceId: string; answer: string; ignored?: boolean; ts: number }
   | { kind: 'status'; status: SessionStatus; detail?: string; ts: number }
   // Token spend for the turn that just ended, one entry per model it touched
   | { kind: 'usage'; usage: UsageRecord[]; ts: number }
@@ -155,8 +178,16 @@ export interface SessionSummary {
   title: string;
   status: SessionStatus;
   updatedAt: number;
-  /** Non-null means the session is parked on this approval. */
+  /** Non-null means the session is parked on this tool approval. */
   pending: PermissionRequest | null;
+  /**
+   * Non-null means the session is parked on a fleet choice card.
+   *
+   * Absent on devices/relays older than this field. Mutual with {@link pending} in practice:
+   * opening one clears the other on the device, but clients still treat permission as higher
+   * priority if both somehow appear.
+   */
+  pendingChoice?: ChoiceRequest | null;
   /** Profile the task was dispatched with; absent = the machine's own default. */
   profile?: string;
   /** Harness the task was dispatched to; absent = the built-in `claude` host. */
@@ -257,6 +288,8 @@ export type RelayToCli =
   | { t: 'task.msg'; sessionId: string; prompt: string }
   | { t: 'task.stop'; sessionId: string }
   | { t: 'perm.decision'; sessionId: string; requestId: string; allow: boolean }
+  | { t: 'choice.answer'; sessionId: string; choiceId: string; answer: string }
+  | { t: 'choice.ignore'; sessionId: string; choiceId: string }
   | {
       t: 'http.req';
       reqId: string;
@@ -286,6 +319,8 @@ export type WebToRelayCtl =
   | { t: 'task.msg'; deviceId: string; sessionId: string; prompt: string }
   | { t: 'task.stop'; deviceId: string; sessionId: string }
   | { t: 'perm.decision'; deviceId: string; sessionId: string; requestId: string; allow: boolean }
+  | { t: 'choice.answer'; deviceId: string; sessionId: string; choiceId: string; answer: string }
+  | { t: 'choice.ignore'; deviceId: string; sessionId: string; choiceId: string }
   | { t: 'sess.load'; sessionId: string }
   // reqId is minted by the browser so several queries can be in flight at once
   | { t: 'dev.req'; deviceId: string; reqId: string; req: DeviceRequest }

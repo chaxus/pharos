@@ -13,6 +13,7 @@ export const WORKING_KEY = {
   sent: 'working.sent',
   run: 'working.run',
   perm: 'working.perm',
+  choice: 'working.choice',
   offline: 'working.offline',
 } as const satisfies Record<string, MsgKey>;
 

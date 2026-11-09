@@ -27,36 +27,39 @@ if (msg?.t === 'sess.event') render(msg.event);
 浏览器  <--WSS-->  中转 (CF Worker + Durable Object)  <--WSS，出站-->  设备 CLI
 ```
 
-pty 协议传的是终端字节流，这套传的是**结构化会话**：消息流、权限询问、派活、设备查询，
-以及给 dev server 预览用的 HTTP 隧道。只被 TypeScript 消费——**没有 Rust 镜像**。
+pty 协议传的是终端字节流，这套传的是**结构化会话**：消息流、权限询问、fleet **决策卡**、派活、
+设备查询，以及给 dev server 预览用的 HTTP 隧道。只被 TypeScript 消费——**没有 Rust 镜像**。
 
 四个联合类型，按方向划分：
 
-| 类型            | 方向        | 消息                                                                                       |
-| --------------- | ----------- | ------------------------------------------------------------------------------------------ |
-| `WebToRelayCtl` | 网页 → 中转 | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `sess.load` / `dev.req` / `ping` |
-| `RelayToWebCtl` | 中转 → 网页 | `snapshot` / `sess.event` / `sess.history` / `dev.res` / `error` / `pong`                  |
-| `CliToRelay`    | 设备 → 中转 | `cli.hello` / `sess.event` / `http.res` / `dev.res` / `pong`                               |
-| `RelayToCli`    | 中转 → 设备 | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `http.req` / `dev.req` / `ping`  |
+| 类型            | 方向        | 消息                                                                                                                           |
+| --------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `WebToRelayCtl` | 网页 → 中转 | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `choice.answer` / `choice.ignore` / `sess.load` / `dev.req` / `ping` |
+| `RelayToWebCtl` | 中转 → 网页 | `snapshot` / `sess.event` / `sess.update` / `sess.history` / `dev.res` / `error` / `pong`                                      |
+| `CliToRelay`    | 设备 → 中转 | `cli.hello` / `sess.event` / `http.res` / `dev.res` / `pong`                                                                   |
+| `RelayToCli`    | 中转 → 设备 | `task.new` / `task.msg` / `task.stop` / `perm.decision` / `choice.answer` / `choice.ignore` / `http.req` / `dev.req` / `ping`  |
 
 **`SessionEvent`** 既是实时扇出的单位，也是存储的单位——中转按序号追加，
 后进来的页面因此能回放整个会话：
 
-| `kind`       | 内容                                                     |
-| ------------ | -------------------------------------------------------- |
-| `user`       | 你发的一条 prompt                                        |
-| `text`       | assistant 的输出                                         |
-| `tool`       | 一次工具调用，`id` 就是 SDK 的 `tool_use_id`             |
-| `toolResult` | 工具输出，已在设备侧截断，靠 `id` 配回对应的调用         |
-| `permission` | 会话当前挂在上面的 `PermissionRequest`                   |
-| `decision`   | 把它解挂的那次批准 / 拒绝                                |
-| `status`     | `running` / `waiting` / `done` / `error` / `interrupted` |
-| `usage`      | `UsageRecord[]`——本轮 token 消耗，每个模型一条           |
-| `result`     | 本轮结束：成功与否、摘要、费用、耗时                     |
+| `kind`         | 内容                                                     |
+| -------------- | -------------------------------------------------------- |
+| `user`         | 你发的一条 prompt                                        |
+| `text`         | assistant 的输出                                         |
+| `tool`         | 一次工具调用，`id` 就是 SDK 的 `tool_use_id`             |
+| `toolResult`   | 工具输出，已在设备侧截断，靠 `id` 配回对应的调用         |
+| `permission`   | 会话当前挂在上面的 `PermissionRequest`                   |
+| `decision`     | 把**工具审批**解挂的那次批准 / 拒绝（不是 fleet 决策卡） |
+| `choice`       | 会话当前挂在上面的 `ChoiceRequest`（选项 + 推荐）        |
+| `choiceAnswer` | 把决策卡解挂的那次选项 / 跳过                            |
+| `status`       | `running` / `waiting` / `done` / `error` / `interrupted` |
+| `usage`        | `UsageRecord[]`——本轮 token 消耗，每个模型一条           |
+| `result`       | 本轮结束：成功与否、摘要、费用、耗时                     |
 
 配套结构：`DeviceSummary`（一台设备及其 `SessionSummary[]`）、`PermissionRequest`
-（`requestId` + 工具名 + 一行人话摘要）、`AgentKind`（目前只托管 `claude`——留这个字段是为了
-将来接第二种后端时，存下来的和渲染出来的东西都不用改）。
+（`requestId` + 工具名 + 一行人话摘要）、`ChoiceRequest`（`choiceId` + 问题 + 选项 + 可选推荐/摘要）、
+`AgentKind`（目前只托管 `claude`——留这个字段是为了将来接第二种后端时，存下来的和渲染出来的东西都不用改）。
+`SessionSummary.pendingChoice` 与 `pending` 对称，承载决策卡。
 
 **设备查询**（`DeviceRequest` / `DeviceResponse`）读的是设备上的原始数据，而不是中转存的那份。
 中转那份是**故意有损**的：按会话裁剪事件数、截断过长的工具输出，因为 Durable Object 必须待在
