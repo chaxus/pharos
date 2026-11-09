@@ -1,5 +1,5 @@
 /**
- * `@agents/fleet` — autonomous AI team primitives shared by the device CLI
+ * `@alixex/agents-fleet` — autonomous AI team primitives shared by the device CLI
  * and (later) the relay / console.
  *
  * This is the noop-inspired *product brain* only. Realtime sessions, ACP and

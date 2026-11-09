@@ -1,13 +1,14 @@
 {
-  "name": "@agents/fleet",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@alixex/agents-fleet",
+  "version": "0.1.0-beta.0",
   "type": "module",
-  "description": "Autonomous AI team layer: graduated autonomy, decision cards, hard gates. Logic only — no DOM, no wrangler.",
+  "description": "Autonomous AI team primitives: graduated autonomy, decision cards, hard gates. Logic only — no DOM, no wrangler.",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -16,5 +17,32 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "autonomy",
+    "decision-card",
+    "gates",
+    "fleet"
+  ],
+  "homepage": "https://github.com/chaxus/agents#readme",
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chaxus/agents.git",
+    "directory": "packages/fleet"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ]
 }

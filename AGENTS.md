@@ -18,7 +18,7 @@ progress, an autonomous team layer on top of that control plane. Parts:
 | Console    | `apps/relay-cf/web` | The web UI (ranui + builder, Vite), served by the same Worker                                                            |
 | Device CLI | `apps/cli`          | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK / ACP                          |
 | Protocol   | `packages/protocol` | Wire types shared by relay, CLI and web. **Single source of truth** — change it here first                               |
-| Fleet      | `packages/fleet`    | Autonomy, choice-card helpers, hard gates — product brain primitives (no DOM, no wrangler)                               |
+| Fleet      | `packages/fleet`    | Autonomy, choice-card helpers, hard gates — product brain primitives (no DOM, no wrangler); npm: `@alixex/agents-fleet`  |
 | Templates  | `templates/fleet`   | Seed agents / memory / policies for a future fleet data directory                                                        |
 
 Why this shape and not ttyd / tmux / Tailscale: [the pivot note](./notes/implemented/architecture/2026-08-02-pivot-to-cloudflare.md).
@@ -152,8 +152,8 @@ timeout applies to **choice cards** (fleet / irreversible-gate questions with op
 **Choice cards vs tool approvals.** `kind: 'decision'` on the wire already means a permission
 was answered; business questions use `choice` / `choiceAnswer` and `choice.answer` /
 `choice.ignore`. Irreversible Bash (merge, force-push, publish, …) is detected with
-`@agents/fleet`'s `isGatedBash` inside `canUseTool` and upgraded to a choice card — still
-never via `permissionMode` / `allowedTools`.
+`@alixex/agents-fleet`'s `isGatedBash` inside `canUseTool` and upgraded to a choice card —
+still never via `permissionMode` / `allowedTools`.
 
 Provider profiles (`apps/cli/src/profiles.ts`) are optional and live entirely on the device:
 base URL, key and model stay in `~/.config/agents/config.json`. **The wire carries only the
@@ -263,9 +263,10 @@ and `files` ships only `bin/` + `dist/`, because **Node refuses to strip types a
 something that cannot start. `bin/agents.js` loads `src/` when it exists and `dist/` when it
 does not, which is exactly "checkout" versus "installed"; `agents install` writes a plist that
 goes through that same file rather than naming an entry of its own. Nothing in a checkout
-exercises any of this, so CI packs both published packages, installs the tarballs and runs the
-binary. Same for `packages/protocol`, whose `publishConfig` swaps its source-pointing
-`exports` for the build.
+exercises any of this, so CI packs the published packages (protocol, fleet, CLI), installs the
+tarballs and runs the binary. Same for `packages/protocol` and `packages/fleet`, whose
+`publishConfig` swaps source-pointing `exports` for the build. A published CLI must never
+depend on a private workspace package — that is why fleet is `@alixex/agents-fleet` on npm.
 
 ## Safety
 

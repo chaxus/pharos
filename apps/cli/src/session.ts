@@ -10,7 +10,7 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, truncateWithMarker, withTimeoutFallback } from 'ranuts/utils';
-import { choice, isGatedBash } from '@agents/fleet';
+import { choice, isGatedBash } from '@alixex/agents-fleet';
 import type { ChoiceRequest, PlanEntry, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */

@@ -53,7 +53,7 @@ agents **不提供任何权限配置**。会话的权限完全来自这台机器
 - 本机需要批准的，远程把**同一个询问**送到你手机上，而不是终端；
 - 本机设了 `bypassPermissions` 不询问的，**远程也不询问**；
 - 本机有 `permissions.deny` 规则的，远程照样拒绝，agents 无法也不会覆盖。
-- 不可逆 Bash（merge / force-push / publish…）额外叠一张**决策卡**（`@agents/fleet` 的
+- 不可逆 Bash（merge / force-push / publish…）额外叠一张**决策卡**（`@alixex/agents-fleet` 的
   `isGatedBash`），仍只走 `canUseTool`——**从不**传 `permissionMode` / `allowedTools`，所以本机
   deny 规则仍是底线；门禁只加严、不放宽。
 

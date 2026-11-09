@@ -209,7 +209,7 @@ agents install           # 后台服务（开机自启，崩了自动重启）
 | **网页**     | `apps/relay-cf/web` | ranui 组件 + builder 响应式，vite 构建后由同一个 Worker 托管                                 |
 | **设备 CLI** | `apps/cli`          | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道，npm 包 `@alixex/agents-cli` |
 | **协议**     | `packages/protocol` | 三方共享的线协议类型，**单一事实来源**，npm 包 `@alixex/agents-protocol`                     |
-| **Fleet**    | `packages/fleet`    | 自治分级、决策卡解析、不可逆 Bash 门禁（无 DOM / wrangler）                                  |
+| **Fleet**    | `packages/fleet`    | 自治分级、决策卡解析、不可逆 Bash 门禁，npm 包 `@alixex/agents-fleet`                        |
 | **模板**     | `templates/fleet`   | 未来 fleet 数据目录的 agents / memory / 策略种子                                             |
 
 ## 安全

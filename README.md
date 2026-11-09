@@ -243,7 +243,7 @@ a terminal, where the CLI refuses to ask rather than hang.
 | **Web**        | `apps/relay-cf/web` | `/` landing page (static, no JS) and `/app` console (ranui + builder, Vite)                                |
 | **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/agents-cli` |
 | **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/agents-protocol`                    |
-| **Fleet**      | `packages/fleet`    | Autonomy helpers, choice-card parsing, irreversible Bash gates (no DOM / wrangler)                         |
+| **Fleet**      | `packages/fleet`    | Autonomy helpers, choice-card parsing, irreversible Bash gates — npm: `@alixex/agents-fleet`               |
 | **Templates**  | `templates/fleet`   | Seed agents / memory / policies for a future fleet data directory                                          |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
