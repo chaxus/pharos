@@ -1,0 +1,57 @@
+# Shared fleet config. Per-machine overrides and secrets → config.local.toml (never synced).
+
+[owner]
+name = "Your Name"
+github = "your-github"
+
+[fleet]
+max_followup_depth = 4
+primary = "__PRIMARY__"
+offline_after_minutes = 8
+reap_after_minutes = 20
+
+[host]
+tick_seconds = 60
+caps = []
+
+[autonomy]
+# onboarding → assisted → autonomous. Only the owner changes this.
+level = "onboarding"
+batch_minutes = 15
+renotify_hours = 3
+
+[idle]
+enabled = true
+after_minutes = 20
+cooldown_minutes = 180
+quiet_hours = "23:30-08:30"
+
+[judge]
+enabled = true
+
+[medic]
+enabled = true
+timeout_minutes = 30
+
+[gates]
+extra = []
+
+[[routine]]
+name = "triage-inbound"
+every = "60m"
+agent = "dispatcher"
+prompt = """Scan inbound signals since the last journal entry: GitHub notifications,
+PRs requesting review, issues assigned to the owner, CI failures on open PRs.
+Dedupe against tasks/ and journal/, then emit follow-ups routed to the right agent."""
+
+[[routine]]
+name = "daily-report"
+every = "weekdays 19:00"
+agent = "reporter"
+prompt = "Write today's daily report to reports/daily/ from the journal and GitHub activity. Send a short summary."
+
+[[routine]]
+name = "evolve"
+every = "daily 03:30"
+agent = "architect"
+prompt = "Run your evolve loop on the last 7 days. Prefer Tier 0/1 edits; escalate Tier 2 as decisions."
