@@ -62,4 +62,11 @@ export interface Env {
    */
   LARK_WEBHOOK_URL?: string;
   LARK_WEBHOOK_SECRET?: string;
+  /**
+   * Web Push VAPID key pair (optional). Public key is served to the console;
+   * private key stays a Worker secret. Without both, subscriptions still store
+   * and `/api/push/answer` works — encrypted delivery is skipped.
+   */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
 }

@@ -1,6 +1,7 @@
 /** Top bar: connection dot, language picker, repo link, theme switch. */
 import { Div, View } from 'ranui/builder';
 import { t, setLocale, LOCALES } from '../lib/i18n.ts';
+import { primaryDevice } from '../session-derive.ts';
 import type { Store } from '../store.ts';
 
 const REPO_URL = 'https://github.com/chaxus/agents';
@@ -22,7 +23,10 @@ export function appbarView(store: Store) {
         .attr('title', () => t('nav.settings'))
         .attr('aria-label', () => t('nav.settings'))
         .text('⚙')
-        .on('click', () => store.setSettingsOpen(true)),
+        .on('click', () => {
+          store.setSettingsOpen(true);
+          store.fleet.bindDevice(primaryDevice(store.devices()));
+        }),
       // A select rather than a toggle button: a button only flips between two
       // languages and would need reworking for a third. Options come from
       // i18n's LOCALES, so adding a language is a one-line change there.

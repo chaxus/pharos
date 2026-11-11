@@ -20,6 +20,7 @@ import {
   type NotifyPrefs,
 } from './lib/notify-prefs.ts';
 import { createLogsStore } from './logs-store.ts';
+import { createFleetStore } from './fleet-store.ts';
 import { createAuthStore } from './auth-store.ts';
 import { createSlashMenu } from './slash-menu.ts';
 import { applySessionEvent } from './feed-append.ts';
@@ -104,6 +105,7 @@ export function createStore() {
   };
 
   const logs = createLogsStore((msg) => send(msg));
+  const fleet = createFleetStore((msg) => send(msg));
   const auth = createAuthStore({ loginKey: () => refs.loginKey.current, connect: () => connect() });
 
   let ws: WebSocket | null = null;
@@ -232,6 +234,7 @@ export function createStore() {
         break;
       case 'dev.res':
         logs.settle(msg.reqId, msg.res);
+        fleet.settle(msg.reqId, msg.res);
         break;
       case 'error':
         message?.error(msg.message);
@@ -467,6 +470,7 @@ export function createStore() {
     feedQuiet,
     setFeedQuiet,
     requestNotifyPermission,
+    fleet,
     refs,
     openSession,
     closeSession,

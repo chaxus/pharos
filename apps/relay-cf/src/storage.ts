@@ -83,6 +83,12 @@ export class HubStorage {
         json TEXT NOT NULL,
         PRIMARY KEY (session_id, seq)
       );
+      CREATE TABLE IF NOT EXISTS push_subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
     `);
     // SQLite has no ADD COLUMN IF NOT EXISTS, so each patch is attempted and its
     // "duplicate column" error swallowed. One statement per try: a batch would skip
@@ -318,6 +324,31 @@ export class HubStorage {
       harnesses: JSON.parse(d.harnesses) as HarnessSummary[],
       sessions: sessions.filter((s) => s.device_id === d.id).map(rowToSummary),
     }));
+  }
+
+  // ── Web Push subscriptions ─────────────────────────────────────────────
+  upsertPushSubscription(sub: { endpoint: string; p256dh: string; auth: string; createdAt: number }): void {
+    this.sql.exec(
+      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
+      sub.endpoint,
+      sub.p256dh,
+      sub.auth,
+      sub.createdAt,
+    );
+  }
+
+  listPushSubscriptions(): { endpoint: string; p256dh: string; auth: string; createdAt: number }[] {
+    return this.sql
+      .exec<{ endpoint: string; p256dh: string; auth: string; created_at: number }>(
+        `SELECT endpoint, p256dh, auth, created_at FROM push_subscriptions`,
+      )
+      .toArray()
+      .map((r) => ({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.created_at }));
+  }
+
+  deletePushSubscription(endpoint: string): void {
+    this.sql.exec(`DELETE FROM push_subscriptions WHERE endpoint = ?`, endpoint);
   }
 }
 

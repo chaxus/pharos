@@ -23,15 +23,45 @@ export const EXIT = {
   CONFIG: 2,
 } as const;
 
-export type Command = 'run' | 'login' | 'install' | 'uninstall' | 'status' | 'help' | 'version' | 'fleet-init';
+export type Command =
+  | 'run'
+  | 'login'
+  | 'install'
+  | 'uninstall'
+  | 'status'
+  | 'help'
+  | 'version'
+  | 'fleet-init'
+  | 'doctor'
+  | 'tick'
+  | 'add'
+  | 'decide';
 
 export interface Args {
   command: Command;
-  /** Print machine-readable JSON instead of prose (`status` only). */
+  /** Print machine-readable JSON instead of prose. */
   json: boolean;
+  /** Positional args after the command (`add` title, `decide` ref + answer). */
+  rest: string[];
 }
 
-const COMMANDS = new Set<Command>(['run', 'login', 'install', 'uninstall', 'status', 'help', 'version', 'fleet-init']);
+const COMMANDS = new Set<Command>([
+  'run',
+  'login',
+  'install',
+  'uninstall',
+  'status',
+  'help',
+  'version',
+  'fleet-init',
+  'doctor',
+  'tick',
+  'add',
+  'decide',
+]);
+
+/** Commands that consume leftover positional arguments. */
+const REST_COMMANDS = new Set<Command>(['add', 'decide']);
 
 /**
  * Parse `process.argv.slice(2)`. Unknown input is not guessed at: the caller
@@ -41,15 +71,19 @@ const COMMANDS = new Set<Command>(['run', 'login', 'install', 'uninstall', 'stat
 export function parseArgs(argv: string[]): Args | null {
   let command: Command | null = null;
   let json = false;
+  const rest: string[] = [];
 
   for (const arg of argv) {
     if (arg === '--json') json = true;
     else if (arg === '--help' || arg === '-h') command = command ?? 'help';
     else if (arg === '--version' || arg === '-v') command = command ?? 'version';
-    else if (!arg.startsWith('-') && COMMANDS.has(arg as Command)) command = command ?? (arg as Command);
-    else return null;
+    else if (!arg.startsWith('-') && command === null && COMMANDS.has(arg as Command)) {
+      command = arg as Command;
+    } else if (!arg.startsWith('-') && command && REST_COMMANDS.has(command)) {
+      rest.push(arg);
+    } else return null;
   }
-  return { command: command ?? 'run', json };
+  return { command: command ?? 'run', json, rest };
 }
 
 /** The version this CLI was published as, straight from its package.json. */
@@ -101,6 +135,10 @@ Usage:
   agents status [--json]  Report configuration and service state, then exit.
   agents fleet-init       Seed ~/.config/agents/fleet from templates/fleet
                           (autonomy policy, memory, agent profiles). Idempotent.
+  agents doctor [--json]  Check relay config, fleet seed, dispatch.harness.
+  agents tick [--json]    Run one fleet tick + medic (offline journal / proposals).
+  agents add <title…>     Create an owner task under fleet/tasks/.
+  agents decide <ref> <a> Record a local decision (e.g. D-0012 A) under fleet/decisions/.
   agents help             Show this text.
   agents version          Print the version.
 

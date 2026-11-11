@@ -24,7 +24,6 @@ import {
 import { SessionHost } from './session.ts';
 import { AcpSessionHost, acpCapabilities, type AcpHarness } from './acp.ts';
 import { resolveProfile, profileSummaries } from './profiles.ts';
-import { logIndex, logRead, usageStats } from './transcripts.ts';
 import { loadConfig, readJsonFile, writeConfigFile } from './config.ts';
 import { installDaemon, uninstallDaemon } from './daemon.ts';
 import { loginCommand } from './login.ts';
@@ -32,6 +31,8 @@ import { tunnel } from './tunnel.ts';
 import { startHeartbeat } from './heartbeat.ts';
 import { fleetInit, goalDispatchPrompt, loadFleetConfig } from './fleet/home.ts';
 import { startFleetRuntime } from './fleet/boot.ts';
+import { runFleetCommand } from './fleet/commands.ts';
+import { handleDeviceQuery } from './device-query.ts';
 import {
   EXIT,
   parseArgs,
@@ -79,6 +80,12 @@ switch (args.command) {
     );
     process.exit(EXIT.OK);
   }
+  case 'doctor':
+  case 'tick':
+  case 'add':
+  case 'decide':
+    await runFleetCommand(args.command, { json: args.json, rest: args.rest });
+    break; // runFleetCommand exits; keep the arm exhaustive for the typechecker
   case 'install':
     installDaemon();
     process.exit(EXIT.OK);
@@ -408,49 +415,19 @@ async function handle(msg: RelayToCli): Promise<void> {
       void tunnel(msg, up);
       break;
     case 'dev.req':
-      void deviceQuery(msg);
+      void handleDeviceQuery(msg, {
+        knownSdkSessionIds: () =>
+          new Set(
+            Object.values(sessStore)
+              .map((s) => s.sdkSessionId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        reply: up,
+      });
       break;
     case 'ping':
       up({ t: 'pong' });
       break;
-  }
-}
-
-/**
- * Answer a log or token-stats query against the agent's own transcripts.
- *
- * Failures come back as a `dev.res` carrying an error rather than as a thrown
- * exception, because the browser is sitting on a pending request either way and a
- * silent drop would leave it spinning forever.
- */
-async function deviceQuery(msg: Extract<RelayToCli, { t: 'dev.req' }>): Promise<void> {
-  try {
-    let res;
-    switch (msg.req.k) {
-      case 'log.index': {
-        // Session ids agents started, so the list can mark them apart from local runs.
-        const known = new Set(
-          Object.values(sessStore)
-            .map((s) => s.sdkSessionId)
-            .filter((id): id is string => Boolean(id)),
-        );
-        res = await logIndex(msg.req.limit, known);
-        break;
-      }
-      case 'log.read':
-        res = await logRead(msg.req.path, msg.req.cursor);
-        break;
-      case 'usage.stats':
-        res = await usageStats(msg.req.sinceDays);
-        break;
-    }
-    up({ t: 'dev.res', reqId: msg.reqId, res });
-  } catch (e) {
-    up({
-      t: 'dev.res',
-      reqId: msg.reqId,
-      res: { k: 'error', message: e instanceof Error ? e.message : String(e) },
-    });
   }
 }
 

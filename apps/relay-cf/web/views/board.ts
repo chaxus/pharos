@@ -278,6 +278,37 @@ export function boardView(store: Store) {
       }),
       needsYouStrip(store),
       View('details')
+        .class('channels')
+        .children(
+          View('summary')
+            .class('machines-hd')
+            .text(() => t('board.channels')),
+          Div()
+            .class('hint')
+            .text(() => t('board.channelsHint')),
+          View('r-button')
+            .text(() => t('board.channelsOpen'))
+            .on('click', () => {
+              const d = primaryDevice(store.devices());
+              store.fleet.bindDevice(d);
+              store.fleet.setDir('channels');
+              void store.fleet.list('channels');
+              store.setSettingsOpen(true);
+            }),
+          For({
+            each: () => (store.fleet.dir() === 'channels' ? store.fleet.entries() : []),
+            key: (e: { path: string }) => e.path,
+            render: (e: { path: string }) =>
+              View('button')
+                .class('sess')
+                .text(() => e.path.replace(/^channels\//, '').replace(/\.md$/, ''))
+                .on('click', () => {
+                  store.setSettingsOpen(true);
+                  void store.fleet.openFile(e.path);
+                }),
+          }),
+        ),
+      View('details')
         .class('machines')
         .attr('open', '')
         .children(

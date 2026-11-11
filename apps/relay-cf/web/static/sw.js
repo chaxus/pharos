@@ -47,3 +47,64 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(e.request, { ignoreSearch: url.pathname === '/app' })),
   );
 });
+
+/** Web Push — payload is JSON { title, body, sessionId, deviceId, choiceId?, options? }. */
+self.addEventListener('push', (e) => {
+  let data = {};
+  try {
+    data = e.data ? e.data.json() : {};
+  } catch {
+    data = { body: e.data ? e.data.text() : '' };
+  }
+  const title = data.title || 'agents';
+  const body = data.body || '';
+  const actions = [];
+  if (data.choiceId && Array.isArray(data.options)) {
+    for (const opt of data.options.slice(0, 2)) {
+      const key =
+        String(opt)
+          .trim()
+          .match(/^([A-Za-z]|\d+)/)?.[1] || opt.slice(0, 8);
+      actions.push({ action: `answer:${key}`, title: String(opt).slice(0, 40) });
+    }
+  }
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      data,
+      actions,
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  const action = e.action || '';
+  e.waitUntil(
+    (async () => {
+      if (action.startsWith('answer:') && data.choiceId && data.deviceId && data.sessionId) {
+        const answer = action.slice('answer:'.length);
+        await fetch('/api/push/answer', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            deviceId: data.deviceId,
+            sessionId: data.sessionId,
+            choiceId: data.choiceId,
+            answer,
+          }),
+        });
+      }
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const c of clients) {
+        if ('focus' in c) {
+          await c.focus();
+          return;
+        }
+      }
+      await self.clients.openWindow('/app');
+    })(),
+  );
+});

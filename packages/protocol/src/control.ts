@@ -257,13 +257,24 @@ export type DeviceRequest =
   | { k: 'log.index'; limit?: number }
   // Transcripts run to megabytes, so they come back in byte ranges
   | { k: 'log.read'; path: string; cursor?: number }
-  | { k: 'usage.stats'; sinceDays?: number };
+  | { k: 'usage.stats'; sinceDays?: number }
+  /** List text files under a fleet subdirectory (`memory`, `channels`, …). */
+  | { k: 'fleet.list'; dir: string }
+  /** Read one fleet file (path relative to ~/.config/agents/fleet). */
+  | { k: 'fleet.read'; path: string }
+  /** Write one fleet file (same path rules as read). */
+  | { k: 'fleet.write'; path: string; content: string };
+
+export type FleetListEntry = { path: string; bytes: number; updatedAt: number };
 
 export type DeviceResponse =
   | { k: 'log.index'; entries: TranscriptEntry[] }
   | { k: 'log.read'; chunk: string; nextCursor: number | null; totalBytes: number }
   // `truncated` means the scan hit its own budget, not that the data is wrong
   | { k: 'usage.stats'; rows: UsageRow[]; scannedSessions: number; truncated: boolean }
+  | { k: 'fleet.list'; entries: FleetListEntry[] }
+  | { k: 'fleet.read'; path: string; content: string }
+  | { k: 'fleet.write'; path: string; bytes: number }
   | { k: 'error'; message: string };
 
 // ── Device CLI → relay ──────────────────────────────────────────────────────
