@@ -12,11 +12,24 @@ import { plistFor } from '../src/daemon.ts';
 
 describe('parseArgs', () => {
   it('defaults to running the agent', () => {
-    expect(parseArgs([])).toEqual({ command: 'run', json: false });
+    expect(parseArgs([])).toEqual({ command: 'run', json: false, rest: [] });
   });
 
   it('accepts every documented command', () => {
-    for (const c of ['run', 'login', 'install', 'uninstall', 'status', 'help', 'version', 'fleet-init'] as const) {
+    for (const c of [
+      'run',
+      'login',
+      'install',
+      'uninstall',
+      'status',
+      'help',
+      'version',
+      'fleet-init',
+      'doctor',
+      'tick',
+      'add',
+      'decide',
+    ] as const) {
       expect(parseArgs([c])?.command).toBe(c);
     }
   });
@@ -26,7 +39,20 @@ describe('parseArgs', () => {
     expect(parseArgs(['-h'])?.command).toBe('help');
     expect(parseArgs(['--version'])?.command).toBe('version');
     expect(parseArgs(['-v'])?.command).toBe('version');
-    expect(parseArgs(['status', '--json'])).toEqual({ command: 'status', json: true });
+    expect(parseArgs(['status', '--json'])).toEqual({ command: 'status', json: true, rest: [] });
+  });
+
+  it('collects rest args for add and decide', () => {
+    expect(parseArgs(['add', 'Ship', 'notes'])).toEqual({
+      command: 'add',
+      json: false,
+      rest: ['Ship', 'notes'],
+    });
+    expect(parseArgs(['decide', 'D-0012', 'A'])).toEqual({
+      command: 'decide',
+      json: false,
+      rest: ['D-0012', 'A'],
+    });
   });
 
   it('rejects anything it does not understand instead of guessing', () => {

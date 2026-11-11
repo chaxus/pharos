@@ -5,6 +5,7 @@
 import type { FleetConfig } from '@alixex/agents-fleet';
 import { FLEET_HOME, fleetSeeded, loadFleetConfig } from './home.ts';
 import { fleetTick, medicOnce } from './tick.ts';
+import type { SpoolEntry } from './proposals.ts';
 
 export type FleetRuntime = {
   cfg: FleetConfig;
@@ -16,7 +17,8 @@ export type FleetRuntime = {
 /**
  * If the fleet home is seeded, start a periodic tick. `dispatch` should create
  * a local session the same way `task.new` does; return false when the socket
- * is down so the tick only journals.
+ * is down so the tick only journals. `applySpool` drains `agents decide` wire
+ * answers written by a separate CLI process.
  */
 export function startFleetRuntime(opts: {
   dispatch: (job: {
@@ -26,6 +28,7 @@ export function startFleetRuntime(opts: {
     agent: string;
     harness: string;
   }) => boolean | Promise<boolean>;
+  applySpool?: (entry: SpoolEntry) => boolean;
   intervalMs?: number;
   home?: string;
 }): FleetRuntime {
@@ -36,12 +39,20 @@ export function startFleetRuntime(opts: {
     return { cfg, seeded: false, home, stop: () => {} };
   }
 
-  medicOnce(home);
+  const medic = medicOnce(home);
+  if (!medic.ok || medic.repaired.length) {
+    console.log(medic.detail);
+  }
   const intervalMs = opts.intervalMs ?? 60_000;
   let stopped = false;
   const tick = () => {
     if (stopped) return;
-    void fleetTick({ cfg: loadFleetConfig(), home, dispatch: opts.dispatch }).catch((e) => {
+    void fleetTick({
+      cfg: loadFleetConfig(),
+      home,
+      dispatch: opts.dispatch,
+      applySpool: opts.applySpool,
+    }).catch((e) => {
       console.error('fleet tick failed:', e instanceof Error ? e.message : e);
     });
   };

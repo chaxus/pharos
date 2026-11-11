@@ -120,9 +120,9 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                          | noop 语义 / agents 仓库形状 |
 | 1           | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
-| 2（进行中） | primary daemon：routines、medic 骨架、分级自动答业务卡、一句话 goal；shadow judge / 提案批仍待补                         | noop                        |
-| 3           | DO task lease、Web Push 内答题、budget 计量；magpie 式读历史 consent / 作用域 key                                        | agents 承载 + noop/magpie   |
-| 4           | 自治升级、guest、MCP 工具面与 brain 共用                                                                                 | noop                        |
+| 2           | primary daemon：routines、medic、分级自动答、goal、P-xxxx、shadow/judge（启发式+可选 command）、decide 桥                | noop                        |
+| 3           | Web Push 加密投递 + 通知内答题；DO task lease；budget/`TARGET` shed（事件不 shed）                                       | agents 承载 + noop/magpie   |
+| 4（进行中） | 自治升级提案卡已通；guest、MCP 工具面与 brain 共用、lease→自动派活、magpie consent 仍待                                  | noop                        |
 
 ### 第 1 刀已落地的契约
 
@@ -132,6 +132,7 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 - 控制台：选择卡占 composer（与审批同槽；审批优先）。
 - 看板顶部 **Needs you** 收件箱：跨设备聚合 `status === 'waiting'`，区分决策 / 批准；**可内联答题**（推荐选项高亮），也可点进会话——noop「有事才找你」的第一层表面，尚未到 Push。
 - 新任务：仅一个 `projects` 时自动锁目录并聚焦 prompt，少一次点选。
+- 控制台 UX（2026-11-11）：首页问候 + 产品契约 + 新目标 CTA；Ignore=「你来定」；composer 裸 `A`/`1`；安静信息流；设置里通知种类 × 免打扰 + 自治说明；浏览器 Notification（Web Push 仍待）。见 [noop UX 控制台](../../implemented/feature/2026-11-11-noop-ux-console.md)。
 
 ### 权限 / 门禁：对齐 noop、不抄 bypass
 
@@ -152,7 +153,8 @@ agents **不**采用第 1 层的 bypass（本机 `~/.claude` 是唯一权限真�
 - `agents run` 在已种子化时跑 routines tick + medic 自检；onboarding 下自生成 routine 只记 journal 提案，不擅自开 session。
 - `maybeAutoAnswer`：assisted/autonomous 且 judge 开启时，业务选择卡跟推荐走；**门禁卡永不自动答**。
 - 控制台「新目标」默认勾选 fleet goal；`task.new.goal` 经中继传到设备，用 dispatcher 提示词包一层。
-- 仍缺：shadow judge、提案批 P-xxxx、medic 真修、Push 内答题。
+- 已补（2026-11-11）：提案批、medic、decide 桥、Push 加密；judge（启发式+可选 command）、升级提案卡、DO lease、TARGET shed。见 [judge/lease/budget](../../implemented/feature/2026-11-11-noop-judge-lease-budget.md)。
+- 仍缺：guest、MCP↔brain、lease 自动派活、magpie consent。
 
 ---
 
