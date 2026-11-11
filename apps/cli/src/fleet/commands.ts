@@ -31,7 +31,16 @@ export async function runFleetCommand(
     console.log(
       opts.json
         ? JSON.stringify(out, null, 2)
-        : `${medic.detail}\ntick ran: ${tick.ran.join(', ') || '(none)'}\ntick skipped: ${tick.skipped.join(', ') || '(none)'}`,
+        : [
+            medic.detail,
+            `tick ran: ${tick.ran.join(', ') || '(none)'}`,
+            `tick skipped: ${tick.skipped.join(', ') || '(none)'}`,
+            `tick proposed: ${tick.proposed.join(', ') || '(none)'}`,
+            tick.batch ? `tick batch: ${tick.batch}` : null,
+            tick.shadow.length ? `tick shadow: ${tick.shadow.join(', ')}` : null,
+          ]
+            .filter(Boolean)
+            .join('\n'),
     );
     process.exit(medic.ok ? EXIT.OK : EXIT.ERROR);
   }
@@ -59,7 +68,15 @@ export async function runFleetCommand(
   }
   try {
     const closed = decideLocal(ref, answer);
-    console.log(opts.json ? JSON.stringify(closed, null, 2) : `Decided ${closed.ref} → ${closed.answer}`);
+    if (opts.json) {
+      console.log(JSON.stringify(closed, null, 2));
+    } else {
+      let line = `Decided ${closed.ref} → ${closed.answer}`;
+      if (closed.approved?.length) line += ` (approved ${closed.approved.join(', ')})`;
+      if (closed.rejected?.length) line += ` (rejected ${closed.rejected.join(', ')})`;
+      if (closed.spool) line += `\nSpooled wire answer for running daemon: ${closed.spool}`;
+      console.log(line);
+    }
     process.exit(EXIT.OK);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));

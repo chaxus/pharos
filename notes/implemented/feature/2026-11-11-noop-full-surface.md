@@ -18,9 +18,8 @@ Status: implemented
 
 ## 刻意未做 / 下一刀
 
-- Worker 内完整 RFC8291 加密投递（需 Worker 安全的 webpush 实现；现已留 VAPID 门闩与订阅存储）
 - Channel 作为主会话替代（仍是主题文件 + 设置编辑，不是第二套 agent）
-- `agents decide` 与线上 `choice.answer` 自动桥接（本地决策文件 vs 会话卡仍分开）
+- 加密投递 / decide 桥 / 提案批：已在 [noop 下一刀](./2026-11-11-noop-judge-push-bridge.md) 落地
 
 ## 被否决
 

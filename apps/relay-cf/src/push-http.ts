@@ -46,7 +46,11 @@ export async function handlePushHttp(request: Request, deps: PushHttpDeps): Prom
     const p256dh = body?.keys?.p256dh?.trim();
     const auth = body?.keys?.auth?.trim();
     if (!endpoint || !p256dh || !auth) return json({ error: 'invalid subscription' }, 400);
-    saveSubscription(deps.store, { endpoint, p256dh, auth, createdAt: Date.now() });
+    try {
+      saveSubscription(deps.store, { endpoint, p256dh, auth, createdAt: Date.now() });
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : 'invalid subscription' }, 400);
+    }
     return json({ ok: true });
   }
 
