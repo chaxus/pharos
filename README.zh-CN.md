@@ -99,6 +99,12 @@ npx wrangler secret put AGENTS_KEY   # 访问密钥，建议 openssl rand -hex 1
 
 再 `pnpm run deploy` 即可——DNS 和证书 Cloudflare 自动配。
 
+**CI 自动部署（可选）。** 往 `main` 推送即可部署同一份 workers.dev Worker：在仓库 Actions
+secrets 里加 `CLOUDFLARE_API_TOKEN`（Workers 编辑权限）。可选
+`CLOUDFLARE_ACCOUNT_ID`、`AGENTS_KEY`，以及仓库变量 `AGENTS_READBACK_URL`。没配 token 时
+Deploy workflow 会 skip 且保持绿色。用 `wrangler.local.jsonc` 绑的自定义域名仍只能本机部署——
+该文件已 gitignore。见 [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)。
+
 **2. 接入每台设备**
 
 ```bash

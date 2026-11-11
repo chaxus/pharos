@@ -8,6 +8,7 @@
  */
 import { signal } from 'ranui/builder';
 import { createI18n } from 'ranui/i18n';
+import { zhCN as zhCNRaw } from './i18n-zh.ts';
 
 /**
  * English is the **base dictionary**: this project defaults to English and the
@@ -19,6 +20,7 @@ const en = {
   'app.name': 'agents',
   'nav.github': 'GitHub repository',
   'nav.language': 'Switch language',
+  'nav.settings': 'Settings',
   'action.back': '‹ Back',
   'action.stop': 'Stop',
   'action.send': 'Send',
@@ -28,7 +30,9 @@ const en = {
   'action.allow': 'Allow',
   'action.deny': 'Deny',
   'action.voice': '🎤 Voice input',
-  'choice.ignore': 'Skip',
+  'choice.ignore': 'You decide',
+  'choice.ignoreHint': 'Not a rejection — the agent picks using its own judgment.',
+  'choice.typeHint': 'Or type A / B / 1 in the composer and send.',
   'choice.recommended': 'Recommended: {rec}',
   'choice.recommendedShort': 'Recommended',
 
@@ -69,6 +73,16 @@ const en = {
   'board.inboxCount': '{n}',
   'board.kindChoice': 'Decision',
   'board.kindApproval': 'Approval',
+  'board.machines': 'Machines',
+  'board.channels': 'Channels',
+  'board.channelsHint': 'Work topics on the device (fleet/channels). Open Settings to edit.',
+  'board.channelsOpen': 'Load channels',
+  'board.contract': 'Decisions and results come to you. Everything else stays with the team.',
+  'board.greetLate': 'Still up?',
+  'board.greetMorning': 'Good morning',
+  'board.greetAfternoon': 'Good afternoon',
+  'board.greetEvening': 'Good evening',
+  'board.goalOn': 'Dispatches to {name} (pick another machine below if needed).',
   'session.untitled': '(session)',
 
   // Session status
@@ -110,6 +124,49 @@ const en = {
   'feed.toolRunning': 'Running…',
   'feed.toolNoOutput': '(no output)',
   'feed.toolFailed': 'Tool failed',
+  'feed.empty': 'When the team needs you, the card appears above the input.',
+  'feed.modeQuiet': 'Quiet feed',
+  'feed.modeFull': 'Full transcript',
+  'notify.titleDecision': 'Needs your call',
+  'notify.titleApproval': 'Needs approval',
+  'notify.titleResult': 'Result',
+  'settings.title': 'Settings',
+  'settings.sub': 'Interruption budget and autonomy',
+  'settings.notifyTitle': 'Notifications',
+  'settings.notifyHint':
+    'When this tab is in the background, only the kinds you allow can ring the phone. Web Push comes next.',
+  'settings.kindDecision': 'Decisions',
+  'settings.kindApproval': 'Tool approvals',
+  'settings.kindResult': 'Turn results',
+  'settings.quietTitle': 'Quiet hours',
+  'settings.quietOff': 'Off',
+  'settings.quiet2208': '22:00 – 08:00',
+  'settings.quiet2307': '23:00 – 07:00',
+  'settings.quiet0009': '00:00 – 09:00',
+  'settings.enableBrowserNotify': 'Allow browser notifications',
+  'settings.enableWebPush': 'Enable Web Push (needs VAPID secrets)',
+  'settings.pushOk': 'Web Push subscribed',
+  'settings.pushNoVapid': 'Set VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY on the Worker first',
+  'settings.pushError': 'Web Push subscribe failed',
+  'settings.notifyUnsupported': 'Notifications are not available in this browser',
+  'settings.notifyGranted': 'Notifications allowed',
+  'settings.notifyDenied': 'Notifications blocked — check site settings',
+  'settings.fleetTitle': 'Memory · Channels · Policies',
+  'settings.fleetHint': 'Editing files on {name}',
+  'settings.fleetNoDevice': 'Connect a device to edit fleet Markdown.',
+  'settings.fleetSave': 'Save to device',
+  'settings.feedTitle': 'Session feed',
+  'settings.feedQuiet': 'Default to quiet feed (results & decisions)',
+  'settings.feedQuietHint': 'Hides thinking and tool noise until you switch to full transcript.',
+  'settings.autoTitle': 'Autonomy levels',
+  'settings.autoHint':
+    'Set on the device with agents fleet-init / fleet/config.json. The console explains the three levels:',
+  'settings.autoOnboarding': 'Onboarding',
+  'settings.autoOnboardingDetail': 'Self-generated work waits for you; the judge only shadows.',
+  'settings.autoAssisted': 'Assisted',
+  'settings.autoAssistedDetail': 'Business recommendations may auto-answer; gate cards never do.',
+  'settings.autoAutonomous': 'Autonomous',
+  'settings.autoAutonomousDetail': 'Self-generated tasks run; risky steps still come as decisions.',
 
   // New goal / task
   'task.title': 'New goal',
@@ -179,166 +236,7 @@ const en = {
 
 export type MsgKey = keyof typeof en;
 
-const zhCN: Record<MsgKey, string> = {
-  // Top bar / shared
-  'app.name': 'agents',
-  'nav.github': 'GitHub 仓库',
-  'nav.language': '切换语言',
-  'action.back': '‹ 返回',
-  'action.stop': '停止',
-  'action.send': '发送',
-  'action.preview': '预览',
-  'action.newTask': '新目标',
-  'action.logs': '日志',
-  'action.allow': '允许',
-  'action.deny': '拒绝',
-  'action.voice': '🎤 语音输入',
-  'choice.ignore': '跳过',
-  'choice.recommended': '建议：{rec}',
-  'choice.recommendedShort': '建议',
-
-  // Login
-  'login.label': '访问密钥（部署时设置的 AGENTS_KEY）',
-  'login.placeholder': '密钥',
-  'login.submit': '进入',
-  'login.wrongKey': '密钥不对',
-  'login.or': '或',
-  'login.github': '用 GitHub 登录',
-  'login.google': '用 Google 登录',
-
-  // Consent gate — 每个浏览器只弹一次,在发送任何数据之前
-  'consent.title': '开始之前',
-  'consent.body':
-    '这个部署会把你的会话历史(执行过的命令、agent 的回复)存在服务器上,这样你换一台设备也能接着看。它只对你自己的账号可见,这个部署上的其他账号读不到。注销账号会立刻真删这份数据。没有额外的备份——如果这个部署的存储丢了,这份历史也会一起丢。',
-  'consent.accept': '我知道了,继续',
-
-  // 设备配对批准 —— 通过 /link?code=... 打开,入口是 `agents login`
-  'link.title': '批准这台设备?',
-  'link.loading': '加载中…',
-  'link.device': '设备:{name}',
-  'link.origin': '发起于:{ip}',
-  'link.originUnknown': '未知',
-  'link.warning': '只有你自己刚在上面这台设备上运行过 `agents login`,才应该批准。不是你自己发起的,请拒绝。',
-  'link.approved': '已批准 —— 可以关闭这个页面,回去看你的设备了。',
-  'link.denied': '已拒绝。',
-  'link.notFound': '这个码不存在、已经用过,或者已经过期了。',
-  'link.tooMany': '这里尝试太多次了,过几分钟再试。',
-  'link.error': '出错了,试着重新打开这个链接。',
-
-  // Board
-  'board.noDevice': '还没有设备。在每台 Mac 上跑一次 CLI 即可接入。',
-  'board.noSession': '暂无会话',
-  'board.needApproval': '需要你',
-  'board.inboxTitle': '需要你',
-  'board.inboxCount': '{n}',
-  'board.kindChoice': '决策',
-  'board.kindApproval': '批准',
-  'session.untitled': '(会话)',
-
-  // Session status
-  'status.running': '运行中',
-  'status.waiting': '需要你',
-  'status.done': '完成',
-  'status.error': '出错',
-  'status.interrupted': '已停止',
-
-  // Status bar
-  'working.sent': '已发送，等待设备响应…',
-  'working.run': '正在执行…',
-  'working.perm': '等待你批准（见上方卡片）',
-  'working.choice': '等待你决策（见上方卡片）',
-  'working.offline': '连接断开，重连中…',
-
-  // Session feed
-  'feed.permRequest': '请求使用 {tool}',
-  'feed.permAllowed': '✓ 已允许',
-  'feed.permDenied': '✕ 已拒绝',
-  'feed.stopped': '已停止',
-  'feed.failed': '出错:{detail}',
-  'feed.done': '✓ 完成',
-  'feed.resultFailed': '✕ 失败',
-  'feed.thinking': '思考中',
-  'feed.permWaiting': '等你决定：{tool}',
-  'feed.choiceWaiting': '等你决定：{question}',
-  'feed.choiceAnswered': '已决策 · {question}',
-  'approval.headline': '允许使用 {tool}？',
-  'plan.title': '计划',
-  'plan.completed': '{n} 已完成',
-  'plan.inProgress': '{n} 进行中',
-  'plan.pending': '{n} 待办',
-  'queue.title': '{n} 条排队',
-  'stats.cacheHit': '缓存命中 {pct}%',
-  'composer.placeholder': '继续对话…',
-  'feed.truncated': '更早的消息已省略 (历史过长)',
-  'feed.toolRunning': '执行中…',
-  'feed.toolNoOutput': '(无输出)',
-  'feed.toolFailed': '工具执行失败',
-
-  // New goal / task
-  'task.title': '新目标',
-  'task.harnessLabel': 'Agent',
-  'task.harnessPick': '先选一个 agent',
-  'task.harnessHint': '无默认——Claude Code、Codex、OpenCode… 必须先选再派活。',
-  'task.harnessDefault': 'Claude Code',
-  'task.needHarness': '先选一个 agent',
-  'task.dirLabel': '项目目录',
-  'task.dirPick': '选择目录',
-  'task.dirPlaceholder': '绝对路径，如 /Users/me/dev/my-project',
-  'task.dirOther': '或输入其它绝对路径',
-  'task.profileLabel': '模型来源',
-  'task.profileDefault': '本机默认',
-  'task.promptLabel': '一句话',
-  'task.promptPlaceholder': '让团队做什么？',
-  'task.submit': '派活',
-  'task.asGoal': '团队目标（由 dispatcher 拆解）',
-  'task.needDir': '先选或填项目目录',
-  'task.needPrompt': '说点什么吧',
-
-  // Preview
-  'preview.title': '页面预览',
-  'preview.portLabel': '本机端口（dev server 跑在设备的哪个端口）',
-  'preview.open': '打开预览',
-  'preview.hint': '在新标签页打开 /p/设备/端口/;HMR 热更新不生效，手动刷新即可。',
-  'preview.badPort': '端口不对',
-
-  // Commands, connection, dictation
-  'cmd.usage': '订阅用量与额度',
-  'cmd.context': '上下文占用明细',
-  'cmd.model': '查看或切换模型',
-  'cmd.cost': '本次会话花费',
-  'cmd.compact': '压缩当前对话',
-  'cmd.status': '会话与账号状态',
-  'cmd.review': '审查当前改动',
-  'cmd.init': '生成 CLAUDE.md',
-  'cmd.clear': '清空对话',
-  'slash.hint': '↑↓ 选择，回车确认',
-
-  'conn.reconnecting': '连接断开，正在重连…',
-  'voice.denied': '麦克风权限被拒绝',
-  'voice.error': '语音识别出错:{error}',
-
-  // Logs and token usage
-  'logs.title': '日志与 token',
-  'logs.tabUsage': 'token 用量',
-  'logs.tabLogs': '会话',
-  'logs.days': '{days} 天',
-  'logs.totalIn': '输入',
-  'logs.totalOut': '输出',
-  'logs.totalCache': '缓存读取',
-  'logs.sessionCount': '{n} 个会话',
-  'logs.noUsage': '这个时间段内没有 token 消耗。',
-  'logs.noLogs': '这台设备上没有会话记录。',
-  'logs.loading': '正在从设备读取…',
-  'logs.exporting': '导出中… {pct}%',
-  'logs.exported': '已导出',
-  'logs.md': 'Markdown',
-  'logs.jsonl': '原始',
-  'logs.exportCsv': '导出 CSV',
-  'logs.viaAgents': '经 agents',
-  'logs.partial': '设备对扫描做了截断，这里的合计是下限而非全量。',
-  'logs.tokensOnly':
-    '数据来自设备上 agent 自己的 transcript，覆盖这台机器上的全部会话——包括你在本地直接跑的。只统计 token：transcript 记录用量但不记录价格。',
-};
+const zhCN = zhCNRaw as Record<MsgKey, string>;
 
 /**
  * English by default; a Chinese browser locale switches automatically; an

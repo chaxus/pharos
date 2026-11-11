@@ -11,12 +11,21 @@
 import { signal, createRef } from 'ranui/builder';
 import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
+import { matchChoiceInput } from './lib/choice-input.ts';
+import {
+  loadNotifyPrefs,
+  notificationFor,
+  ringIfHidden,
+  saveNotifyPrefs,
+  type NotifyPrefs,
+} from './lib/notify-prefs.ts';
 import { createLogsStore } from './logs-store.ts';
+import { createFleetStore } from './fleet-store.ts';
 import { createAuthStore } from './auth-store.ts';
 import { createSlashMenu } from './slash-menu.ts';
+import { applySessionEvent } from './feed-append.ts';
 import {
   emptyStats,
-  foldUsage,
   pendingApprovalIn,
   pendingChoiceIn,
   queuedIn,
@@ -32,7 +41,6 @@ import type {
   HarnessSummary,
   PermissionRequest,
   PlanEntry,
-  SessionEvent,
   RelayToWebCtl,
   WebToRelayCtl,
 } from '@alixex/agents-protocol';
@@ -48,43 +56,42 @@ export interface ActiveSess {
   harness?: string;
 }
 
-/** One-line info toast. Module scope: it closes over nothing, so a per-store copy bought nothing. */
 const toast = (key: MsgKey): void => message?.info(t(key));
-
 const RECONNECT_MAX_MS = 15_000;
+const FEED_QUIET_KEY = 'agents-feed-quiet';
+
 export type Store = ReturnType<typeof createStore>;
 
+function loadFeedQuiet(): boolean {
+  try {
+    return localStorage.getItem(FEED_QUIET_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
 export function createStore() {
-  // ── State ───────────────────────────────────────────────────────────
   const [conn, setConn] = signal<boolean>(false);
   const [devices, setDevices] = signal<DeviceSummary[]>([]);
   const [sess, setSess] = signal<ActiveSess | null>(null);
   const [feed, setFeed] = signal<FeedItem[]>([]);
   const [decided, setDecided] = signal<Record<string, boolean>>({});
-  /** choiceId → answer text (or `ignore`) once the phone has responded. */
   const [answeredChoices, setAnsweredChoices] = signal<Record<string, string>>({});
   const [working, setWorking] = signal<WorkingMode>(null);
   const [taskFor, setTaskFor] = signal<DeviceSummary | null>(null);
   const [previewFor, setPreviewFor] = signal<DeviceSummary | null>(null);
-  /** tool_use_id → output. Keyed by id so a result arriving late still lands in its call row. */
   const [toolOutputs, setToolOutputs] = signal<Record<string, string>>({});
-  /** Directory chosen from the dropdown; a typed-in path takes precedence. */
   const [pickedCwd, setPickedCwd] = signal<string>('');
-  /** Provider profile chosen for the next task; '' means the device's own default. */
   const [pickedProfile, setPickedProfile] = signal<string>('');
-  /** Harness chosen for the next task; '' means the device's built-in Claude host. */
   const [pickedHarness, setPickedHarness] = signal<string>('');
-  /** When true, device wraps the prompt as a fleet dispatcher goal (noop-style). */
   const [asGoal, setAsGoal] = signal<boolean>(true);
-  /** Latest plan the agent published for the open session; empty hides the strip. */
   const [plan, setPlan] = signal<PlanEntry[]>([]);
-  /** Token totals for the open session, folded as usage events arrive. */
   const [stats, setStats] = signal<SessionStats>(emptyStats());
+  const [settingsOpen, setSettingsOpen] = signal<boolean>(false);
+  const [notifyPrefs, setNotifyPrefsState] = signal<NotifyPrefs>(loadNotifyPrefs());
+  const [feedQuiet, setFeedQuietState] = signal<boolean>(loadFeedQuiet());
   let feedKey = 0;
 
-  // ── DOM refs ────────────────────────────────────────────────────────
-  // Handed to the views via `.ref(...)`. Beats querying by id: the element is
-  // whatever that builder produced, so a renamed id can't silently break us.
   const refs = {
     loginKey: createRef<HTMLInputElement>(),
     feed: createRef<HTMLDivElement>(),
@@ -97,12 +104,10 @@ export function createStore() {
     langSelect: createRef<HTMLElement>(),
   };
 
-  // Logs and auth own their own slices; `send` is shared for the socket.
   const logs = createLogsStore((msg) => send(msg));
-  // Sign-in and pairing own theirs; they reach back only to open the socket once a session is real.
+  const fleet = createFleetStore((msg) => send(msg));
   const auth = createAuthStore({ loginKey: () => refs.loginKey.current, connect: () => connect() });
 
-  // ── Relay connection ────────────────────────────────────────────────
   let ws: WebSocket | null = null;
   let backoff = 1000;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -115,7 +120,6 @@ export function createStore() {
     sock.addEventListener('open', () => {
       backoff = 1000;
       setConn(true);
-      // Reconnected: drop the offline hint and replay history to resync.
       const s = sess();
       if (s) {
         setWorking(null);
@@ -137,8 +141,6 @@ export function createStore() {
     });
   }
 
-  // Mobile browsers kill the socket when the tab goes to the background;
-  // reconnect the moment we're visible again instead of waiting out the backoff.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && ws && ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING) {
       backoff = 1000;
@@ -154,12 +156,40 @@ export function createStore() {
     }
   }
 
+  function setNotifyPrefs(prefs: NotifyPrefs): void {
+    setNotifyPrefsState(prefs);
+    saveNotifyPrefs(prefs);
+  }
+
+  function setFeedQuiet(quiet: boolean): void {
+    setFeedQuietState(quiet);
+    try {
+      localStorage.setItem(FEED_QUIET_KEY, quiet ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function requestNotifyPermission(): Promise<void> {
+    if (typeof Notification === 'undefined') return toast('settings.notifyUnsupported');
+    const perm = await Notification.requestPermission();
+    toast(perm === 'granted' ? 'settings.notifyGranted' : 'settings.notifyDenied');
+  }
+
+  function maybeRing(kind: 'decision' | 'approval' | 'result', text: string): void {
+    const titles = {
+      decision: t('notify.titleDecision'),
+      approval: t('notify.titleApproval'),
+      result: t('notify.titleResult'),
+    };
+    const n = notificationFor({ kind, text }, notifyPrefs(), titles);
+    if (n) ringIfHidden(n.title, n.body);
+  }
+
   function handle(msg: RelayToWebCtl): void {
     switch (msg.t) {
       case 'snapshot': {
         setDevices(msg.devices);
-        // Reconcile the status bar against the authoritative snapshot so a
-        // dropped event can't leave it spinning forever.
         const cur = sess();
         if (cur) {
           const s = msg.devices.flatMap((d) => d.sessions).find((x) => x.sessionId === cur.sessionId);
@@ -167,19 +197,21 @@ export function createStore() {
         }
         break;
       }
-      // One session moved. Merge by id — replace when present, insert when not — so this
-      // also covers "a session just appeared" without waiting for the next full snapshot.
       case 'sess.update': {
         setDevices(
           devices().map((d) => {
             if (d.id !== msg.deviceId) return d;
             const rest = d.sessions.filter((s) => s.sessionId !== msg.session.sessionId);
-            // Newest first, matching the order a snapshot arrives in.
             return { ...d, sessions: [msg.session, ...rest].toSorted((a, b) => b.updatedAt - a.updatedAt) };
           }),
         );
         if (sess()?.sessionId === msg.session.sessionId) {
           setWorking(workingFromSession(msg.session.status, msg.session.pendingChoice));
+        }
+        // Inbox ding when another session parks on the owner (board, not only open session).
+        if (msg.session.status === 'waiting' && sess()?.sessionId !== msg.session.sessionId) {
+          if (msg.session.pendingChoice) maybeRing('decision', msg.session.pendingChoice.question);
+          else if (msg.session.pending) maybeRing('approval', msg.session.pending.summary);
         }
         break;
       }
@@ -193,7 +225,7 @@ export function createStore() {
           setAnsweredChoices({});
           setPlan([]);
           setStats(emptyStats());
-          // Say so when history was clipped, otherwise it reads as lost messages.
+          feedKey = 0;
           if (msg.truncated) {
             setFeed([{ k: feedKey++, ev: { kind: 'status', status: 'error', detail: t('feed.truncated'), ts: 0 } }]);
           }
@@ -202,6 +234,7 @@ export function createStore() {
         break;
       case 'dev.res':
         logs.settle(msg.reqId, msg.res);
+        fleet.settle(msg.reqId, msg.res);
         break;
       case 'error':
         message?.error(msg.message);
@@ -211,27 +244,10 @@ export function createStore() {
     }
   }
 
-  /**
-   * The approval the composer is currently standing in for, or null.
-   *
-   * Derived rather than stored: the feed already holds every request and every decision, and
-   * a second copy would be the thing that goes stale when history replays after a reconnect.
-   */
   const pendingApproval = (): PermissionRequest | null => pendingApprovalIn(feed(), decided());
-
-  /** The fleet / gate choice card standing in for the composer, or null. */
   const pendingChoice = (): ChoiceRequest | null => pendingChoiceIn(feed(), answeredChoices(), decided());
-
-  /**
-   * Messages sent but not yet taken up by the agent.
-   *
-   * A turn ends with a result, so any user message after the last one is still waiting. This
-   * is derived from the same feed everyone else reads, which is why a reconnect cannot leave
-   * a phantom row queued forever.
-   */
   const queued = (): string[] => queuedIn(feed(), working());
 
-  /** Capabilities of the harness that ran the open session, or the built-in host's. */
   const sessHarness = (): HarnessSummary | null => {
     const s = sess();
     if (!s) return null;
@@ -240,61 +256,41 @@ export function createStore() {
     return list.find((h) => h.name === (s.harness || 'claude')) ?? null;
   };
 
-  function appendEvent(ev: SessionEvent): void {
-    // Status bar follows the event stream.
-    if (ev.kind === 'user' || ev.kind === 'tool') setWorking('run');
-    else if (ev.kind === 'permission') setWorking('perm');
-    else if (ev.kind === 'choice') setWorking('choice');
-    else if (ev.kind === 'decision' || ev.kind === 'choiceAnswer') setWorking('run');
-    else if (ev.kind === 'result') setWorking(null);
-    else if (ev.kind === 'status') setWorking(ev.status === 'running' ? 'run' : null);
+  function appendEvent(ev: Parameters<typeof applySessionEvent>[1]): void {
+    if (ev.kind === 'choice') maybeRing('decision', ev.req.question);
+    else if (ev.kind === 'permission') maybeRing('approval', ev.req.summary);
+    else if (ev.kind === 'result') maybeRing('result', ev.ok ? t('feed.done') : t('feed.resultFailed'));
 
-    if (ev.kind === 'decision') {
-      setDecided({ ...decided(), [ev.requestId]: ev.allow });
-      return;
+    const { state, scroll } = applySessionEvent(
+      {
+        feed: feed(),
+        feedKey,
+        decided: decided(),
+        answeredChoices: answeredChoices(),
+        plan: plan(),
+        stats: stats(),
+        toolOutputs: toolOutputs(),
+        working: working(),
+      },
+      ev,
+      { toolNoOutput: t('feed.toolNoOutput'), toolFailed: t('feed.toolFailed') },
+    );
+    feedKey = state.feedKey;
+    setFeed(state.feed);
+    setDecided(state.decided);
+    setAnsweredChoices(state.answeredChoices);
+    setPlan(state.plan);
+    setStats(state.stats);
+    setToolOutputs(state.toolOutputs);
+    setWorking(state.working);
+    if (scroll) {
+      queueMicrotask(() => {
+        const el = refs.feed.current;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
     }
-    if (ev.kind === 'choiceAnswer') {
-      setAnsweredChoices({ ...answeredChoices(), [ev.choiceId]: ev.answer });
-      return;
-    }
-    // A plan is a whole snapshot, so the strip shows the latest and the feed shows none:
-    // a row per revision would bury the conversation under its own bookkeeping.
-    if (ev.kind === 'plan') {
-      setPlan(ev.entries);
-      return;
-    }
-    if (ev.kind === 'usage') {
-      setStats(foldUsage(stats(), ev.usage));
-      return;
-    }
-    // Tool results don't get their own row; they fill the matching call's
-    // disclosure area (see views/feed.ts).
-    if (ev.kind === 'toolResult') {
-      if (ev.id) {
-        const text = ev.output.trim() || (ev.ok ? t('feed.toolNoOutput') : t('feed.toolFailed'));
-        setToolOutputs({ ...toolOutputs(), [ev.id]: ev.ok ? text : `⚠ ${text}` });
-      }
-      return;
-    }
-    if (ev.kind === 'status' && ev.status !== 'error' && ev.status !== 'interrupted') return;
-
-    // Consecutive reasoning merges into the row already on screen. The device sends it in
-    // whatever pieces the harness produced, and a row per piece would turn one thought into
-    // a wall of collapsed rows — the thing the collapsed row exists to prevent.
-    const items = feed();
-    const last = items[items.length - 1];
-    if (ev.kind === 'thinking' && last?.ev.kind === 'thinking') {
-      setFeed([...items.slice(0, -1), { k: last.k, ev: { ...last.ev, text: last.ev.text + ev.text } }]);
-      return;
-    }
-    setFeed([...items, { k: feedKey++, ev }]);
-    queueMicrotask(() => {
-      const el = refs.feed.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    });
   }
 
-  // ── Actions ─────────────────────────────────────────────────────────
   function openSession(s: ActiveSess): void {
     setSess(s);
     setFeed([]);
@@ -303,6 +299,7 @@ export function createStore() {
     setPlan([]);
     setStats(emptyStats());
     setWorking(null);
+    feedKey = 0;
     send({ t: 'sess.load', sessionId: s.sessionId });
   }
 
@@ -317,14 +314,9 @@ export function createStore() {
 
   function openTask(d: DeviceSummary): void {
     setTaskFor(d);
-    // One advertised directory: lock it in and skip the picker. Paths usually
-    // contain a username, so we never invent one when the list is empty or many.
     const alone = d.projects.length === 1 ? (d.projects[0] ?? '') : '';
     setPickedCwd(alone);
-    // Never sticky: a profile usually costs money, and silently reusing the last
-    // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
-    // Never pre-select an agent — the owner must pick before dispatch.
     setPickedHarness('');
     setAsGoal(true);
     queueMicrotask(() => {
@@ -336,7 +328,6 @@ export function createStore() {
   function submitTask(): void {
     const dev = taskFor();
     if (!dev) return;
-    // A typed path wins over the dropdown selection.
     const cwd = (refs.taskCwd.current?.value ?? '').trim() || pickedCwd();
     const prompt = (refs.taskPrompt.current?.value ?? '').trim();
     const harness = pickedHarness().trim();
@@ -344,7 +335,6 @@ export function createStore() {
     if (!cwd) return toast('task.needDir');
     if (!prompt) return toast('task.needPrompt');
     const sessionId = crypto.randomUUID();
-    // Profiles only apply to the built-in Claude host; ACP harnesses own their models.
     const profile = harness === 'claude' ? pickedProfile() : '';
     const goal = asGoal();
     send({
@@ -368,15 +358,25 @@ export function createStore() {
     const input = refs.msgInput.current;
     const text = (input?.value ?? '').trim();
     if (!text || !cur || !input) return;
+    // Bare A / 1 → answer the open choice card (noop composer routing).
+    const choice = pendingChoice();
+    if (choice) {
+      const matched = matchChoiceInput(text, choice.options);
+      if (matched) {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        setMenu([]);
+        answerChoice(choice.choiceId, matched);
+        return;
+      }
+    }
     send({ t: 'task.msg', deviceId: cur.deviceId, sessionId: cur.sessionId, prompt: text });
     input.value = '';
-    // Let autosize shrink the box back; clearing `value` alone does not notify it.
     input.dispatchEvent(new Event('input'));
     setMenu([]);
     setWorking('sent');
   }
 
-  /** Fire a slash command as-is; add arguments in the composer if you need them. */
   function sendSlash(cmd: string): void {
     const cur = sess();
     if (!cur) return;
@@ -386,7 +386,6 @@ export function createStore() {
 
   const { menu, menuIdx, setMenu, refreshMenu, pickCommand, menuKeydown } = createSlashMenu(refs.msgInput, sendSlash);
 
-  /** Tool approval from the open session or the board inbox. */
   function decideFor(deviceId: string, sessionId: string, requestId: string, allow: boolean): void {
     send({ t: 'perm.decision', deviceId, sessionId, requestId, allow });
     if (sess()?.sessionId === sessionId) setDecided({ ...decided(), [requestId]: allow });
@@ -399,7 +398,6 @@ export function createStore() {
     decideFor(cur.deviceId, cur.sessionId, requestId, allow);
   }
 
-  /** Choice answer from the open session or the board inbox. */
   function answerChoiceFor(deviceId: string, sessionId: string, choiceId: string, answer: string): void {
     send({ t: 'choice.answer', deviceId, sessionId, choiceId, answer });
     if (sess()?.sessionId === sessionId) setAnsweredChoices({ ...answeredChoices(), [choiceId]: answer });
@@ -438,9 +436,7 @@ export function createStore() {
   const deviceName = (id: string): string => devices().find((d) => d.id === id)?.name ?? id;
 
   return {
-    // sign-in, terms gate and device pairing
     ...auth,
-    // state
     conn,
     devices,
     sess,
@@ -467,8 +463,15 @@ export function createStore() {
     setPickedProfile,
     asGoal,
     setAsGoal,
+    settingsOpen,
+    setSettingsOpen,
+    notifyPrefs,
+    setNotifyPrefs,
+    feedQuiet,
+    setFeedQuiet,
+    requestNotifyPermission,
+    fleet,
     refs,
-    // actions
     openSession,
     closeSession,
     stopSession,
@@ -490,7 +493,6 @@ export function createStore() {
     pickCommand,
     menuKeydown,
     deviceName,
-    // logs + token usage
     logs,
   };
 }

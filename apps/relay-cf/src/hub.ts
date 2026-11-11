@@ -20,13 +20,16 @@ import {
   type RelayToCli,
   type RelayToWebCtl,
   type SessionEvent,
-  type PermissionRequest,
-  type ChoiceRequest,
-  type SessionStatus,
 } from '@alixex/agents-protocol';
 import { deferred, withTimeout } from 'ranuts/utils';
 import { HubStorage } from './storage.ts';
 import type { Env } from './env.ts';
+import { statusFromEvent } from './session-status.ts';
+import { handlePushHttp } from './push-http.ts';
+import { forwardPushAnswer, hubPushOnEvent } from './hub-push.ts';
+import { TaskLeases } from './task-lease.ts';
+import { HubBudget, limitsFromEnv } from './budget.ts';
+import { handleCliLease } from './hub-lease.ts';
 
 interface WsAttachment {
   role: 'web' | 'cli';
@@ -53,6 +56,8 @@ const MAX_TOUCH_TRACKED = 200;
 
 export class Hub extends DurableObject<Env> {
   private readonly store: HubStorage;
+  private readonly leases: TaskLeases;
+  private readonly budget: HubBudget;
   /** In-flight preview requests. Memory-only: an in-flight request keeps the DO awake, and losing one just times out. */
   private pendingHttp = new Map<string, (r: TunnelResponse) => void>();
   /**
@@ -67,12 +72,24 @@ export class Hub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = new HubStorage(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => this.store.init());
+    this.leases = new TaskLeases(ctx.storage.sql);
+    this.budget = new HubBudget(ctx.storage.sql, limitsFromEnv(env));
+    ctx.blockConcurrencyWhile(async () => {
+      this.store.init();
+      this.leases.init();
+      this.budget.init();
+    });
   }
 
   // ── Socket setup (the Worker has already checked the key) ─────────────
   override async fetch(request: Request): Promise<Response> {
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+    if (request.headers.get('Upgrade') !== 'websocket') {
+      return handlePushHttp(request, {
+        store: this.store,
+        env: this.env,
+        forwardAnswer: (m) => forwardPushAnswer(m, this.cliSocket(m.deviceId), (ws, frame) => this.sendCli(ws, frame)),
+      });
+    }
     const role = request.headers.get('x-agents-role');
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
@@ -191,6 +208,12 @@ export class Hub extends DurableObject<Env> {
         }
         break;
       }
+      case 'fleet.lease':
+        handleCliLease(deviceId, msg, this.leases, (frame) => {
+          const cli = this.cliSocket(deviceId);
+          if (cli) this.sendCli(cli, frame);
+        });
+        break;
       case 'pong':
         break;
     }
@@ -198,6 +221,7 @@ export class Hub extends DurableObject<Env> {
 
   /** Persist one session event, fold it into the session row, fan it out. */
   private recordEvent(deviceId: string, sessionId: string, cwd: string, event: SessionEvent): void {
+    this.budget.record('event');
     const stored = this.store.appendEvent(sessionId, event);
     // The session row may not exist yet (a device can report before task.new).
     this.store.createSession(sessionId, deviceId, cwd, event.kind === 'user' ? event.text.slice(0, 80) : '(session)');
@@ -219,6 +243,7 @@ export class Hub extends DurableObject<Env> {
       const session = this.store.sessionSummary(sessionId);
       if (session) this.broadcastWeb({ t: 'sess.update', deviceId, session });
     }
+    hubPushOnEvent(this.store, this.env, deviceId, sessionId, stored, this.budget);
   }
 
   /**
@@ -334,6 +359,10 @@ export class Hub extends DurableObject<Env> {
         break;
       }
       case 'sess.load': {
+        if (!this.budget.allow('history')) {
+          this.sendWeb(ws, { t: 'sess.history', sessionId: msg.sessionId, events: [], truncated: true });
+          break;
+        }
         const { events, truncated } = this.store.history(msg.sessionId);
         this.sendWeb(ws, { t: 'sess.history', sessionId: msg.sessionId, events, truncated });
         break;
@@ -455,36 +484,5 @@ export class Hub extends DurableObject<Env> {
     } catch {
       /* ignore */
     }
-  }
-}
-
-/** How an event moves the session's status and pending approval / choice. */
-function statusFromEvent(e: SessionEvent): {
-  status: SessionStatus | null;
-  /** undefined = leave the pending tool approval untouched. */
-  pending: PermissionRequest | null | undefined;
-  /** undefined = leave the pending choice card untouched. */
-  pendingChoice: ChoiceRequest | null | undefined;
-} {
-  switch (e.kind) {
-    case 'permission':
-      // Tool approval wins the composer; clear any open choice card.
-      return { status: 'waiting', pending: e.req, pendingChoice: null };
-    case 'decision':
-      return { status: 'running', pending: null, pendingChoice: undefined };
-    case 'choice':
-      return { status: 'waiting', pending: null, pendingChoice: e.req };
-    case 'choiceAnswer':
-      return { status: 'running', pending: undefined, pendingChoice: null };
-    case 'status':
-      return {
-        status: e.status,
-        pending: e.status === 'waiting' ? undefined : null,
-        pendingChoice: e.status === 'waiting' ? undefined : null,
-      };
-    case 'result':
-      return { status: e.ok ? 'done' : 'error', pending: null, pendingChoice: null };
-    default:
-      return { status: null, pending: undefined, pendingChoice: undefined };
   }
 }

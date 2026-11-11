@@ -19,6 +19,7 @@ import { sessionView } from './views/session.ts';
 import { taskView } from './views/task.ts';
 import { previewView } from './views/preview.ts';
 import { logsView } from './views/logs.ts';
+import { settingsView } from './views/settings.ts';
 
 /** r-select needs its value set without emitting `change` (that would re-set the locale on every load). */
 interface SelectElement extends HTMLElement {
@@ -118,6 +119,7 @@ export function mountApp(): void {
         taskView(store),
         previewView(store),
         logsView(store),
+        settingsView(store),
       );
 
     container.replaceChildren(root.build());

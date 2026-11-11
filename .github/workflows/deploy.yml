@@ -1,0 +1,90 @@
+# Deploy the relay Worker when main moves — the missing half of "merge then ship".
+#
+# Needs repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   required — Workers edit permission on the target account
+#   CLOUDFLARE_ACCOUNT_ID  optional — set when the token can see more than one account
+#   AGENTS_KEY             optional — if set, synced to the Worker after each deploy
+#                          (first-time setup; later rotates land here too)
+#
+# A fork without CLOUDFLARE_API_TOKEN skips cleanly — same idea as readback.yml and
+# AGENTS_READBACK_URL. This job deploys the committed wrangler.jsonc (Worker name
+# `agents` on workers.dev). Personal wrangler.local.jsonc / custom domains stay a
+# local `pnpm --filter @agents/relay-cf run deploy` — that file is gitignored on
+# purpose and must not ride into CI.
+name: Deploy
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-relay
+  # Never cancel a deploy mid-upload — a half-applied Worker is worse than a queue.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Relay (Cloudflare)
+    runs-on: ubuntu-latest
+    # Only the canonical push to main (or a manual run). Pull requests never deploy.
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    timeout-minutes: 15
+    steps:
+      - name: Require Cloudflare token
+        id: check
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "CLOUDFLARE_API_TOKEN is not set — skip deploy (forks and unset repos stay green)."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        if: steps.check.outputs.skip != 'true'
+        run: pnpm install --frozen-lockfile
+
+      # Same path as a human: vite build → wrangler deploy (bin/deploy.sh).
+      # Uses committed wrangler.jsonc — no wrangler.local.jsonc in CI.
+      - name: Deploy
+        if: steps.check.outputs.skip != 'true'
+        working-directory: apps/relay-cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm run deploy
+
+      # Secrets persist across deploys; this only runs when the GitHub secret is present,
+      # so a rotate is one place (Actions secrets) rather than a laptop + dashboard.
+      - name: Sync AGENTS_KEY
+        if: steps.check.outputs.skip != 'true' && secrets.AGENTS_KEY != ''
+        working-directory: apps/relay-cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AGENTS_KEY: ${{ secrets.AGENTS_KEY }}
+        run: printf '%s' "$AGENTS_KEY" | pnpm exec wrangler secret put AGENTS_KEY
+
+      - name: Readback
+        if: steps.check.outputs.skip != 'true' && (vars.AGENTS_READBACK_URL != '')
+        env:
+          TARGET: ${{ vars.AGENTS_READBACK_URL }}
+        run: node scripts/readback.mjs "$TARGET"

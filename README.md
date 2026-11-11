@@ -119,6 +119,13 @@ To use your own domain, copy `wrangler.jsonc` to `wrangler.local.jsonc` (gitigno
 
 then `pnpm run deploy` again — Cloudflare handles DNS and certificates.
 
+**CI auto-deploy (optional).** Push to `main` can ship the same workers.dev Worker without a
+laptop: add Actions secret `CLOUDFLARE_API_TOKEN` (Workers edit). Optional secrets
+`CLOUDFLARE_ACCOUNT_ID` and `AGENTS_KEY`, plus repository variable `AGENTS_READBACK_URL`.
+Without the token the Deploy workflow skips green. Custom domains via
+`wrangler.local.jsonc` are still local-only — that file is gitignored. See
+[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml).
+
 **2. Connect each machine**
 
 ```bash
