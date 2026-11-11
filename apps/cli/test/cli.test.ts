@@ -16,7 +16,7 @@ describe('parseArgs', () => {
   });
 
   it('accepts every documented command', () => {
-    for (const c of ['run', 'login', 'install', 'uninstall', 'status', 'help', 'version'] as const) {
+    for (const c of ['run', 'login', 'install', 'uninstall', 'status', 'help', 'version', 'fleet-init'] as const) {
       expect(parseArgs([c])?.command).toBe(c);
     }
   });
@@ -78,7 +78,9 @@ describe('statusReport', () => {
     expect(r.source.url).toBe('none');
     expect(r.source.key).toBe('none');
     expect(r.service.installed).toBe(false);
+    expect(r.fleet.seeded).toBe(false);
     expect(formatStatus(r)).toContain('missing');
+    expect(formatStatus(r)).toContain('fleet-init');
   });
 
   it('prefers the environment over the config file', () => {

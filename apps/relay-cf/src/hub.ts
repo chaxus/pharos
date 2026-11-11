@@ -255,6 +255,14 @@ export class Hub extends DurableObject<Env> {
       case 'task.new': {
         const cli = this.requireCli(ws, msg.deviceId);
         if (!cli) return;
+        // No silent default agent: the phone must name a harness (claude, codex, …).
+        if (!msg.harness?.trim()) {
+          this.sendWeb(ws, {
+            t: 'error',
+            message: 'Pick an agent before dispatching — there is no default harness.',
+          });
+          return;
+        }
         this.store.createSession(
           msg.sessionId,
           msg.deviceId,
@@ -270,8 +278,9 @@ export class Hub extends DurableObject<Env> {
           sessionId: msg.sessionId,
           cwd: msg.cwd,
           prompt: msg.prompt,
+          harness: msg.harness,
           ...(msg.profile ? { profile: msg.profile } : {}),
-          ...(msg.harness ? { harness: msg.harness } : {}),
+          ...(msg.goal ? { goal: true } : {}),
         });
         this.recordEvent(msg.deviceId, msg.sessionId, msg.cwd, { kind: 'user', text: msg.prompt, ts: Date.now() });
         break;

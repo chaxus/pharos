@@ -74,6 +74,8 @@ export function createStore() {
   const [pickedProfile, setPickedProfile] = signal<string>('');
   /** Harness chosen for the next task; '' means the device's built-in Claude host. */
   const [pickedHarness, setPickedHarness] = signal<string>('');
+  /** When true, device wraps the prompt as a fleet dispatcher goal (noop-style). */
+  const [asGoal, setAsGoal] = signal<boolean>(true);
   /** Latest plan the agent published for the open session; empty hides the strip. */
   const [plan, setPlan] = signal<PlanEntry[]>([]);
   /** Token totals for the open session, folded as usage events arrive. */
@@ -322,7 +324,9 @@ export function createStore() {
     // Never sticky: a profile usually costs money, and silently reusing the last
     // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
+    // Never pre-select an agent — the owner must pick before dispatch.
     setPickedHarness('');
+    setAsGoal(true);
     queueMicrotask(() => {
       if (refs.taskCwd.current) refs.taskCwd.current.value = '';
       refs.taskPrompt.current?.focus();
@@ -335,23 +339,27 @@ export function createStore() {
     // A typed path wins over the dropdown selection.
     const cwd = (refs.taskCwd.current?.value ?? '').trim() || pickedCwd();
     const prompt = (refs.taskPrompt.current?.value ?? '').trim();
+    const harness = pickedHarness().trim();
+    if (!harness) return toast('task.needHarness');
     if (!cwd) return toast('task.needDir');
     if (!prompt) return toast('task.needPrompt');
     const sessionId = crypto.randomUUID();
-    const profile = pickedProfile();
-    const harness = pickedHarness();
+    // Profiles only apply to the built-in Claude host; ACP harnesses own their models.
+    const profile = harness === 'claude' ? pickedProfile() : '';
+    const goal = asGoal();
     send({
       t: 'task.new',
       sessionId,
       deviceId: dev.id,
       cwd,
       prompt,
+      harness,
       ...(profile ? { profile } : {}),
-      ...(harness ? { harness } : {}),
+      ...(goal ? { goal: true } : {}),
     });
     if (refs.taskPrompt.current) refs.taskPrompt.current.value = '';
     setTaskFor(null);
-    openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80), ...(harness ? { harness } : {}) });
+    openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80), harness });
     setWorking('sent');
   }
 
@@ -457,6 +465,8 @@ export function createStore() {
     setPickedCwd,
     pickedProfile,
     setPickedProfile,
+    asGoal,
+    setAsGoal,
     refs,
     // actions
     openSession,
