@@ -8,6 +8,8 @@ import { decideLocal } from '../src/fleet/tasks.ts';
 import { listProposedTasks, syncProposalBatches } from '../src/fleet/proposals.ts';
 import { runJudgePass } from '../src/fleet/judge.ts';
 import { maybeProposeGraduation } from '../src/fleet/graduate.ts';
+import { claimAndDispatchOpenTasks } from '../src/fleet/auto-dispatch.ts';
+import { fleetToolList, fleetToolRead } from '../src/fleet/mcp-handlers.ts';
 
 describe('fleet home', () => {
   it('fleetInit copies templates and writes JSON config', () => {
@@ -222,6 +224,85 @@ describe('fleet tick', () => {
       const decided = decideLocal(id!, 'A', home);
       expect(decided.graduatedTo).toBe('assisted');
       expect(loadFleetConfig(join(home, 'config.json')).autonomy?.level).toBe('assisted');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('claimAndDispatchOpenTasks leases and marks running', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-dispatch-'));
+    mkdirSync(join(home, 'tasks'), { recursive: true });
+    mkdirSync(join(home, 'journal'), { recursive: true });
+    writeFileSync(
+      join(home, 'tasks', 'T-0001.md'),
+      [
+        '# T-0001 · Do thing',
+        '',
+        '- status: open',
+        '- source: owner',
+        '- agent: dispatcher',
+        '- created: 2026-11-11T00:00:00.000Z',
+        '',
+        'body',
+        '',
+      ].join('\n'),
+    );
+    try {
+      const dispatched: string[] = [];
+      const r = await claimAndDispatchOpenTasks({
+        home,
+        cfg: { ...defaultFleetConfig(), dispatch: { harness: 'claude' } },
+        send: () => false,
+        claim: async (taskId) => ({ t: 'fleet.lease.res', taskId, ok: true, until: Date.now() + 60_000 }),
+        dispatch: (job) => {
+          dispatched.push(job.source);
+          return true;
+        },
+      });
+      expect(r.claimed).toEqual(['T-0001']);
+      expect(dispatched).toEqual(['task:T-0001']);
+      expect(readFileSync(join(home, 'tasks', 'T-0001.md'), 'utf8')).toMatch(/status: running/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('guest skips non-low-trust open tasks', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-guest-'));
+    mkdirSync(join(home, 'tasks'), { recursive: true });
+    writeFileSync(
+      join(home, 'tasks', 'T-0001.md'),
+      ['# T-0001 · Secret', '', '- status: open', '- source: owner', '- agent: lead', '', 'x', ''].join('\n'),
+    );
+    try {
+      const r = await claimAndDispatchOpenTasks({
+        home,
+        cfg: {
+          ...defaultFleetConfig(),
+          host: { role: 'guest', caps: [] },
+          dispatch: { harness: 'claude' },
+        },
+        send: () => false,
+        claim: async (taskId) => ({ t: 'fleet.lease.res', taskId, ok: true }),
+        dispatch: () => true,
+      });
+      expect(r.claimed).toEqual([]);
+      expect(r.skipped.some((s) => s.includes('guest'))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('fleet MCP handlers', () => {
+  it('lists and reads under a temp fleet home', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-mcp-'));
+    mkdirSync(join(home, 'memory'), { recursive: true });
+    writeFileSync(join(home, 'memory', 'owner.md'), '# hi\n');
+    try {
+      expect(fleetToolList('memory', home).ok).toBe(true);
+      expect(fleetToolList('memory', home).text).toContain('owner.md');
+      expect(fleetToolRead('memory/owner.md', home).text).toContain('hi');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import type { AutonomyLevel, FleetConfig } from '@alixex/agents-fleet';
 import { CONFIG_DIR } from '../cli.ts';
 
-export const FLEET_HOME = join(CONFIG_DIR, 'fleet');
+/** Overridable for the `agents mcp-fleet` child (AGENTS_FLEET_HOME). */
+export const FLEET_HOME = process.env.AGENTS_FLEET_HOME?.trim() || join(CONFIG_DIR, 'fleet');
 export const FLEET_CONFIG_PATH = join(FLEET_HOME, 'config.json');
 
 const FLEET_DIRS = ['memory', 'tasks', 'decisions', 'journal', 'reports', 'agents', 'policies'] as const;
@@ -22,6 +23,8 @@ export function defaultFleetConfig(): FleetConfig {
     gates: { githubRest: true, extra: [] },
     // No harness here on purpose: routines stay journal-only until the owner picks one.
     dispatch: {},
+    host: { role: 'primary', caps: [] },
+    brain: { mcp: true },
   };
 }
 
@@ -32,7 +35,17 @@ export function fleetSeeded(home = FLEET_HOME): boolean {
 export function loadFleetConfig(path = FLEET_CONFIG_PATH): FleetConfig {
   try {
     const raw = JSON.parse(readFileSync(path, 'utf8')) as FleetConfig;
-    return { ...defaultFleetConfig(), ...raw, autonomy: { ...defaultFleetConfig().autonomy, ...raw.autonomy } };
+    const base = defaultFleetConfig();
+    return {
+      ...base,
+      ...raw,
+      autonomy: { ...base.autonomy, ...raw.autonomy },
+      host: { ...base.host, ...raw.host },
+      brain: { ...base.brain, ...raw.brain },
+      judge: { ...base.judge, ...raw.judge },
+      dispatch: { ...base.dispatch, ...raw.dispatch },
+      gates: { ...base.gates, ...raw.gates },
+    };
   } catch {
     return defaultFleetConfig();
   }

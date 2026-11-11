@@ -6,12 +6,15 @@ github = "your-github"
 
 [fleet]
 max_followup_depth = 4
+# Informational label for the primary machine (runtime uses config.json host.primary).
 primary = "__PRIMARY__"
 offline_after_minutes = 8
 reap_after_minutes = 20
 
 [host]
 tick_seconds = 60
+# Runtime role lives in config.json: "primary" | "worker" | "guest".
+# Guests only claim trust=low (or tag) tasks and cannot unlock gates / graduate.
 caps = []
 
 [autonomy]
