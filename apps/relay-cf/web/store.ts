@@ -74,6 +74,8 @@ export function createStore() {
   const [pickedProfile, setPickedProfile] = signal<string>('');
   /** Harness chosen for the next task; '' means the device's built-in Claude host. */
   const [pickedHarness, setPickedHarness] = signal<string>('');
+  /** When true, device wraps the prompt as a fleet dispatcher goal (noop-style). */
+  const [asGoal, setAsGoal] = signal<boolean>(true);
   /** Latest plan the agent published for the open session; empty hides the strip. */
   const [plan, setPlan] = signal<PlanEntry[]>([]);
   /** Token totals for the open session, folded as usage events arrive. */
@@ -323,6 +325,7 @@ export function createStore() {
     // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
     setPickedHarness('');
+    setAsGoal(true);
     queueMicrotask(() => {
       if (refs.taskCwd.current) refs.taskCwd.current.value = '';
       refs.taskPrompt.current?.focus();
@@ -340,6 +343,7 @@ export function createStore() {
     const sessionId = crypto.randomUUID();
     const profile = pickedProfile();
     const harness = pickedHarness();
+    const goal = asGoal();
     send({
       t: 'task.new',
       sessionId,
@@ -348,6 +352,7 @@ export function createStore() {
       prompt,
       ...(profile ? { profile } : {}),
       ...(harness ? { harness } : {}),
+      ...(goal ? { goal: true } : {}),
     });
     if (refs.taskPrompt.current) refs.taskPrompt.current.value = '';
     setTaskFor(null);
@@ -457,6 +462,8 @@ export function createStore() {
     setPickedCwd,
     pickedProfile,
     setPickedProfile,
+    asGoal,
+    setAsGoal,
     refs,
     // actions
     openSession,

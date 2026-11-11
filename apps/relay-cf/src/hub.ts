@@ -272,6 +272,7 @@ export class Hub extends DurableObject<Env> {
           prompt: msg.prompt,
           ...(msg.profile ? { profile: msg.profile } : {}),
           ...(msg.harness ? { harness: msg.harness } : {}),
+          ...(msg.goal ? { goal: true } : {}),
         });
         this.recordEvent(msg.deviceId, msg.sessionId, msg.cwd, { kind: 'user', text: msg.prompt, ts: Date.now() });
         break;

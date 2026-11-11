@@ -119,8 +119,8 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 | 刀          | 交付                                                                                                                     | 采用来源                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                          | noop 语义 / agents 仓库形状 |
-| 1（本变更） | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
-| 2           | primary daemon：routines、shadow judge、提案批、medic                                                                    | noop                        |
+| 1           | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
+| 2（进行中） | primary daemon：routines、medic 骨架、分级自动答业务卡、一句话 goal；shadow judge / 提案批仍待补                         | noop                        |
 | 3           | DO task lease、Web Push 内答题、budget 计量；magpie 式读历史 consent / 作用域 key                                        | agents 承载 + noop/magpie   |
 | 4           | 自治升级、guest、MCP 工具面与 brain 共用                                                                                 | noop                        |
 
@@ -130,8 +130,29 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 - `SessionSummary.pendingChoice`；看板「需要你」覆盖工具审批与决策卡。
 - CLI：`SessionHost.askChoice`；`isGatedBash` 命中时发选择卡（A 本会话解锁 / B 拒绝），仍只走 `canUseTool`，不传 `permissionMode` / `allowedTools`。
 - 控制台：选择卡占 composer（与审批同槽；审批优先）。
-- 看板顶部 **Needs you** 收件箱：跨设备聚合 `status === 'waiting'`，区分决策 / 批准；**可内联答题**（推荐选项高亮），也可点进会话——noop「有事才找你」的第一层表面，尚未到一句话派活 / Push。
+- 看板顶部 **Needs you** 收件箱：跨设备聚合 `status === 'waiting'`，区分决策 / 批准；**可内联答题**（推荐选项高亮），也可点进会话——noop「有事才找你」的第一层表面，尚未到 Push。
 - 新任务：仅一个 `projects` 时自动锁目录并聚焦 prompt，少一次点选。
+
+### 权限 / 门禁：对齐 noop、不抄 bypass
+
+noop 的安静来自两层叠在一起：
+
+1. **日常工具**：Claude 侧 `permission_mode = bypassPermissions`，普通读写/测试不再弹。
+2. **硬门禁**：同一进程仍挂 `--disallowedTools`（`src/gates.ts`）。列表分成 **APPROVABLE**（merge / force-push / publish…）与 **ALWAYS**（`gh repo delete` / `gh secret` / `rm -rf /|~` + `[gates].extra`）。owner 在决策卡上点同意后，follow-up 带 `gate_override`，**只放开 APPROVABLE（及 REST 礼仪）这一跑**；ALWAYS 与 extra 永远不放。
+
+agents **不**采用第 1 层的 bypass（本机 `~/.claude` 是唯一权限真相，见[第一天事后](../../postmortem/2026-08-02-first-day-in-production.md)）。对齐的是第 2 层：
+
+- `packages/fleet` 的 `APPROVABLE_GATES` / `ALWAYS_GATES` / `claudeDisallowed(cfg, override)` 与 noop 同语义。
+- CLI 在 `canUseTool` 里查 `isGatedBash(cmd, gates, gateOverride)`：ALWAYS/extra 直接硬拒；APPROVABLE 出选择卡，选 A 仅本 `SessionHost` 置 `gateOverride`。
+- 「少打扰」靠决策分层 + 分级自治自动答**业务卡**，不是关掉本机权限系统。
+
+### 第 2 刀已落地的部分
+
+- `agents fleet-init` → `~/.config/agents/fleet/`（templates 种子 + `config.json` 运行时自治级别）。
+- `agents run` 在已种子化时跑 routines tick + medic 自检；onboarding 下自生成 routine 只记 journal 提案，不擅自开 session。
+- `maybeAutoAnswer`：assisted/autonomous 且 judge 开启时，业务选择卡跟推荐走；**门禁卡永不自动答**。
+- 控制台「新目标」默认勾选 fleet goal；`task.new.goal` 经中继传到设备，用 dispatcher 提示词包一层。
+- 仍缺：shadow judge、提案批 P-xxxx、medic 真修、Push 内答题。
 
 ---
 

@@ -35,4 +35,14 @@ export {
   type ShadowScore,
 } from './decisions.ts';
 
-export { claudeDisallowed, DEFAULT_GATES, GH_REST_GATES, isGatedBash, type GatesConfig } from './gates.ts';
+export {
+  APPROVABLE_GATES,
+  ALWAYS_GATES,
+  claudeDisallowed,
+  DEFAULT_GATES,
+  GH_REST_GATES,
+  isGatedBash,
+  type GatesConfig,
+} from './gates.ts';
+
+export { classifyChoice, maybeAutoAnswer, type AutoChoiceRequest, type ChoiceKind } from './auto-choice.ts';
