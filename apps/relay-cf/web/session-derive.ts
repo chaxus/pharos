@@ -197,3 +197,23 @@ export function needsYouInbox(devices: readonly DeviceSummary[]): NeedsYouItem[]
   }
   return items.toSorted((a, b) => b.session.updatedAt - a.session.updatedAt);
 }
+
+/**
+ * Quiet feed — results and decisions first (noop: "you hear about results and
+ * decisions, nothing else"). Thinking and tool call details stay available when
+ * the owner flips to full transcript.
+ */
+export function feedVisibleIn(items: readonly FeedItem[], quiet: boolean): FeedItem[] {
+  if (!quiet) return [...items];
+  return items.filter((item) => {
+    const k = item.ev.kind;
+    return k === 'user' || k === 'text' || k === 'permission' || k === 'choice' || k === 'status' || k === 'result';
+  });
+}
+
+/** Online devices first, then by name — for the board's primary "New goal" CTA. */
+export function primaryDevice(devices: readonly DeviceSummary[]): DeviceSummary | null {
+  const online = devices.filter((d) => d.online);
+  const pool = online.length ? online : [...devices];
+  return pool.toSorted((a, b) => a.name.localeCompare(b.name))[0] ?? null;
+}

@@ -10,12 +10,14 @@ import { describe, it, expect } from 'vitest';
 import type { SessionEvent } from '@alixex/agents-protocol';
 import {
   emptyStats,
+  feedVisibleIn,
   foldUsage,
   isRecommendedOption,
   needsYouInbox,
   needsYouKind,
   pendingApprovalIn,
   pendingChoiceIn,
+  primaryDevice,
   queuedIn,
   withSessionRunning,
   workingFromSession,
@@ -205,6 +207,31 @@ describe('queuedIn', () => {
   it('forgets messages the last result already covered', () => {
     // Without this, every message of a long session would still read as queued.
     expect(queuedIn(feed(user('old'), result(), user('new')), 'run')).toEqual([]);
+  });
+});
+
+describe('feedVisibleIn', () => {
+  it('keeps results and decisions in quiet mode, drops thinking and tools', () => {
+    const items = feed(
+      user('go'),
+      { kind: 'thinking', text: 'hmm', ts: 0 },
+      { kind: 'tool', tool: 'Bash', summary: 'ls', id: '1', ts: 0 },
+      choice('c1'),
+      result(),
+    );
+    const quiet = feedVisibleIn(items, true);
+    expect(quiet.map((i) => i.ev.kind)).toEqual(['user', 'choice', 'result']);
+    expect(feedVisibleIn(items, false)).toHaveLength(items.length);
+  });
+});
+
+describe('primaryDevice', () => {
+  it('prefers an online machine', () => {
+    const devices: DeviceSummary[] = [
+      { id: 'a', name: 'Offline', online: false, projects: [], profiles: [], harnesses: [], sessions: [] },
+      { id: 'b', name: 'Online', online: true, projects: [], profiles: [], harnesses: [], sessions: [] },
+    ];
+    expect(primaryDevice(devices)?.id).toBe('b');
   });
 });
 

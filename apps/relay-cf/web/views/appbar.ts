@@ -16,6 +16,13 @@ export function appbarView(store: Store) {
           View('span').class('name').text('agents'),
         ),
       Div().class('spacer'),
+      View('button')
+        .class('icon-btn')
+        .attr('type', 'button')
+        .attr('title', () => t('nav.settings'))
+        .attr('aria-label', () => t('nav.settings'))
+        .text('⚙')
+        .on('click', () => store.setSettingsOpen(true)),
       // A select rather than a toggle button: a button only flips between two
       // languages and would need reworking for a third. Options come from
       // i18n's LOCALES, so adding a language is a one-line change there.

@@ -132,6 +132,7 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 - 控制台：选择卡占 composer（与审批同槽；审批优先）。
 - 看板顶部 **Needs you** 收件箱：跨设备聚合 `status === 'waiting'`，区分决策 / 批准；**可内联答题**（推荐选项高亮），也可点进会话——noop「有事才找你」的第一层表面，尚未到 Push。
 - 新任务：仅一个 `projects` 时自动锁目录并聚焦 prompt，少一次点选。
+- 控制台 UX（2026-11-11）：首页问候 + 产品契约 + 新目标 CTA；Ignore=「你来定」；composer 裸 `A`/`1`；安静信息流；设置里通知种类 × 免打扰 + 自治说明；浏览器 Notification（Web Push 仍待）。见 [noop UX 控制台](../../implemented/feature/2026-11-11-noop-ux-console.md)。
 
 ### 权限 / 门禁：对齐 noop、不抄 bypass
 
