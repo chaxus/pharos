@@ -1,0 +1,60 @@
+{
+  "_comment": "Merge the harnesses block into ~/.config/agents/config.json. Magpie-style ACP adapters: each native agent speaks ACP over stdio; credentials stay in that agent's own config (~/.claude, ~/.codex, …). Install adapters with npm i -g @agentclientprotocol/codex-acp @agentclientprotocol/claude-agent-acp (and pi-acp when needed). The built-in name \"claude\" is offered automatically by agents without this file — it uses the Claude Agent SDK on this machine. Names below are ACP subprocesses.",
+  "harnesses": {
+    "claude-acp": {
+      "label": "Claude Code (ACP)",
+      "command": "npx",
+      "args": ["-y", "@agentclientprotocol/claude-agent-acp"],
+      "capabilities": {
+        "toolActivity": true,
+        "thinking": true,
+        "plan": true,
+        "usage": false
+      }
+    },
+    "codex": {
+      "label": "Codex",
+      "command": "npx",
+      "args": ["-y", "@agentclientprotocol/codex-acp"],
+      "capabilities": {
+        "toolActivity": true,
+        "thinking": false,
+        "plan": false,
+        "usage": false
+      }
+    },
+    "opencode": {
+      "label": "OpenCode",
+      "command": "opencode",
+      "args": ["acp"],
+      "capabilities": {
+        "toolActivity": true,
+        "thinking": false,
+        "plan": false,
+        "usage": false
+      }
+    },
+    "pi": {
+      "label": "Pi",
+      "command": "npx",
+      "args": ["-y", "pi-acp"],
+      "capabilities": {
+        "toolActivity": true,
+        "thinking": false,
+        "plan": false,
+        "usage": false
+      }
+    },
+    "goose": {
+      "label": "Goose",
+      "command": "goose",
+      "args": ["acp"],
+      "capabilities": {
+        "toolActivity": true,
+        "thinking": false,
+        "plan": false,
+        "usage": false
+      }
+    }
+  }
+}

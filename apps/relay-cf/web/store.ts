@@ -324,6 +324,7 @@ export function createStore() {
     // Never sticky: a profile usually costs money, and silently reusing the last
     // choice is how you find out a week later that everything ran on the wrong one.
     setPickedProfile('');
+    // Never pre-select an agent — the owner must pick before dispatch.
     setPickedHarness('');
     setAsGoal(true);
     queueMicrotask(() => {
@@ -338,11 +339,13 @@ export function createStore() {
     // A typed path wins over the dropdown selection.
     const cwd = (refs.taskCwd.current?.value ?? '').trim() || pickedCwd();
     const prompt = (refs.taskPrompt.current?.value ?? '').trim();
+    const harness = pickedHarness().trim();
+    if (!harness) return toast('task.needHarness');
     if (!cwd) return toast('task.needDir');
     if (!prompt) return toast('task.needPrompt');
     const sessionId = crypto.randomUUID();
-    const profile = pickedProfile();
-    const harness = pickedHarness();
+    // Profiles only apply to the built-in Claude host; ACP harnesses own their models.
+    const profile = harness === 'claude' ? pickedProfile() : '';
     const goal = asGoal();
     send({
       t: 'task.new',
@@ -350,13 +353,13 @@ export function createStore() {
       deviceId: dev.id,
       cwd,
       prompt,
+      harness,
       ...(profile ? { profile } : {}),
-      ...(harness ? { harness } : {}),
       ...(goal ? { goal: true } : {}),
     });
     if (refs.taskPrompt.current) refs.taskPrompt.current.value = '';
     setTaskFor(null);
-    openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80), ...(harness ? { harness } : {}) });
+    openSession({ sessionId, deviceId: dev.id, cwd, title: prompt.slice(0, 80), harness });
     setWorking('sent');
   }
 

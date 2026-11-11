@@ -289,8 +289,12 @@ export type RelayToCli =
       sessionId: string;
       cwd: string;
       prompt: string;
+      /**
+       * Required agent on the device (`claude`, `codex`, …). No silent default —
+       * omit and the device / relay refuse to start.
+       */
+      harness: string;
       profile?: string;
-      harness?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
     }
@@ -322,8 +326,12 @@ export type WebToRelayCtl =
       deviceId: string;
       cwd: string;
       prompt: string;
+      /**
+       * Required agent on the device (`claude`, `codex`, …). No silent default —
+       * omit and the relay refuses to forward.
+       */
+      harness: string;
       profile?: string;
-      harness?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
     }

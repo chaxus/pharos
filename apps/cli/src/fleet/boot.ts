@@ -19,7 +19,13 @@ export type FleetRuntime = {
  * is down so the tick only journals.
  */
 export function startFleetRuntime(opts: {
-  dispatch: (job: { source: string; title: string; prompt: string; agent: string }) => boolean | Promise<boolean>;
+  dispatch: (job: {
+    source: string;
+    title: string;
+    prompt: string;
+    agent: string;
+    harness: string;
+  }) => boolean | Promise<boolean>;
   intervalMs?: number;
   home?: string;
 }): FleetRuntime {

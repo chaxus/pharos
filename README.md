@@ -61,10 +61,13 @@ there (recommended options are highlighted), or tap the row to open the full ses
 that, every machine is a card, every session a row, each with a coloured dot: running, needs
 you, done, failed.
 
-**Send a goal to a machine.** Tap **New goal**, pick the machine and the project directory,
-write one sentence (typing or dictation). Leave **Fleet goal** checked so the device wraps it
-as dispatcher instructions — break down, parallelise, only escalate with a choice card. Uncheck
-it for a plain prompt, the same as typing into `claude` on that machine.
+**Send a goal to a machine.** Tap **New goal**, **pick an agent first** (Claude Code, Codex, … —
+there is no default; dispatch refuses without a choice), then the project directory, then one
+sentence (typing or dictation). Leave **Fleet goal** checked so the device wraps it as
+dispatcher instructions. Uncheck it for a plain prompt on that harness. Extra ACP agents
+(Codex / OpenCode / Pi / Goose, magpie-style) are merged from
+[`templates/harnesses.example.json`](./templates/harnesses.example.json) into
+`~/.config/agents/config.json`.
 
 **Answer the agent.** Tap into a session to read what it is doing and reply, exactly as you
 would in a terminal. `/` in the message box completes slash commands (`/model`, `/usage`,
@@ -168,6 +171,9 @@ agents                 # or agents install — tick runs beside the relay connec
 | `onboarding` (default) | Self-generated work mostly waits for you; hub housekeeping routines may still run |
 | `assisted`             | Business choice cards may follow the recommendation without waking you            |
 | `autonomous`           | Same, plus self-generated routines dispatch without a batch approval              |
+
+Set `"dispatch": { "harness": "claude" }` (or `codex`, …) in `fleet/config.json` before
+routines may start sessions — same rule as the phone: no silent default agent.
 
 **What never goes fully automatic**
 
