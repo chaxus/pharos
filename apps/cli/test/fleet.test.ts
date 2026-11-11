@@ -6,6 +6,8 @@ import { defaultFleetConfig, fleetInit, goalDispatchPrompt, loadFleetConfig } fr
 import { fleetTick, medicOnce } from '../src/fleet/tick.ts';
 import { decideLocal } from '../src/fleet/tasks.ts';
 import { listProposedTasks, syncProposalBatches } from '../src/fleet/proposals.ts';
+import { runJudgePass } from '../src/fleet/judge.ts';
+import { maybeProposeGraduation } from '../src/fleet/graduate.ts';
 
 describe('fleet home', () => {
   it('fleetInit copies templates and writes JSON config', () => {
@@ -160,6 +162,66 @@ describe('fleet tick', () => {
       expect(existsSync(join(home, 'tasks'))).toBe(true);
       expect(existsSync(join(home, 'decisions', 'spool'))).toBe(true);
       expect(r.repaired.length).toBeGreaterThan(0);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('runJudgePass fills shadow from recommendation heuristic', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-judge-'));
+    mkdirSync(join(home, 'decisions', 'open'), { recursive: true });
+    mkdirSync(join(home, 'memory'), { recursive: true });
+    writeFileSync(
+      join(home, 'decisions', 'open', 'D-0001.md'),
+      [
+        '# D-0001 · Ship?',
+        '',
+        '- kind: decision',
+        '- created: 2026-11-11T00:00:00.000Z',
+        '- recommendation: B',
+        '- options: A | B',
+        '',
+        'Ship?',
+        '',
+      ].join('\n'),
+    );
+    try {
+      const r = await runJudgePass(defaultFleetConfig(), home, async () => null);
+      expect(r.judged).toEqual(['D-0001']);
+      expect(readFileSync(join(home, 'decisions', 'open', 'D-0001.md'), 'utf8')).toMatch(/shadowAnswer: B/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('graduation card bumps config only when owner accepts', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-grad-'));
+    mkdirSync(join(home, 'decisions', 'closed'), { recursive: true });
+    mkdirSync(join(home, 'decisions', 'open'), { recursive: true });
+    mkdirSync(join(home, 'journal'), { recursive: true });
+    writeFileSync(join(home, 'config.json'), JSON.stringify(defaultFleetConfig()));
+    // Seed enough closed owner samples for the bar.
+    for (let i = 1; i <= 12; i++) {
+      writeFileSync(
+        join(home, 'decisions', 'closed', `D-${String(i).padStart(4, '0')}.md`),
+        [
+          `# D-${String(i).padStart(4, '0')}`,
+          '',
+          '- answer: A',
+          '- answeredBy: owner',
+          '- shadowVerdict: decided',
+          '- shadowAnswer: A',
+          '- shadowAgree: yes',
+          '',
+        ].join('\n'),
+      );
+    }
+    try {
+      const id = maybeProposeGraduation(defaultFleetConfig(), home);
+      expect(id).toMatch(/^D-\d{4}$/);
+      const decided = decideLocal(id!, 'A', home);
+      expect(decided.graduatedTo).toBe('assisted');
+      expect(loadFleetConfig(join(home, 'config.json')).autonomy?.level).toBe('assisted');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

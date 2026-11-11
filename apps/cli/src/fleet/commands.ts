@@ -37,7 +37,8 @@ export async function runFleetCommand(
             `tick skipped: ${tick.skipped.join(', ') || '(none)'}`,
             `tick proposed: ${tick.proposed.join(', ') || '(none)'}`,
             tick.batch ? `tick batch: ${tick.batch}` : null,
-            tick.shadow.length ? `tick shadow: ${tick.shadow.join(', ')}` : null,
+            tick.shadow.length ? `tick shadow: ${tick.shadow.join(', ')} (${tick.judgeSource})` : null,
+            tick.graduation ? `tick graduation: ${tick.graduation}` : null,
           ]
             .filter(Boolean)
             .join('\n'),
@@ -74,6 +75,7 @@ export async function runFleetCommand(
       let line = `Decided ${closed.ref} → ${closed.answer}`;
       if (closed.approved?.length) line += ` (approved ${closed.approved.join(', ')})`;
       if (closed.rejected?.length) line += ` (rejected ${closed.rejected.join(', ')})`;
+      if (closed.graduatedTo) line += `\nGraduated autonomy → ${closed.graduatedTo}`;
       if (closed.spool) line += `\nSpooled wire answer for running daemon: ${closed.spool}`;
       console.log(line);
     }

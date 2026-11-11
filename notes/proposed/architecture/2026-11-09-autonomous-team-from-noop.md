@@ -116,13 +116,13 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 
 ### 分期
 
-| 刀          | 交付                                                                                                                                 | 采用来源                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                                      | noop 语义 / agents 仓库形状 |
-| 1           | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡             | 两边                        |
-| 2（进行中） | primary daemon：routines、medic 自愈、分级自动答业务卡、一句话 goal、提案批 P-xxxx、shadow 记分、decide↔choice 桥；LLM 真 judge 仍待 | noop                        |
-| 3（进行中） | Web Push 加密投递 + 通知内答题已通；DO task lease、budget/`TARGET` shed、magpie consent 仍待                                         | agents 承载 + noop/magpie   |
-| 4           | 自治升级、guest、MCP 工具面与 brain 共用                                                                                             | noop                        |
+| 刀          | 交付                                                                                                                     | 采用来源                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                          | noop 语义 / agents 仓库形状 |
+| 1           | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
+| 2           | primary daemon：routines、medic、分级自动答、goal、P-xxxx、shadow/judge（启发式+可选 command）、decide 桥                | noop                        |
+| 3           | Web Push 加密投递 + 通知内答题；DO task lease；budget/`TARGET` shed（事件不 shed）                                       | agents 承载 + noop/magpie   |
+| 4（进行中） | 自治升级提案卡已通；guest、MCP 工具面与 brain 共用、lease→自动派活、magpie consent 仍待                                  | noop                        |
 
 ### 第 1 刀已落地的契约
 
@@ -153,8 +153,8 @@ agents **不**采用第 1 层的 bypass（本机 `~/.claude` 是唯一权限真�
 - `agents run` 在已种子化时跑 routines tick + medic 自检；onboarding 下自生成 routine 只记 journal 提案，不擅自开 session。
 - `maybeAutoAnswer`：assisted/autonomous 且 judge 开启时，业务选择卡跟推荐走；**门禁卡永不自动答**。
 - 控制台「新目标」默认勾选 fleet goal；`task.new.goal` 经中继传到设备，用 dispatcher 提示词包一层。
-- 已补（2026-11-11）：提案批 P-xxxx、shadow 记分（跟 recommendation）、medic 补缺目录/种子、`agents decide`↔`choice.answer` spool 桥、Worker 内 RFC8291 投递。见 [noop 下一刀](../../implemented/feature/2026-11-11-noop-judge-push-bridge.md)。
-- 仍缺：LLM 真 judge、DO task lease、CF budget/`TARGET` shed、自治升级 / guest / MCP。
+- 已补（2026-11-11）：提案批、medic、decide 桥、Push 加密；judge（启发式+可选 command）、升级提案卡、DO lease、TARGET shed。见 [judge/lease/budget](../../implemented/feature/2026-11-11-noop-judge-lease-budget.md)。
+- 仍缺：guest、MCP↔brain、lease 自动派活、magpie consent。
 
 ---
 

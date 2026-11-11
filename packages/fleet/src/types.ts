@@ -40,6 +40,15 @@ export type FleetConfig = {
   };
   judge?: {
     enabled?: boolean;
+    /**
+     * Optional local command that reads the judge prompt on stdin and prints
+     * `VERDICT … ANSWER …` on stdout. When unset, the daemon uses the
+     * lessons-aware heuristic (still no permissionMode / bypass).
+     */
+    command?: string;
+    args?: string[];
+    /** Soft timeout for the judge command (ms). Default 45s. */
+    timeoutMs?: number;
   };
   /**
    * Which device harness routines may dispatch to (`claude`, `codex`, …).

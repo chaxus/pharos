@@ -26,7 +26,10 @@ import { HubStorage } from './storage.ts';
 import type { Env } from './env.ts';
 import { statusFromEvent } from './session-status.ts';
 import { handlePushHttp } from './push-http.ts';
-import { hubPushOnEvent } from './hub-push.ts';
+import { forwardPushAnswer, hubPushOnEvent } from './hub-push.ts';
+import { TaskLeases } from './task-lease.ts';
+import { HubBudget, limitsFromEnv } from './budget.ts';
+import { handleCliLease } from './hub-lease.ts';
 
 interface WsAttachment {
   role: 'web' | 'cli';
@@ -53,6 +56,8 @@ const MAX_TOUCH_TRACKED = 200;
 
 export class Hub extends DurableObject<Env> {
   private readonly store: HubStorage;
+  private readonly leases: TaskLeases;
+  private readonly budget: HubBudget;
   /** In-flight preview requests. Memory-only: an in-flight request keeps the DO awake, and losing one just times out. */
   private pendingHttp = new Map<string, (r: TunnelResponse) => void>();
   /**
@@ -67,7 +72,13 @@ export class Hub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = new HubStorage(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => this.store.init());
+    this.leases = new TaskLeases(ctx.storage.sql);
+    this.budget = new HubBudget(ctx.storage.sql, limitsFromEnv(env));
+    ctx.blockConcurrencyWhile(async () => {
+      this.store.init();
+      this.leases.init();
+      this.budget.init();
+    });
   }
 
   // ── Socket setup (the Worker has already checked the key) ─────────────
@@ -76,7 +87,7 @@ export class Hub extends DurableObject<Env> {
       return handlePushHttp(request, {
         store: this.store,
         env: this.env,
-        forwardAnswer: (m) => this.forwardPushAnswer(m),
+        forwardAnswer: (m) => forwardPushAnswer(m, this.cliSocket(m.deviceId), (ws, frame) => this.sendCli(ws, frame)),
       });
     }
     const role = request.headers.get('x-agents-role');
@@ -197,6 +208,12 @@ export class Hub extends DurableObject<Env> {
         }
         break;
       }
+      case 'fleet.lease':
+        handleCliLease(deviceId, msg, this.leases, (frame) => {
+          const cli = this.cliSocket(deviceId);
+          if (cli) this.sendCli(cli, frame);
+        });
+        break;
       case 'pong':
         break;
     }
@@ -204,6 +221,7 @@ export class Hub extends DurableObject<Env> {
 
   /** Persist one session event, fold it into the session row, fan it out. */
   private recordEvent(deviceId: string, sessionId: string, cwd: string, event: SessionEvent): void {
+    this.budget.record('event');
     const stored = this.store.appendEvent(sessionId, event);
     // The session row may not exist yet (a device can report before task.new).
     this.store.createSession(sessionId, deviceId, cwd, event.kind === 'user' ? event.text.slice(0, 80) : '(session)');
@@ -225,29 +243,7 @@ export class Hub extends DurableObject<Env> {
       const session = this.store.sessionSummary(sessionId);
       if (session) this.broadcastWeb({ t: 'sess.update', deviceId, session });
     }
-    hubPushOnEvent(this.store, this.env, deviceId, sessionId, stored);
-  }
-
-  private forwardPushAnswer(msg: {
-    kind: 'choice' | 'perm';
-    deviceId: string;
-    sessionId: string;
-    choiceId?: string;
-    requestId?: string;
-    answer?: string;
-    allow?: boolean;
-  }): boolean {
-    const cli = this.cliSocket(msg.deviceId);
-    if (!cli) return false;
-    if (msg.kind === 'choice' && msg.choiceId && msg.answer != null) {
-      this.sendCli(cli, { t: 'choice.answer', sessionId: msg.sessionId, choiceId: msg.choiceId, answer: msg.answer });
-      return true;
-    }
-    if (msg.kind === 'perm' && msg.requestId && typeof msg.allow === 'boolean') {
-      this.sendCli(cli, { t: 'perm.decision', sessionId: msg.sessionId, requestId: msg.requestId, allow: msg.allow });
-      return true;
-    }
-    return false;
+    hubPushOnEvent(this.store, this.env, deviceId, sessionId, stored, this.budget);
   }
 
   /**
@@ -363,6 +359,10 @@ export class Hub extends DurableObject<Env> {
         break;
       }
       case 'sess.load': {
+        if (!this.budget.allow('history')) {
+          this.sendWeb(ws, { t: 'sess.history', sessionId: msg.sessionId, events: [], truncated: true });
+          break;
+        }
         const { events, truncated } = this.store.history(msg.sessionId);
         this.sendWeb(ws, { t: 'sess.history', sessionId: msg.sessionId, events, truncated });
         break;

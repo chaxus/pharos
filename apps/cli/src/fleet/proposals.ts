@@ -324,6 +324,7 @@ export function closeOpenDecision(
     appendFileSync(lessons, `${score.lessonLine}\n`);
   }
   const path = join(closedDir, `${id}.md`);
+  const agent = prior ? meta(prior, 'agent') : undefined;
   writeFileSync(
     path,
     [
@@ -331,6 +332,8 @@ export function closeOpenDecision(
       '',
       `- answer: ${answer}`,
       `- closed: ${new Date().toISOString()}`,
+      `- answeredBy: owner`,
+      agent ? `- agent: ${agent}` : null,
       score.shadowAgree ? `- shadowAgree: ${score.shadowAgree}` : null,
       '',
       prior.trim() ? prior.trim() : '_Recorded from decide._',

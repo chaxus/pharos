@@ -52,8 +52,7 @@ export function mirrorChoiceEvent(sessionId: string, event: SessionEvent, home =
       `- choiceId: ${event.req.choiceId}`,
       recommendation ? `- recommendation: ${recommendation}` : null,
       opts.length ? `- options: ${opts.join(' | ')}` : null,
-      recommendation ? `- shadowVerdict: decided` : `- shadowVerdict: hold`,
-      recommendation ? `- shadowAnswer: ${recommendation}` : `- shadowAnswer: hold`,
+      // Shadow left blank — the next fleet tick runs the judge pass.
       '',
       event.req.question,
       '',
@@ -75,7 +74,14 @@ export function mirrorChoiceEvent(sessionId: string, event: SessionEvent, home =
 export function wireRefsForDecision(
   ref: string,
   home = FLEET_HOME,
-): { choiceId?: string; sessionId?: string; kind?: string; items?: string[] } {
+): {
+  choiceId?: string;
+  sessionId?: string;
+  kind?: string;
+  items?: string[];
+  targetLevel?: string;
+  fromLevel?: string;
+} {
   const path = join(home, 'decisions', 'open', `${ref}.md`);
   if (!existsSync(path)) return {};
   const text = readFileSync(path, 'utf8');
@@ -84,6 +90,8 @@ export function wireRefsForDecision(
     choiceId: decisionMeta(text, 'choiceId'),
     sessionId: decisionMeta(text, 'sessionId'),
     kind: decisionMeta(text, 'kind'),
+    targetLevel: decisionMeta(text, 'targetLevel'),
+    fromLevel: decisionMeta(text, 'fromLevel'),
     ...(items
       ? {
           items: items

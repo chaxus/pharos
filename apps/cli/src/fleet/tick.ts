@@ -7,13 +7,9 @@ import { join } from 'node:path';
 import { needsApproval, type FleetConfig } from '@alixex/agents-fleet';
 import { FLEET_HOME, goalDispatchPrompt } from './home.ts';
 import { medicOnce } from './medic.ts';
-import {
-  applyShadowJudge,
-  drainDecisionSpool,
-  proposeTask,
-  syncProposalBatches,
-  type SpoolEntry,
-} from './proposals.ts';
+import { runJudgePass } from './judge.ts';
+import { maybeProposeGraduation } from './graduate.ts';
+import { drainDecisionSpool, proposeTask, syncProposalBatches, type SpoolEntry } from './proposals.ts';
 
 export type RoutineSpec = {
   name: string;
@@ -102,6 +98,8 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   proposed: string[];
   batch?: string;
   shadow: string[];
+  judgeSource: 'command' | 'heuristic' | 'mixed';
+  graduation?: string;
   spool: { applied: number; left: number };
 }> {
   const home = deps.home ?? FLEET_HOME;
@@ -158,7 +156,12 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   saveState(home, state);
 
   const batchResult = syncProposalBatches(deps.cfg, home, now);
-  const shadow = deps.cfg.judge?.enabled === false ? [] : applyShadowJudge(home);
+  const judge =
+    deps.cfg.judge?.enabled === false
+      ? { judged: [] as string[], source: 'heuristic' as const }
+      : await runJudgePass(deps.cfg, home);
+  const graduated = maybeProposeGraduation(deps.cfg, home);
+  if (graduated) appendJournal(home, `proposed graduation ${graduated}`);
   const spool = drainDecisionSpool(deps.applySpool ?? (() => false), home);
 
   if (batchResult.id && batchResult.action !== 'keep' && batchResult.action !== 'none') {
@@ -170,7 +173,9 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
     skipped,
     proposed,
     ...(batchResult.id ? { batch: batchResult.id } : {}),
-    shadow,
+    shadow: judge.judged,
+    judgeSource: judge.source,
+    ...(graduated ? { graduation: graduated } : {}),
     spool,
   };
 }

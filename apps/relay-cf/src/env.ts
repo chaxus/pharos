@@ -71,4 +71,12 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   /** mailto: or https: contact claim in the VAPID JWT. Defaults from PUBLIC_SITE_URL. */
   VAPID_SUBJECT?: string;
+  /**
+   * CF Free TARGET discipline (optional). Steady-state stays under
+   * `BUDGET_TARGET_RATIO` of the daily caps; over target, push/history shed.
+   */
+  BUDGET_TARGET_RATIO?: string;
+  BUDGET_MAX_EVENTS?: string;
+  BUDGET_MAX_PUSH?: string;
+  BUDGET_MAX_HISTORY?: string;
 }
