@@ -23,16 +23,17 @@
 
 ## 能做什么
 
-|                |                                                                          |
-| -------------- | ------------------------------------------------------------------------ |
-| **状态看板**   | 多机 × 多会话一眼看全：运行中 / 需要你 / 完成 / 出错                     |
-| **手机派活**   | 选机器 + 选项目目录 + 写任务 (支持语音输入)                              |
-| **远程批准**   | agent 要跑命令/改文件时，手机上弹卡片，点允许或拒绝                      |
-| **决策卡**     | 不可逆步骤（merge、force-push、publish…）用选项 + 推荐提问，不是单纯是否 |
-| **页面预览**   | 把设备上 `localhost:5173` 之类的 dev server 代理到手机浏览器             |
-| **会话历史**   | 事件流存在中转，随时回放；CLI 重启后旧会话自动 resume，上下文不丢        |
-| **日志导出**   | 浏览设备上 agent 自己的 transcript，把任意会话导成 Markdown 或原始 JSONL |
-| **token 统计** | 按天、按模型统计这台机器上**全部**会话的用量——包括你在终端里自己跑的     |
+|                   |                                                                          |
+| ----------------- | ------------------------------------------------------------------------ |
+| **状态看板**      | 多机 × 多会话一眼看全：运行中 / 需要你 / 完成 / 出错                     |
+| **手机派活**      | 选机器 + 选项目目录 + 一句话**目标**（或普通任务，支持语音）             |
+| **远程批准**      | agent 要跑命令/改文件时，手机上弹卡片，点允许或拒绝                      |
+| **决策卡**        | 不可逆步骤（merge、force-push、publish…）用选项 + 推荐提问，不是单纯是否 |
+| **Fleet（可选）** | 在设备上种子化团队工作台；后台跑 routines；提高自治级别少打扰你          |
+| **页面预览**      | 把设备上 `localhost:5173` 之类的 dev server 代理到手机浏览器             |
+| **会话历史**      | 事件流存在中转，随时回放；CLI 重启后旧会话自动 resume，上下文不丢        |
+| **日志导出**      | 浏览设备上 agent 自己的 transcript，把任意会话导成 Markdown 或原始 JSONL |
+| **token 统计**    | 按天、按模型统计这台机器上**全部**会话的用量——包括你在终端里自己跑的     |
 
 界面支持英文 / 简体中文，明暗主题跟随系统。
 
@@ -48,18 +49,22 @@
 **看现在在跑什么。** 手机打开页面：等你拍板的事（工具批准或决策卡）会聚在顶部的**需要你**收件箱，
 直接在上面点选项或批准（推荐项会高亮），也可以点标题进完整会话。下面才是每台机器一张卡、每个会话一行。
 
-**给某台机器派活。** 点**新任务**，选机器、选项目目录，说清楚要做什么，发出去。
-这和你走到那台机器前敲 `claude` 是同一件事。不想打字就点一下麦克风说话、再点一下结束，
-识别语种跟着界面语言走。
+**给某台机器派目标。** 点**新目标**，**先选 agent**（Claude Code、Codex…——无默认，不选就不开跑），
+再选项目目录，再写一句话（可语音）。保持勾选**团队目标**，设备会按 dispatcher 提示词拆解。
+取消勾选则是该 harness 上的普通 prompt。额外 ACP agent（Codex / OpenCode / Pi / Goose，magpie 同款）
+把 [`templates/harnesses.example.json`](./templates/harnesses.example.json) 合并进
+`~/.config/agents/config.json`。
 
 **回答 agent。** 点进会话读它在做什么、直接追问，和在终端里一样。输入框打 `/` 会补全斜杠命令
 (`/model`、`/usage`、`/context`、`/compact`……)，所以在手机上打 `/usage` 就能看额度还剩多少。
 
-**批准一条命令。** 当 agent 要执行你的配置说需要询问的操作时，会弹出一张卡，写着确切的命令。
-允许或拒绝。你不决定它就不动；30 分钟没人应答按拒绝处理。
+**批准一条命令（批命令）。** 当 agent 要执行**本机** Claude 配置里需要询问的操作时，会弹卡，
+写着确切命令。允许或拒绝。你不决定它就不动；30 分钟没人应答按拒绝。想少问？改那台机器的
+`~/.claude/settings.json`——agents 不会另搞一套权限层。
 
-**回答决策。** 不可逆的 Bash（merge、force-push、publish…）会变成带选项和推荐的决策卡——点一项，
-或跳过。与批准共用输入区；同样 30 分钟超时。
+**回答决策（点决策）。** 不可逆 Bash（merge、force-push、publish…）变成选项 + 推荐的决策卡——
+点一项，或跳过。与批准共用输入区；同样 30 分钟超时。删仓库 / secrets / `rm -rf /|~` 即使本会话
+已解锁其它门禁也仍硬拒。
 
 **看结果。** 工具输出折叠在每次调用下面，点开就能看。想留存就在机器卡上点**日志**，
 把整个会话导成 Markdown(给人读) 或原始 JSONL(存档、或回灌给别的工具)。
@@ -110,10 +115,50 @@ agents install   # 装成 launchd 常驻服务(macOS)
 装服务前要全局安装、别用 `npx`——服务指向的是 CLI 启动时所在的目录，而 npm 可能清掉 `npx` 缓存。
 想从本仓库的 checkout 跑：`pnpm --filter @alixex/agents-cli start`。
 
+**2b.（可选）在该设备上种子化 fleet 工作台**——只要你想要 routines 与分级自治，而不只是手机派会话：
+
+```bash
+agents fleet-init   # 把 templates/fleet 拷到 ~/.config/agents/fleet/（可重复执行）
+agents status       # 种子化后会显示自治级别
+```
+
+然后照常跑 `agents` / `agents install`。只有 home 已种子化时才会开 tick。之后在
+`~/.config/agents/fleet/config.json` 里把级别从 `onboarding` 提到 `assisted` /
+`autonomous`。细节见 [Fleet](#fleet可选)。
+
 **3. 手机打开中转地址**，输一次密钥即可。iOS Safari「分享 → 添加到主屏幕」、
 Android Chrome「安装应用」可当原生 app 用。
 
 更细的说明见 [`apps/cli/README.md`](./apps/cli/README.md) 和 [`apps/relay-cf/README.md`](./apps/relay-cf/README.md)。
+
+## Fleet（可选）
+
+上面的控制面不用 fleet 也能用。Fleet 是设备上的团队大脑：策略、记忆、routines，以及选择卡何时可自行作答。
+
+```bash
+agents fleet-init
+# 需要时改 ~/.config/agents/fleet/config.json，然后：
+agents                 # 或 agents install — tick 与中转连接一起跑
+```
+
+| 自治级别             | 会变什么                                                 |
+| -------------------- | -------------------------------------------------------- |
+| `onboarding`（默认） | 自生成工作多半等你批；枢纽类 housekeeping routine 仍可跑 |
+| `assisted`           | 业务选择卡可跟推荐走，不再每次叫醒你                     |
+| `autonomous`         | 同上，且自生成 routine 可不经批量批准直接派活            |
+
+在 `fleet/config.json` 里先设 `"dispatch": { "harness": "claude" }`（或 `codex`…），routines
+才可以开 session——与手机相同：没有静默默认 agent。
+
+**永远不会「全部自动」的部分**
+
+- 硬门禁：merge / force-push / publish… 仍要决策卡（可批准集）。你点允许一次后，只在**本会话**内放开。
+- 永锁：`gh repo delete`、`gh secret`、`rm -rf /` 或 `~`，以及 `gates.extra`——卡片解不开。
+- 普通工具询问仍跟 `~/.claude/settings.json`。提高 fleet 自治**不会**设 `bypassPermissions`。
+
+agent 读的策略文：`~/.config/agents/fleet/policies/autonomy.md`（来自
+[`templates/fleet`](./templates/fleet)）。架构：
+[`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](./notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md)。
 
 ## 花销
 
@@ -193,7 +238,8 @@ Under Attack 模式，这个脚本不碰那些。
 
 ```bash
 agents help              # 命令、配置、环境变量、退出码
-agents status --json     # 机器可读：中转地址、配置来源、服务状态
+agents status --json     # 机器可读：中转地址、配置来源、fleet、服务状态
+agents fleet-init        # 从 templates 种子化 ~/.config/agents/fleet（可重复）
 agents install           # 后台服务（开机自启，崩了自动重启）
 ```
 
@@ -210,7 +256,7 @@ agents install           # 后台服务（开机自启，崩了自动重启）
 | **设备 CLI** | `apps/cli`          | 出站连中转 + 用 Claude Agent SDK 托管会话 + 权限转发 + 预览隧道，npm 包 `@alixex/agents-cli` |
 | **协议**     | `packages/protocol` | 三方共享的线协议类型，**单一事实来源**，npm 包 `@alixex/agents-protocol`                     |
 | **Fleet**    | `packages/fleet`    | 自治分级、决策卡解析、不可逆 Bash 门禁，npm 包 `@alixex/agents-fleet`                        |
-| **模板**     | `templates/fleet`   | 未来 fleet 数据目录的 agents / memory / 策略种子                                             |
+| **模板**     | `templates/fleet`   | `agents fleet-init` 的种子 → `~/.config/agents/fleet/`（agents / memory / 策略）             |
 
 ## 安全
 

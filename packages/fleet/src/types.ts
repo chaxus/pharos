@@ -30,13 +30,23 @@ export type AutonomyConfig = {
 export type FleetConfig = {
   autonomy?: AutonomyConfig;
   gates?: {
-    /** Extra Claude Code tool patterns to hard-block (Bash(…:*) shapes). */
+    /**
+     * Extra Claude Code tool patterns to hard-block (Bash(…:*) shapes).
+     * Never unlocked by a decision card — same as noop `[gates].extra`.
+     */
     extra?: string[];
     /** When false, skip the default GitHub REST-loop gates. */
     githubRest?: boolean;
   };
   judge?: {
     enabled?: boolean;
+  };
+  /**
+   * Which device harness routines may dispatch to (`claude`, `codex`, …).
+   * Required for self-started work — same rule as the console: no silent default.
+   */
+  dispatch?: {
+    harness?: string;
   };
 };
 
