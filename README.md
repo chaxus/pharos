@@ -163,11 +163,11 @@ agents fleet-init
 agents                 # or agents install — tick runs beside the relay connection
 ```
 
-| Autonomy level | What changes |
-| -------------- | ------------ |
+| Autonomy level         | What changes                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------- |
 | `onboarding` (default) | Self-generated work mostly waits for you; hub housekeeping routines may still run |
-| `assisted` | Business choice cards may follow the recommendation without waking you |
-| `autonomous` | Same, plus self-generated routines dispatch without a batch approval |
+| `assisted`             | Business choice cards may follow the recommendation without waking you            |
+| `autonomous`           | Same, plus self-generated routines dispatch without a batch approval              |
 
 **What never goes fully automatic**
 
