@@ -13,20 +13,20 @@ Status: implemented
 
 ## 分层看
 
-| 部件 | 实际跑在哪 | Bun 有没有用 |
-| ---- | ---------- | ------------ |
-| `apps/relay-cf` | Cloudflare **workerd** | 无关；不是 Node 也不是 Bun |
-| 中继单测 | `@cloudflare/vitest-pool-workers`（真实 workerd） | 仍要 Node 工具链起 pool |
-| `apps/cli` | 本机 Node（Agent SDK / ACP 子进程） | SDK 可用 `executable: 'bun'` 起 **Claude 子进程**，宿主不必是 Bun |
-| 发布的 `@alixex/agents-cli` | `engines.node`、`prepack`→`dist/` | 换 Bun 等于改发行契约与 launchd 里写死的 node 路径 |
+| 部件                        | 实际跑在哪                                        | Bun 有没有用                                                      |
+| --------------------------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| `apps/relay-cf`             | Cloudflare **workerd**                            | 无关；不是 Node 也不是 Bun                                        |
+| 中继单测                    | `@cloudflare/vitest-pool-workers`（真实 workerd） | 仍要 Node 工具链起 pool                                           |
+| `apps/cli`                  | 本机 Node（Agent SDK / ACP 子进程）               | SDK 可用 `executable: 'bun'` 起 **Claude 子进程**，宿主不必是 Bun |
+| 发布的 `@alixex/agents-cli` | `engines.node`、`prepack`→`dist/`                 | 换 Bun 等于改发行契约与 launchd 里写死的 node 路径                |
 
 ## 被否决的方案
 
-| 方案 | 否决理由 |
-| ---- | -------- |
+| 方案                                      | 否决理由                                                                                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | **整仓 `bun` 作 packageManager + 运行时** | 与 noop 并仓同构风险：双工具链；workerd 测试与 wrangler 生态仍绑 Node；发布包与 launchd 绝对 node 路径要整段重做，收益对产品不可测 |
-| **CLI 强制 Bun、中继留 Node** | 两套 `engines` / CI / 文档；「远程=本机」已经够绕，再加「本机还必须装 Bun」抬高安装成本——与「设备只装一个命令」冲突 |
-| **用性能当迁移理由** | 未测到 CLI 热路径被 Node 拖死；先测再换。模型与 `canUseTool` 往返才是墙 |
+| **CLI 强制 Bun、中继留 Node**             | 两套 `engines` / CI / 文档；「远程=本机」已经够绕，再加「本机还必须装 Bun」抬高安装成本——与「设备只装一个命令」冲突                |
+| **用性能当迁移理由**                      | 未测到 CLI 热路径被 Node 拖死；先测再换。模型与 `canUseTool` 往返才是墙                                                            |
 
 ## 允许的窄口（不是迁移）
 
