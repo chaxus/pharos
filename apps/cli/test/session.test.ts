@@ -367,6 +367,62 @@ describe('权限转发', () => {
     t.finish();
   });
 
+  it('ALWAYS 门禁即使本会话已 override 也硬拒绝 (noop)', async () => {
+    const events: SessionEvent[] = [];
+    const host = makeHost(events);
+    host.enqueue('go');
+    const t = await waitForTurn(1);
+
+    // Unlock approvable first.
+    const unlock = t.askPermission('Bash', { command: 'gh pr merge 1 --squash' });
+    await tick();
+    const card = events.find((e) => e.kind === 'choice');
+    if (card?.kind !== 'choice') throw new Error('没有选择卡');
+    host.answerChoice(card.req.choiceId, 'A');
+    expect((await unlock).behavior).toBe('allow');
+
+    const secret = await t.askPermission('Bash', { command: 'gh secret set FOO' });
+    expect(secret.behavior).toBe('deny');
+    t.finish();
+  });
+
+  it('assisted 自治自动答业务卡,不答门禁卡', async () => {
+    const events: SessionEvent[] = [];
+    const host = new SessionHost({
+      sessionId: 's-auto',
+      cwd: '/tmp',
+      emit: (e) => events.push(e),
+      fleet: { autonomy: { level: 'assisted' }, judge: { enabled: true } },
+    });
+    const business = host.askChoice({
+      question: 'Which next?',
+      options: ['A: one', 'B: two'],
+      recommendation: 'A: one',
+    });
+    await expect(business).resolves.toBe('A: one');
+    expect(events.some((e) => e.kind === 'choiceAnswer' && e.answer === 'A: one')).toBe(true);
+
+    const gateEvents: SessionEvent[] = [];
+    const gateHost = new SessionHost({
+      sessionId: 's-gate',
+      cwd: '/tmp',
+      emit: (e) => gateEvents.push(e),
+      fleet: { autonomy: { level: 'autonomous' }, judge: { enabled: true } },
+    });
+    const pending = gateHost.askChoice({
+      question: 'Allow?',
+      summary: 'gh pr merge 1',
+      options: ['A', 'B'],
+      recommendation: 'B',
+    });
+    await tick();
+    expect(gateEvents.some((e) => e.kind === 'choiceAnswer')).toBe(false);
+    const gcard = gateEvents.find((e) => e.kind === 'choice');
+    if (gcard?.kind !== 'choice') throw new Error('没有门禁卡');
+    gateHost.answerChoice(gcard.req.choiceId, 'B');
+    await expect(pending).resolves.toBe('B');
+  });
+
   it('拒绝时把拒绝理由回给 SDK', async () => {
     const events: SessionEvent[] = [];
     const host = makeHost(events);

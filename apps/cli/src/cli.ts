@@ -23,7 +23,7 @@ export const EXIT = {
   CONFIG: 2,
 } as const;
 
-export type Command = 'run' | 'login' | 'install' | 'uninstall' | 'status' | 'help' | 'version';
+export type Command = 'run' | 'login' | 'install' | 'uninstall' | 'status' | 'help' | 'version' | 'fleet-init';
 
 export interface Args {
   command: Command;
@@ -31,7 +31,7 @@ export interface Args {
   json: boolean;
 }
 
-const COMMANDS = new Set<Command>(['run', 'login', 'install', 'uninstall', 'status', 'help', 'version']);
+const COMMANDS = new Set<Command>(['run', 'login', 'install', 'uninstall', 'status', 'help', 'version', 'fleet-init']);
 
 /**
  * Parse `process.argv.slice(2)`. Unknown input is not guessed at: the caller
@@ -99,6 +99,8 @@ Usage:
                           (launchd, macOS): starts at login, restarts on crash.
   agents uninstall        Remove that background service.
   agents status [--json]  Report configuration and service state, then exit.
+  agents fleet-init       Seed ~/.config/agents/fleet from templates/fleet
+                          (autonomy policy, memory, agent profiles). Idempotent.
   agents help             Show this text.
   agents version          Print the version.
 
@@ -171,6 +173,8 @@ export interface StatusReport {
   projects: string[];
   sessionStore: { path: string; sessions: number };
   service: { label: string; installed: boolean; plistPath: string; logPath: string };
+  /** Fleet workbench, when seeded. Never prints secrets. */
+  fleet: { seeded: boolean; autonomy: string; home: string };
 }
 
 /** Where the snapshot reads from. Overridable so tests never touch a real home. */
@@ -222,6 +226,22 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
     /* no session map yet */
   }
 
+  // Fleet status is best-effort: status must never throw because the workbench is missing.
+  let fleetSeeded = false;
+  let fleetAutonomy = 'onboarding';
+  const fleetHome = join(dirname(configPath), 'fleet');
+  try {
+    fleetSeeded = existsSync(join(fleetHome, 'policies', 'autonomy.md')) || existsSync(join(fleetHome, 'config.json'));
+    if (existsSync(join(fleetHome, 'config.json'))) {
+      const fc = JSON.parse(readFileSync(join(fleetHome, 'config.json'), 'utf8')) as {
+        autonomy?: { level?: string };
+      };
+      fleetAutonomy = fc.autonomy?.level ?? 'onboarding';
+    }
+  } catch {
+    /* leave defaults */
+  }
+
   return {
     version: version(),
     configPath,
@@ -237,6 +257,7 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
     projects: Array.isArray(file.projects) ? (file.projects as string[]) : [],
     sessionStore: { path: sessionStorePath, sessions },
     service: { label: LAUNCHD_LABEL, installed: existsSync(plistPath), plistPath, logPath: LOG_PATH },
+    fleet: { seeded: fleetSeeded, autonomy: fleetAutonomy, home: fleetHome },
   };
 }
 
@@ -258,6 +279,7 @@ export function formatStatus(r: StatusReport): string {
     `device      ${r.deviceName ?? '(hostname)'}`,
     `projects    ${r.projects.length ? r.projects.join(', ') : '—'}`,
     `sessions    ${r.sessionStore.sessions} remembered`,
+    `fleet       ${r.fleet.seeded ? `${r.fleet.autonomy} (${r.fleet.home})` : 'not seeded — agents fleet-init'}`,
     `service     ${r.service.installed ? `installed (${r.service.label})` : 'not installed'}`,
     r.service.installed ? `log         ${r.service.logPath}` : '',
   ]

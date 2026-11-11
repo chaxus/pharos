@@ -149,6 +149,11 @@ export function taskView(store: Store) {
             .ref(refs.taskPrompt)
             .attr('placeholder', () => t('task.promptPlaceholder')),
           View('button')
+            .class('field-check')
+            .attr('type', 'button')
+            .text(() => `${store.asGoal() ? '[x]' : '[ ]'} ${t('task.asGoal')}`)
+            .on('click', () => store.setAsGoal(!store.asGoal())),
+          View('button')
             .ref(refs.taskMic)
             .class('mic')
             .text(() => t('action.voice')),

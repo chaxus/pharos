@@ -23,7 +23,7 @@ const en = {
   'action.stop': 'Stop',
   'action.send': 'Send',
   'action.preview': 'Preview',
-  'action.newTask': 'New task',
+  'action.newTask': 'New goal',
   'action.logs': 'Logs',
   'action.allow': 'Allow',
   'action.deny': 'Deny',
@@ -113,17 +113,18 @@ const en = {
   'feed.toolNoOutput': '(no output)',
   'feed.toolFailed': 'Tool failed',
 
-  // New task
-  'task.title': 'New task',
+  // New goal / task
+  'task.title': 'New goal',
   'task.dirLabel': 'Project directory',
   'task.dirPick': 'Pick a directory',
   'task.dirPlaceholder': 'Absolute path, e.g. /Users/me/dev/my-project',
   'task.dirOther': 'Or type another absolute path',
   'task.profileLabel': 'Provider',
   'task.profileDefault': "This machine's default",
-  'task.promptLabel': 'What to do',
-  'task.promptPlaceholder': 'Describe the task…',
+  'task.promptLabel': 'One sentence',
+  'task.promptPlaceholder': 'What should the team do?',
   'task.submit': 'Dispatch',
+  'task.asGoal': 'Fleet goal (dispatcher breaks it down)',
   'task.needDir': 'Pick or type a project directory first',
   'task.needPrompt': 'Say something first',
 
@@ -184,7 +185,7 @@ const zhCN: Record<MsgKey, string> = {
   'action.stop': '停止',
   'action.send': '发送',
   'action.preview': '预览',
-  'action.newTask': '新任务',
+  'action.newTask': '新目标',
   'action.logs': '日志',
   'action.allow': '允许',
   'action.deny': '拒绝',
@@ -272,17 +273,18 @@ const zhCN: Record<MsgKey, string> = {
   'feed.toolNoOutput': '(无输出)',
   'feed.toolFailed': '工具执行失败',
 
-  // New task
-  'task.title': '新任务',
+  // New goal / task
+  'task.title': '新目标',
   'task.dirLabel': '项目目录',
   'task.dirPick': '选择目录',
   'task.dirPlaceholder': '绝对路径，如 /Users/me/dev/my-project',
   'task.dirOther': '或输入其它绝对路径',
   'task.profileLabel': '模型来源',
   'task.profileDefault': '本机默认',
-  'task.promptLabel': '要做什么',
-  'task.promptPlaceholder': '描述任务…',
+  'task.promptLabel': '一句话',
+  'task.promptPlaceholder': '让团队做什么？',
   'task.submit': '派活',
+  'task.asGoal': '团队目标（由 dispatcher 拆解）',
   'task.needDir': '先选或填项目目录',
   'task.needPrompt': '说点什么吧',
 

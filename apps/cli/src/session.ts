@@ -10,7 +10,7 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, truncateWithMarker, withTimeoutFallback } from 'ranuts/utils';
-import { choice, isGatedBash } from '@alixex/agents-fleet';
+import { choice, isGatedBash, maybeAutoAnswer, type FleetConfig } from '@alixex/agents-fleet';
 import type { ChoiceRequest, PlanEntry, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
@@ -75,6 +75,11 @@ export interface SessionHostOptions {
   env?: Record<string, string>;
   /** Model override for this session, from a dispatched profile. */
   model?: string;
+  /**
+   * Fleet config for graduated auto-answers on business choice cards.
+   * Gate cards stay interactive; hard gates still go through canUseTool.
+   */
+  fleet?: FleetConfig;
 }
 
 export class SessionHost {
@@ -98,6 +103,7 @@ export class SessionHost {
   private epoch = 0;
   /** Extra query() options from a dispatched profile. Empty object when none was picked. */
   private readonly profileOptions: { env?: Record<string, string | undefined>; model?: string };
+  private readonly fleet: FleetConfig;
   /**
    * Whether the SDK's cost figures mean anything for this session.
    *
@@ -126,6 +132,7 @@ export class SessionHost {
     };
     // A profile means some other provider may be answering, so the SDK's prices are guesses.
     this.costIsReal = !opts.env && !opts.model;
+    this.fleet = opts.fleet ?? {};
   }
 
   /**
@@ -169,8 +176,9 @@ export class SessionHost {
   }
 
   /**
-   * Park the turn on a choice card until the phone answers.
-   * Returns the answer text, or null when ignored / timed out.
+   * Park the turn on a choice card until the phone answers — or auto-apply a
+   * business recommendation when fleet autonomy allows (noop: judge may decide
+   * outside onboarding). Gate cards never auto-answer.
    */
   async askChoice(req: Omit<ChoiceRequest, 'choiceId'> & { choiceId?: string }): Promise<string | null> {
     const choiceId = req.choiceId ?? crypto.randomUUID();
@@ -182,6 +190,11 @@ export class SessionHost {
       ...(req.summary ? { summary: req.summary } : {}),
     };
     this.emit({ kind: 'choice', req: full, ts: Date.now() });
+    const auto = maybeAutoAnswer(this.fleet, full);
+    if (auto !== null) {
+      this.emit({ kind: 'choiceAnswer', choiceId, answer: auto, ts: Date.now() });
+      return auto;
+    }
     const pending = deferred<string | null>();
     this.pendingChoices.set(choiceId, pending.resolve);
     const answer = await withTimeoutFallback(pending.promise, PERMISSION_TIMEOUT_MS, null, () =>
@@ -255,16 +268,28 @@ export class SessionHost {
           // and every past attempt to "help" here ended up diverging from local behaviour.
           canUseTool: async (toolName: string, input: unknown) => {
             const summary = summarize(toolName, input);
-            // Irreversible Bash (merge, force-push, publish, …): ask with options, not
-            // a bare allow/deny. Still goes through canUseTool — never permissionMode /
-            // allowedTools — so the machine's own deny rules remain the floor.
-            if (toolName === 'Bash' && !this.gateOverride) {
+            // Hard gates (noop list): mechanical, not model judgment. Still only via
+            // canUseTool — never permissionMode / allowedTools / bypassPermissions.
+            // Override unlocks APPROVABLE (+ REST) for this host; ALWAYS + extra stay denied.
+            if (toolName === 'Bash') {
               const command = bashCommand(input);
-              if (command && isGatedBash(command)) {
+              const gates = this.fleet.gates;
+              if (command && isGatedBash(command, gates, this.gateOverride)) {
+                // Still blocked under override ⇒ ALWAYS / extra — never unlockable.
+                if (isGatedBash(command, gates, true)) {
+                  return {
+                    behavior: 'deny' as const,
+                    message:
+                      'Hard-blocked by agents fleet gates (repo delete / secrets / rm -rf / owner extra). A decision card cannot unlock these.',
+                  };
+                }
                 const answer = await this.askChoice({
                   question: 'Allow this irreversible step?',
                   summary: command,
-                  options: ['A: Allow once — unlock gated actions for this session', 'B: Deny — leave the gate closed'],
+                  options: [
+                    'A: Allow once — unlock approvable gates for this session',
+                    'B: Deny — leave the gate closed',
+                  ],
                   recommendation: 'B',
                 });
                 const picked = choice(answer ?? undefined);

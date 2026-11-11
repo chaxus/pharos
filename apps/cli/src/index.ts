@@ -30,6 +30,8 @@ import { installDaemon, uninstallDaemon } from './daemon.ts';
 import { loginCommand } from './login.ts';
 import { tunnel } from './tunnel.ts';
 import { startHeartbeat } from './heartbeat.ts';
+import { fleetInit, goalDispatchPrompt, loadFleetConfig } from './fleet/home.ts';
+import { startFleetRuntime } from './fleet/boot.ts';
 import {
   EXIT,
   parseArgs,
@@ -63,6 +65,19 @@ switch (args.command) {
     // Not configured is a real answer, not a crash — but scripts should be able
     // to branch on it without parsing anything.
     process.exit(report.configured ? EXIT.OK : EXIT.CONFIG);
+  }
+  case 'fleet-init': {
+    const result = fleetInit();
+    if (!result.ok) {
+      console.error(result.reason);
+      process.exit(EXIT.CONFIG);
+    }
+    console.log(
+      result.created
+        ? `Fleet seeded at ${result.home} (autonomy: onboarding). Raise the level in config.json when ready.`
+        : `Fleet already present at ${result.home}.`,
+    );
+    process.exit(EXIT.OK);
   }
   case 'install':
     installDaemon();
@@ -210,6 +225,8 @@ function makeHost(
     // Resolved once, here, so a profile deleted from the config mid-session fails loudly
     // at dispatch rather than silently changing provider on the next turn.
     ...(profile ? resolveProfile(config.profiles, profile) : {}),
+    // Fleet gates + graduated auto-choice. Re-read so a mid-run config edit applies.
+    fleet: loadFleetConfig(),
     emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
     onSdkSession: (sdkSessionId) => {
       sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now(), profile, harness: harnessName };
@@ -327,13 +344,14 @@ async function handle(msg: RelayToCli): Promise<void> {
           harness: msg.harness,
         };
         saveSessStore();
+        const prompt = msg.goal ? goalDispatchPrompt(msg.prompt) : msg.prompt;
         console.log(
-          `New task [${msg.sessionId.slice(0, 8)}] ${cwd}` +
+          `New ${msg.goal ? 'goal' : 'task'} [${msg.sessionId.slice(0, 8)}] ${cwd}` +
             (msg.harness ? ` (harness ${msg.harness})` : '') +
             (msg.profile ? ` (profile ${msg.profile})` : '') +
             `: ${msg.prompt.slice(0, 60)}`,
         );
-        host.enqueue(msg.prompt);
+        host.enqueue(prompt);
       } catch (e) {
         sessions.delete(msg.sessionId);
         failSession(msg.sessionId, cwd, e instanceof Error ? e.message : String(e));
@@ -434,6 +452,30 @@ async function deviceQuery(msg: Extract<RelayToCli, { t: 'dev.req' }>): Promise<
 
 function up(msg: CliToRelay): void {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+
+/** Routine / medic dispatches share the same host path as phone `task.new`. */
+function dispatchFleetJob(job: { source: string; title: string; prompt: string; agent: string }): boolean {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  const sessionId = crypto.randomUUID();
+  const cwd = expandHome(config.projects?.[0] ?? homedir());
+  try {
+    const host = makeHost(sessionId, cwd);
+    sessStore[sessionId] = { cwd, updatedAt: Date.now() };
+    saveSessStore();
+    console.log(`Fleet ${job.source} [${sessionId.slice(0, 8)}] ${cwd}: ${job.title}`);
+    host.enqueue(job.prompt);
+    return true;
+  } catch (e) {
+    sessions.delete(sessionId);
+    failSession(sessionId, cwd, e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
+
+const fleetRuntime = startFleetRuntime({ dispatch: dispatchFleetJob });
+if (fleetRuntime.seeded) {
+  console.log(`Fleet active (${loadFleetConfig().autonomy?.level ?? 'onboarding'}) at ${fleetRuntime.home}`);
 }
 
 connect();

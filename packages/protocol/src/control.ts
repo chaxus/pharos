@@ -284,7 +284,16 @@ export type CliToRelay =
 
 // ── Relay → device CLI ──────────────────────────────────────────────────────
 export type RelayToCli =
-  | { t: 'task.new'; sessionId: string; cwd: string; prompt: string; profile?: string; harness?: string }
+  | {
+      t: 'task.new';
+      sessionId: string;
+      cwd: string;
+      prompt: string;
+      profile?: string;
+      harness?: string;
+      /** One-sentence fleet goal — device wraps with dispatcher instructions. */
+      goal?: boolean;
+    }
   | { t: 'task.msg'; sessionId: string; prompt: string }
   | { t: 'task.stop'; sessionId: string }
   | { t: 'perm.decision'; sessionId: string; requestId: string; allow: boolean }
@@ -315,6 +324,8 @@ export type WebToRelayCtl =
       prompt: string;
       profile?: string;
       harness?: string;
+      /** One-sentence fleet goal — device wraps with dispatcher instructions. */
+      goal?: boolean;
     }
   | { t: 'task.msg'; deviceId: string; sessionId: string; prompt: string }
   | { t: 'task.stop'; deviceId: string; sessionId: string }
