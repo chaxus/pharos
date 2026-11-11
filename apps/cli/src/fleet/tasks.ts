@@ -6,8 +6,8 @@
  */
 import { existsSync, mkdirSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolveProposalAnswer } from '@alixex/agents-fleet';
-import { FLEET_HOME } from './home.ts';
+import { graduationAccepted, resolveProposalAnswer, type AutonomyLevel } from '@alixex/agents-fleet';
+import { FLEET_HOME, loadFleetConfig, saveFleetConfig } from './home.ts';
 import { applyProposalResolution, closeOpenDecision, writeDecisionSpool } from './proposals.ts';
 import { wireRefsForDecision } from './mirror-choice.ts';
 
@@ -65,6 +65,8 @@ export type DecideResult = {
   spool?: string;
   approved?: string[];
   rejected?: string[];
+  /** Set when a graduation card was accepted and config.json updated. */
+  graduatedTo?: AutonomyLevel;
 };
 
 /**
@@ -112,6 +114,17 @@ export function decideLocal(ref: string, answer: string, home = FLEET_HOME): Dec
   }
 
   const result: DecideResult = { ref: id, answer: ans, path, approved, rejected };
+  if (wireMeta.kind === 'graduation' && wireMeta.targetLevel) {
+    const to = wireMeta.targetLevel as AutonomyLevel;
+    if (graduationAccepted(ans, to)) {
+      const cfgPath = join(home, 'config.json');
+      const cfg = loadFleetConfig(cfgPath);
+      cfg.autonomy = { ...cfg.autonomy, level: to };
+      saveFleetConfig(cfg, cfgPath);
+      result.graduatedTo = to;
+      journal(home, `graduated autonomy → ${to} (via ${id})`);
+    }
+  }
   if (wireMeta.choiceId && wireMeta.sessionId) {
     result.wire = { choiceId: wireMeta.choiceId, sessionId: wireMeta.sessionId };
     result.spool = writeDecisionSpool(
@@ -137,5 +150,3 @@ export function listOpenDecisions(home = FLEET_HOME): string[] {
     .map((n) => n.replace(/\.md$/, ''))
     .toSorted();
 }
-
-// Re-export for tests that still import unlink paths indirectly.

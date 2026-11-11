@@ -291,6 +291,8 @@ export type CliToRelay =
   | { t: 'sess.event'; sessionId: string; cwd: string; event: SessionEvent }
   | { t: 'http.res'; reqId: string; status: number; headers: Record<string, string>; bodyB64: string }
   | { t: 'dev.res'; reqId: string; res: DeviceResponse }
+  /** Claim / renew / release a fleet task lease on the Durable Object. */
+  | { t: 'fleet.lease'; op: 'claim' | 'renew' | 'release'; taskId: string; ttlMs?: number }
   | { t: 'pong' };
 
 // ── Relay → device CLI ──────────────────────────────────────────────────────
@@ -324,6 +326,14 @@ export type RelayToCli =
       bodyB64?: string;
     }
   | { t: 'dev.req'; reqId: string; req: DeviceRequest }
+  | {
+      t: 'fleet.lease.res';
+      taskId: string;
+      ok: boolean;
+      until?: number;
+      holder?: string;
+      reason?: string;
+    }
   | { t: 'ping' };
 
 // ── Browser → relay ─────────────────────────────────────────────────────────

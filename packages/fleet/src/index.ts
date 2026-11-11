@@ -36,6 +36,22 @@ export {
 } from './decisions.ts';
 
 export {
+  buildJudgePrompt,
+  heuristicJudge,
+  parseJudgeOutput,
+  type JudgeCardInput,
+  type JudgeOutput,
+} from './judge-prompt.ts';
+
+export {
+  graduationAccepted,
+  nextLevel,
+  shouldProposeGraduation,
+  type GraduationInput,
+  type GraduationProposal,
+} from './graduation.ts';
+
+export {
   APPROVABLE_GATES,
   ALWAYS_GATES,
   claudeDisallowed,
