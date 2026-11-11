@@ -24,6 +24,10 @@ npx wrangler deploy                 # 得到 https://agents.<你的子域>.worke
 npx wrangler secret put AGENTS_KEY  # 设访问密钥(网页登录 + 设备 CLI 都用它,建议 openssl rand -hex 16)
 ```
 
+仓库若配了 Actions secret `CLOUDFLARE_API_TOKEN`，推 `main` 会走
+[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) 自动部署提交里的
+`wrangler.jsonc`（Worker 名 `agents`）。`wrangler.local.jsonc` / 自定义域名仍用上面本机命令。
+
 ## 本地开发
 
 ```bash

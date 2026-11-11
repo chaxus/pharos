@@ -69,16 +69,27 @@ Each one exists because the rule above it was broken once and nobody noticed:
 After editing either side of a bilingual pair, bring the other along and re-record:
 `node scripts/verify-doc-pairing.mjs --write`.
 
+### Deploy from CI
+
+[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) ships the relay on every
+push to `main` (and on `workflow_dispatch`). It needs the Actions secret
+`CLOUDFLARE_API_TOKEN`; without it the job skips green — forks stay quiet. Optional:
+`CLOUDFLARE_ACCOUNT_ID`, `AGENTS_KEY` (synced to the Worker after deploy), and the
+repository variable `AGENTS_READBACK_URL` (runs readback at the end). CI deploys the
+committed `wrangler.jsonc` only; `wrangler.local.jsonc` / custom domains stay a local
+`pnpm --filter @agents/relay-cf run deploy`. Details:
+[notes/implemented/process/2026-11-11-ci-deploy-relay.md](./notes/implemented/process/2026-11-11-ci-deploy-relay.md).
+
 ### The readback
 
 Gates run before a change lands; [`scripts/readback.mjs`](./scripts/readback.mjs) asks a
 deployment that is already running. It checks only what a deployment does for a stranger —
 that the console is still `noindex`, that `/api/*` and the socket still refuse an
 unauthenticated caller, that a wrong key is still rejected — so it needs no credentials and
-cannot rot when one rotates. CI runs it daily once the repository variable
-`AGENTS_READBACK_URL` is set; without it the job skips, so a fork never fails on someone
-else's site. Run it yourself after a deploy, and again the next day: the failure this exists
-for is the one that shows up hours later with nobody watching.
+cannot rot when one rotates. CI runs it daily (and after each auto-deploy) once the
+repository variable `AGENTS_READBACK_URL` is set; without it the job skips, so a fork never
+fails on someone else's site. Run it yourself after a deploy, and again the next day: the
+failure this exists for is the one that shows up hours later with nobody watching.
 
 ### What is blocking, and what is only this change's problem
 
