@@ -32,9 +32,10 @@ was the part that made them not worth opening.
 |                           |                                                                                                           |
 | ------------------------- | --------------------------------------------------------------------------------------------------------- |
 | **Status board**          | Every machine × every session at a glance: running, needs you, done, failed                               |
-| **Dispatch from a phone** | Pick a machine, pick a project directory, describe the task (typing or dictation)                         |
+| **Dispatch from a phone** | Pick a machine, pick a project directory, give a one-sentence **goal** (or a plain task)                  |
 | **Remote approval**       | When the agent wants to run a command or edit a file, a card appears on your phone — allow or deny        |
 | **Decision cards**        | Irreversible steps (merge, force-push, publish, …) ask with options + a recommendation, not a bare yes/no |
+| **Fleet (optional)**      | Seed a team workbench on the device; routines tick in the background; raise autonomy so it asks less      |
 | **Dev-server preview**    | Proxy `localhost:5173` on the device into your phone browser                                              |
 | **Session history**       | Events are stored in the relay and replayable; sessions resume with their context after a CLI restart     |
 | **Logs & export**         | Browse the agent's own transcripts on the device and download any session as Markdown or raw JSONL        |
@@ -60,22 +61,24 @@ there (recommended options are highlighted), or tap the row to open the full ses
 that, every machine is a card, every session a row, each with a coloured dot: running, needs
 you, done, failed.
 
-**Send a task to a machine.** Tap **New task**, pick the machine and the project directory,
-describe what you want, send. That is the same as walking to that machine and typing it into
-`claude`. Tap the microphone to dictate instead of typing — tap again to stop — in whichever
-language the interface is set to.
+**Send a goal to a machine.** Tap **New goal**, pick the machine and the project directory,
+write one sentence (typing or dictation). Leave **Fleet goal** checked so the device wraps it
+as dispatcher instructions — break down, parallelise, only escalate with a choice card. Uncheck
+it for a plain prompt, the same as typing into `claude` on that machine.
 
 **Answer the agent.** Tap into a session to read what it is doing and reply, exactly as you
 would in a terminal. `/` in the message box completes slash commands (`/model`, `/usage`,
 `/context`, `/compact`…), so `/usage` on the phone tells you where your quota stands.
 
-**Approve a command.** When the agent wants to run something your settings say to ask about, a
-card appears with the exact command. Allow or deny. Nothing runs while you decide; an approval
-nobody answers for 30 minutes is treated as a denial.
+**Approve a command (批命令).** When the agent wants to run something your **local** Claude
+settings say to ask about, a card appears with the exact command. Allow or deny. Nothing runs
+while you decide; 30 minutes with no answer is a denial. Want fewer of these? Change
+`~/.claude/settings.json` on that machine — agents does not invent a second permission layer.
 
-**Answer a decision.** For irreversible Bash (merge, force-push, publish, …) the card is a
-short list of options with a recommendation — pick one, or skip. Same composer slot as
-approvals; same 30-minute timeout.
+**Answer a decision (点决策).** For irreversible Bash (merge, force-push, publish, …) the card
+is options + a recommendation — pick one, or skip. Same composer slot as approvals; same
+30-minute timeout. Repo delete / secrets / `rm -rf /|~` stay hard-blocked even after you unlock
+other gates for the session.
 
 **Look at the result.** Tool output is collapsed under each call — tap to expand. To keep a
 session, open **Logs** on the machine's card and export it as Markdown (for reading) or raw
@@ -131,11 +134,53 @@ Install globally rather than through `npx` before doing that — the service poi
 the CLI was launched from, and npm may prune its `npx` cache. From a checkout of this repo
 instead: `pnpm --filter @alixex/agents-cli start`.
 
+**2b. (Optional) Seed the fleet workbench** on that machine — once, when you want routines and
+graduated autonomy rather than only phone-dispatched sessions:
+
+```bash
+agents fleet-init   # copies templates/fleet → ~/.config/agents/fleet/ (idempotent)
+agents status       # shows autonomy level once seeded
+```
+
+Then keep `agents` / `agents install` running as usual. The tick starts only when the home is
+seeded. Raise the level later in `~/.config/agents/fleet/config.json` (`onboarding` →
+`assisted` → `autonomous`). Details in [Fleet](#fleet-optional).
+
 **3. Open the relay URL on your phone** and enter the key once. On iOS use Share → Add to Home
 Screen; on Android, Chrome's "Install app".
 
 More detail in [`apps/cli/README.md`](./apps/cli/README.md) and
 [`apps/relay-cf/README.md`](./apps/relay-cf/README.md).
+
+## Fleet (optional)
+
+The control plane above works without fleet. Fleet is the team brain on the **device**: policies,
+memory, routines, and when a choice card may answer itself.
+
+```bash
+agents fleet-init
+# edit ~/.config/agents/fleet/config.json if you want, then:
+agents                 # or agents install — tick runs beside the relay connection
+```
+
+| Autonomy level | What changes |
+| -------------- | ------------ |
+| `onboarding` (default) | Self-generated work mostly waits for you; hub housekeeping routines may still run |
+| `assisted` | Business choice cards may follow the recommendation without waking you |
+| `autonomous` | Same, plus self-generated routines dispatch without a batch approval |
+
+**What never goes fully automatic**
+
+- Hard gates: merge / force-push / publish… still need a decision card (APPROVABLE). After you
+  tap allow once, those stay unlocked only for **that session**.
+- ALWAYS blocked: `gh repo delete`, `gh secret`, `rm -rf /` or `~`, and anything in
+  `gates.extra` — a card cannot unlock them.
+- Ordinary tool asks still follow `~/.claude/settings.json`. Raising fleet autonomy does **not**
+  set `bypassPermissions`.
+
+Policy text the agents read: `~/.config/agents/fleet/policies/autonomy.md` (from
+[`templates/fleet`](./templates/fleet)). Architecture:
+[`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](./notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
 
 ## What this costs
 
@@ -228,7 +273,8 @@ screen exists to make that number visible from the phone.
 
 ```bash
 agents help              # commands, configuration, environment variables, exit codes
-agents status --json     # machine-readable: relay URL, config source, service state
+agents status --json     # machine-readable: relay URL, config source, fleet, service state
+agents fleet-init        # seed ~/.config/agents/fleet from templates (idempotent)
 agents install           # background service (starts at login, restarts on crash)
 ```
 
@@ -245,7 +291,7 @@ a terminal, where the CLI refuses to ask rather than hang.
 | **Device CLI** | `apps/cli`          | Outbound connection, Agent SDK sessions, permission forwarding, preview tunnel — npm: `@alixex/agents-cli` |
 | **Protocol**   | `packages/protocol` | Wire types shared by all three, single source of truth — npm: `@alixex/agents-protocol`                    |
 | **Fleet**      | `packages/fleet`    | Autonomy helpers, choice-card parsing, irreversible Bash gates — npm: `@alixex/agents-fleet`               |
-| **Templates**  | `templates/fleet`   | Seed agents / memory / policies for a future fleet data directory                                          |
+| **Templates**  | `templates/fleet`   | Seed for `agents fleet-init` → `~/.config/agents/fleet/` (agents / memory / policies)                      |
 
 Contributing, conventions and the traps worth knowing: [AGENTS.md](./AGENTS.md).
 
