@@ -1,12 +1,16 @@
-/** Device board: needs-you inbox first (inline answers), then one card per machine. */
+/**
+ * Home board — noop-shaped: Needs you first, one-tap new goal, machines secondary.
+ */
 import { Div, View, For, Show } from 'ranui/builder';
 import { t, type MsgKey } from '../lib/i18n.ts';
 import { formatRelative, truncate } from '../lib/format.ts';
+import { dayPart } from '../lib/greeting.ts';
 import { statusText } from '../lib/status.ts';
 import {
   isRecommendedOption,
   needsYouInbox,
   needsYouKind,
+  primaryDevice,
   type NeedsYouItem,
   type NeedsYouKind,
 } from '../session-derive.ts';
@@ -29,13 +33,19 @@ const KIND_LABEL: Record<NeedsYouKind, MsgKey> = {
   waiting: 'board.needApproval',
 };
 
+const GREET_KEY: Record<ReturnType<typeof dayPart>, MsgKey> = {
+  late: 'board.greetLate',
+  morning: 'board.greetMorning',
+  afternoon: 'board.greetAfternoon',
+  evening: 'board.greetEvening',
+};
+
 function kindBadge(kind: NeedsYouKind) {
   return Div()
     .class(kind === 'choice' ? 'badge choice' : 'badge')
     .text(() => t(KIND_LABEL[kind]));
 }
 
-/** Inline allow/deny for a tool approval sitting in the inbox. */
 function inboxApprovalActions(store: Store, item: NeedsYouItem) {
   const req = item.session.pending;
   if (!req) return Div().class('inbox-actions');
@@ -60,7 +70,6 @@ function inboxApprovalActions(store: Store, item: NeedsYouItem) {
     );
 }
 
-/** Inline options for a choice card sitting in the inbox. */
 function inboxChoiceActions(store: Store, item: NeedsYouItem) {
   const req = item.session.pendingChoice;
   if (!req) return Div().class('inbox-actions');
@@ -70,14 +79,25 @@ function inboxChoiceActions(store: Store, item: NeedsYouItem) {
     .children(
       ...req.options.map((opt) => {
         const recommended = isRecommendedOption(opt, req.recommendation);
-        return View('r-button')
-          .attr('type', 'primary')
-          .class(recommended ? 'choice-opt recommended' : 'choice-opt')
-          .text(() => (recommended ? `${opt} · ${t('choice.recommendedShort')}` : opt))
-          .on('click', (e) => {
-            e.stopPropagation();
-            store.answerChoiceFor(deviceId, sessionId, req.choiceId, opt);
-          });
+        return Div()
+          .class(recommended ? 'choice-opt-wrap recommended' : 'choice-opt-wrap')
+          .children(
+            ...(recommended
+              ? [
+                  Div()
+                    .class('rec-note')
+                    .text(() => t('choice.recommendedShort')),
+                ]
+              : []),
+            View('r-button')
+              .attr('type', 'primary')
+              .class('choice-opt')
+              .text(() => opt)
+              .on('click', (e) => {
+                e.stopPropagation();
+                store.answerChoiceFor(deviceId, sessionId, req.choiceId, opt);
+              }),
+          );
       }),
       View('r-button')
         .attr('type', 'warning')
@@ -86,6 +106,9 @@ function inboxChoiceActions(store: Store, item: NeedsYouItem) {
           e.stopPropagation();
           store.ignoreChoiceFor(deviceId, sessionId, req.choiceId);
         }),
+      Div()
+        .class('ignore-hint')
+        .text(() => t('choice.ignoreHint')),
     );
 }
 
@@ -156,9 +179,38 @@ function needsYouStrip(store: Store) {
     );
 }
 
+function homeHero(store: Store) {
+  return Div()
+    .class('home-hero')
+    .children(
+      Div()
+        .class('home-greet')
+        .text(() => t(GREET_KEY[dayPart()])),
+      Div()
+        .class('home-contract')
+        .text(() => t('board.contract')),
+      View('r-button')
+        .attr('type', 'primary')
+        .class('home-cta')
+        .text(() => t('action.newTask'))
+        .on('click', () => {
+          const d = primaryDevice(store.devices());
+          if (d) store.openTask(d);
+        }),
+      Show({
+        when: () => store.devices().length > 1,
+        children: () =>
+          Div()
+            .class('hint')
+            .text(() => {
+              const d = primaryDevice(store.devices());
+              return d ? t('board.goalOn', { name: d.name }) : '';
+            }),
+      }),
+    );
+}
+
 function sessionRow(store: Store, s: SessionSummary) {
-  // A button, not a clickable div: the row is the primary way into a session,
-  // so it has to be reachable by keyboard and announced as an action.
   return View('button')
     .class('sess')
     .on('click', () => openFromSummary(store, s))
@@ -220,18 +272,37 @@ export function boardView(store: Store) {
   return View('main')
     .class('board')
     .children(
-      needsYouStrip(store),
-      For<DeviceSummary>({
-        each: () => store.devices(),
-        key: (d) => d.id,
-        render: (d) => deviceCard(store, d),
+      Show({
+        when: () => store.devices().length > 0,
+        children: () => homeHero(store),
       }),
+      needsYouStrip(store),
+      View('details')
+        .class('machines')
+        .attr('open', '')
+        .children(
+          View('summary')
+            .class('machines-hd')
+            .text(() => t('board.machines')),
+          For<DeviceSummary>({
+            each: () => store.devices(),
+            key: (d) => d.id,
+            render: (d) => deviceCard(store, d),
+          }),
+        ),
       Show({
         when: () => store.devices().length === 0,
         children: () =>
           Div()
             .class('empty big')
-            .text(() => t('board.noDevice')),
+            .children(
+              Div()
+                .class('home-greet')
+                .text(() => t(GREET_KEY[dayPart()])),
+              Div()
+                .class('home-contract')
+                .text(() => t('board.noDevice')),
+            ),
       }),
     );
 }

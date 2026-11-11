@@ -9,7 +9,7 @@ import { Div, View, For, Show } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
 import { truncate } from '../lib/format.ts';
 import { WORKING_KEY } from '../lib/status.ts';
-import { isRecommendedOption } from '../session-derive.ts';
+import { feedVisibleIn, isRecommendedOption } from '../session-derive.ts';
 import { feedItem } from './feed.ts';
 import { backButton, layerDisplay } from './common.ts';
 import type { Store, FeedItem } from '../store.ts';
@@ -116,14 +116,25 @@ function choicePanel(store: Store) {
             key: (opt: string) => opt,
             render: (opt: string) => {
               const recommended = () => isRecommendedOption(opt, pending()?.recommendation);
-              return View('r-button')
-                .attr('type', 'primary')
-                .class(() => (recommended() ? 'choice-opt recommended' : 'choice-opt'))
-                .text(() => (recommended() ? `${opt} · ${t('choice.recommendedShort')}` : opt))
-                .on('click', () => {
-                  const req = pending();
-                  if (req) store.answerChoice(req.choiceId, opt);
-                });
+              return Div()
+                .class(() => (recommended() ? 'choice-opt-wrap recommended' : 'choice-opt-wrap'))
+                .children(
+                  Show({
+                    when: recommended,
+                    children: () =>
+                      Div()
+                        .class('rec-note')
+                        .text(() => t('choice.recommendedShort')),
+                  }),
+                  View('r-button')
+                    .attr('type', 'primary')
+                    .class('choice-opt')
+                    .text(() => opt)
+                    .on('click', () => {
+                      const req = pending();
+                      if (req) store.answerChoice(req.choiceId, opt);
+                    }),
+                );
             },
           }),
         ),
@@ -138,6 +149,12 @@ function choicePanel(store: Store) {
               if (req) store.ignoreChoice(req.choiceId);
             }),
         ),
+      Div()
+        .class('ignore-hint')
+        .text(() => t('choice.ignoreHint')),
+      Div()
+        .class('choice-type-hint')
+        .text(() => t('choice.typeHint')),
     );
 }
 
@@ -264,9 +281,31 @@ export function sessionView(store: Store) {
           }),
         ),
       Div()
+        .class('feed-toolbar')
+        .children(
+          View('button')
+            .class('feed-mode')
+            .attr('type', 'button')
+            .text(() => (store.feedQuiet() ? t('feed.modeQuiet') : t('feed.modeFull')))
+            .on('click', () => store.setFeedQuiet(!store.feedQuiet())),
+        ),
+      Div()
         .class('feed')
         .ref(refs.feed)
-        .children(For<FeedItem>({ each: () => feed(), key: (i) => i.k, render: (i) => feedItem(store, i) })),
+        .children(
+          Show({
+            when: () => feed().length === 0 && !working(),
+            children: () =>
+              Div()
+                .class('feed-empty')
+                .text(() => t('feed.empty')),
+          }),
+          For<FeedItem>({
+            each: () => feedVisibleIn(feed(), store.feedQuiet()),
+            key: (i) => i.k,
+            render: (i) => feedItem(store, i),
+          }),
+        ),
       Div()
         .class(() => {
           const w = working();
