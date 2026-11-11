@@ -51,6 +51,7 @@ would stay empty.
 ```bash
 agents            # run: connect and wait for tasks (default)
 agents status     # what this machine is configured to do; --json for scripts
+agents fleet-init # seed ~/.config/agents/fleet from templates/fleet (idempotent)
 agents install    # install the background service
 agents uninstall  # remove it
 agents help       # full reference
@@ -59,7 +60,26 @@ agents version
 
 Exit codes: `0` success · `1` runtime failure · `2` bad usage or missing configuration.
 `agents status --json` prints a machine-readable snapshot (relay URL, where each value came
-from, remembered sessions, service state) and never prints the access key.
+from, remembered sessions, fleet seed/autonomy, service state) and never prints the access key.
+
+### Fleet workbench (optional)
+
+```bash
+agents fleet-init
+agents status          # fleet: onboarding (~/.config/agents/fleet)
+```
+
+After seeding, `agents run` (or the launchd service) starts a routines/medic tick beside the
+relay socket. Raise autonomy in `~/.config/agents/fleet/config.json`:
+
+```json
+{ "autonomy": { "level": "assisted" }, "judge": { "enabled": true } }
+```
+
+`assisted` / `autonomous` may auto-answer **business** choice cards with the recommendation.
+Hard-gate cards (merge, force-push, …) still need a tap; `gh repo delete` / secrets / `rm -rf`
+never unlock. Ordinary Claude asks still follow this machine's `~/.claude/settings.json`.
+See the root [README fleet section](../../README.md#fleet-optional).
 
 Set `AGENTS_URL` and `AGENTS_KEY` in the environment to configure without prompting. When
 stdin is not a terminal — a service, a CI job, another agent — those two are required: the CLI

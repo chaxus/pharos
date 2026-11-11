@@ -249,11 +249,12 @@ relay's copy instead.
 | ------------------------------ | ------------------------------------ |
 | `agents [run]`                 | 0 clean shutdown · 1 runtime failure |
 | `agents status [--json]`       | 0 configured · 2 not configured      |
+| `agents fleet-init`            | 0 seeded · 2 templates missing       |
 | `agents install` / `uninstall` | 0 done                               |
 | anything unrecognised          | 2 (never guessed at)                 |
 
 `status --json` is the machine-readable snapshot: relay URL, where each value came from,
-session count, service state. **It must never print the access key** — there is a test for it.
+session count, fleet seed/autonomy, service state. **It must never print the access key** — there is a test for it.
 When stdin is not a TTY and the config is missing, the CLI exits 2 with an explanation instead
 of prompting; under launchd a prompt hangs forever and looks like "connected but idle".
 
