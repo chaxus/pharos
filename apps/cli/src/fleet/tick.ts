@@ -26,7 +26,14 @@ export type FleetTickDeps = {
    * Start a session for a due routine. Caller owns session ids / relay.
    * Return false to skip recording a run (e.g. device offline).
    */
-  dispatch: (job: { source: string; title: string; prompt: string; agent: string }) => boolean | Promise<boolean>;
+  dispatch: (job: {
+    source: string;
+    title: string;
+    prompt: string;
+    agent: string;
+    /** Required — same as phone dispatch: never invent a default harness. */
+    harness: string;
+  }) => boolean | Promise<boolean>;
 };
 
 type TickState = {
@@ -107,9 +114,16 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{ ran: string[]; s
       skipped.push(r.name);
       continue;
     }
+    const harness = deps.cfg.dispatch?.harness?.trim();
+    if (!harness) {
+      appendJournal(home, `deferred ${source}: set dispatch.harness in fleet/config.json (no silent default agent)`);
+      state.lastRun[r.name] = now;
+      skipped.push(r.name);
+      continue;
+    }
     const title = `routine:${r.name}`;
     const prompt = goalDispatchPrompt(`[routine:${r.name} / ${r.agent}] ${r.prompt}`, home);
-    const ok = await deps.dispatch({ source, title, prompt, agent: r.agent });
+    const ok = await deps.dispatch({ source, title, prompt, agent: r.agent, harness });
     state.lastRun[r.name] = now;
     if (ok) {
       ran.push(r.name);

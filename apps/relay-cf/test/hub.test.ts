@@ -331,6 +331,7 @@ describe('设备在线状态', () => {
         deviceId: 'dev-route',
         cwd: '/p',
         prompt: 'go',
+        harness: 'claude',
         profile: 'deepseek',
       }),
     );
@@ -352,11 +353,21 @@ describe('设备在线状态', () => {
     await settle();
 
     const { ws } = await openWebSocket();
-    ws.send(JSON.stringify({ t: 'task.new', sessionId: 's-noprof', deviceId: 'dev-noprof', cwd: '/p', prompt: 'go' }));
+    ws.send(
+      JSON.stringify({
+        t: 'task.new',
+        sessionId: 's-noprof',
+        deviceId: 'dev-noprof',
+        cwd: '/p',
+        prompt: 'go',
+        harness: 'claude',
+      }),
+    );
     await settle();
 
     const dispatched = toCli.find((m) => m.t === 'task.new');
     expect(dispatched).toBeTruthy();
+    expect(dispatched?.harness).toBe('claude');
     expect('profile' in dispatched!).toBe(false);
     ws.close();
     cli.webSocket!.close();
@@ -414,10 +425,40 @@ describe('设备在线状态', () => {
 describe('派活路由', () => {
   it('设备不在线时派活回 error 而不是静默丢弃', async () => {
     const { ws, frames } = await openWebSocket();
-    ws.send(JSON.stringify({ t: 'task.new', sessionId: 'x1', deviceId: 'nobody', cwd: '/tmp', prompt: 'hi' }));
+    ws.send(
+      JSON.stringify({
+        t: 'task.new',
+        sessionId: 'x1',
+        deviceId: 'nobody',
+        cwd: '/tmp',
+        prompt: 'hi',
+        harness: 'claude',
+      }),
+    );
     await settle();
     expect(frames.some((f) => f.t === 'error')).toBe(true);
     ws.close();
+  });
+
+  it('未选 agent 时派活回 error，不转发给设备', async () => {
+    const cli = await SELF.fetch(`${ORIGIN}/ws?role=cli&device=dev-noh`, {
+      headers: { Upgrade: 'websocket', 'x-agents-key': KEY },
+    });
+    const got: unknown[] = [];
+    cli.webSocket!.addEventListener('message', (e) => {
+      got.push(JSON.parse(e.data as string));
+    });
+    cli.webSocket!.accept();
+    await settle();
+
+    const { ws, frames } = await openWebSocket();
+    ws.send(JSON.stringify({ t: 'task.new', sessionId: 'x-noh', deviceId: 'dev-noh', cwd: '/tmp', prompt: 'hi' }));
+    await settle();
+
+    expect(frames.some((f) => f.t === 'error')).toBe(true);
+    expect(got.some((m) => (m as { t?: string }).t === 'task.new')).toBe(false);
+    ws.close();
+    cli.webSocket!.close();
   });
 
   it('派活会转发给对应设备并落一条 user 事件', async () => {
@@ -432,10 +473,25 @@ describe('派活路由', () => {
     await settle();
 
     const { ws } = await openWebSocket();
-    ws.send(JSON.stringify({ t: 'task.new', sessionId: 'x2', deviceId: 'dev-d', cwd: '/tmp/p', prompt: '干活' }));
+    ws.send(
+      JSON.stringify({
+        t: 'task.new',
+        sessionId: 'x2',
+        deviceId: 'dev-d',
+        cwd: '/tmp/p',
+        prompt: '干活',
+        harness: 'claude',
+      }),
+    );
     await settle();
 
-    expect(got).toContainEqual({ t: 'task.new', sessionId: 'x2', cwd: '/tmp/p', prompt: '干活' });
+    expect(got).toContainEqual({
+      t: 'task.new',
+      sessionId: 'x2',
+      cwd: '/tmp/p',
+      prompt: '干活',
+      harness: 'claude',
+    });
     await runInDurableObject(hub(), async (_i: Hub, state) => {
       const n = state.storage.sql
         .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM events WHERE session_id = 'x2'`)

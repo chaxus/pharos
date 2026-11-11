@@ -81,6 +81,16 @@ Hard-gate cards (merge, force-push, …) still need a tap; `gh repo delete` / se
 never unlock. Ordinary Claude asks still follow this machine's `~/.claude/settings.json`.
 See the root [README fleet section](../../README.md#fleet-optional).
 
+### ACP harnesses (magpie-style)
+
+The phone **must pick an agent** before every dispatch. The built-in name `claude` uses the
+Claude Agent SDK on this machine. Extra agents speak [ACP](https://agentclientprotocol.com)
+over stdio — same adapters magpie wires (`@agentclientprotocol/codex-acp`,
+`claude-agent-acp`, `pi-acp`, plus `opencode acp` / `goose acp`). Merge
+[`templates/harnesses.example.json`](../../templates/harnesses.example.json) into this file's
+`harnesses` block; install the npm adapters globally when needed. Credentials stay in each
+agent's own home (`~/.claude`, `~/.codex`, …).
+
 Set `AGENTS_URL` and `AGENTS_KEY` in the environment to configure without prompting. When
 stdin is not a terminal — a service, a CI job, another agent — those two are required: the CLI
 exits with code 2 and an explanation rather than waiting for an answer nobody can give.

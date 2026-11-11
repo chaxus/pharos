@@ -20,6 +20,8 @@ export function defaultFleetConfig(): FleetConfig {
     autonomy: { level: 'onboarding', batchMinutes: 15, renotifyHours: 3 },
     judge: { enabled: true },
     gates: { githubRest: true, extra: [] },
+    // No harness here on purpose: routines stay journal-only until the owner picks one.
+    dispatch: {},
   };
 }
 

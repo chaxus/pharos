@@ -93,8 +93,6 @@ const en = {
   'feed.failed': 'Error: {detail}',
   'feed.done': '✓ Done',
   'feed.resultFailed': '✕ Failed',
-  'task.harnessLabel': 'Harness',
-  'task.harnessDefault': 'Claude Code',
   'feed.thinking': 'Thinking',
   'feed.permWaiting': 'Waiting on you: {tool}',
   'feed.choiceWaiting': 'Waiting on you: {question}',
@@ -115,6 +113,11 @@ const en = {
 
   // New goal / task
   'task.title': 'New goal',
+  'task.harnessLabel': 'Agent',
+  'task.harnessPick': 'Pick an agent first',
+  'task.harnessHint': 'No default — Claude Code, Codex, OpenCode… must be chosen before dispatch.',
+  'task.harnessDefault': 'Claude Code',
+  'task.needHarness': 'Pick an agent first',
   'task.dirLabel': 'Project directory',
   'task.dirPick': 'Pick a directory',
   'task.dirPlaceholder': 'Absolute path, e.g. /Users/me/dev/my-project',
@@ -254,8 +257,6 @@ const zhCN: Record<MsgKey, string> = {
   'feed.failed': '出错:{detail}',
   'feed.done': '✓ 完成',
   'feed.resultFailed': '✕ 失败',
-  'task.harnessLabel': 'Harness',
-  'task.harnessDefault': 'Claude Code',
   'feed.thinking': '思考中',
   'feed.permWaiting': '等你决定：{tool}',
   'feed.choiceWaiting': '等你决定：{question}',
@@ -275,6 +276,11 @@ const zhCN: Record<MsgKey, string> = {
 
   // New goal / task
   'task.title': '新目标',
+  'task.harnessLabel': 'Agent',
+  'task.harnessPick': '先选一个 agent',
+  'task.harnessHint': '无默认——Claude Code、Codex、OpenCode… 必须先选再派活。',
+  'task.harnessDefault': 'Claude Code',
+  'task.needHarness': '先选一个 agent',
   'task.dirLabel': '项目目录',
   'task.dirPick': '选择目录',
   'task.dirPlaceholder': '绝对路径，如 /Users/me/dev/my-project',

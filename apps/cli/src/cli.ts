@@ -139,7 +139,12 @@ Configuration (${CONFIG_PATH}):
                   To do the same in a terminal, no wrapper needed:
                     claude --settings ~/.config/claude-deepseek.json
 
-  Permissions, tools and memory are not configured here. A remote session is an
+  harnesses       Optional ACP agents (Codex, OpenCode, …), magpie-style. The built-in
+                  name "claude" is always offered and uses the Claude Agent SDK here.
+                  Merge examples from templates/harnesses.example.json. The phone must
+                  pick a harness before every dispatch — there is no silent default.
+
+  Permissions, tools and memory are not configured here. A remote Claude session is an
   ordinary local session: it obeys this machine's own claude settings, and where
   running claude in a terminal would prompt you, agents prompts you on the phone.
 

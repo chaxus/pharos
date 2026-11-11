@@ -1,4 +1,4 @@
-/** "New task" layer: pick a directory when needed, describe the task, dispatch. */
+/** "New goal" layer: pick an agent first, then directory, describe, dispatch. */
 import { Div, View, For, Show } from 'ranui/builder';
 import { t } from '../lib/i18n.ts';
 import { truncate } from '../lib/format.ts';
@@ -33,6 +33,29 @@ export function taskView(store: Store) {
       Div()
         .class('form')
         .children(
+          // Agent first — no silent default; dispatch is refused without a pick.
+          Div().children(
+            View('label')
+              .class('field-label')
+              .text(() => t('task.harnessLabel')),
+            View('r-select')
+              .attr('trigger', 'click')
+              .attr('placeholder', () => t('task.harnessPick'))
+              .on('change', (e) => store.setPickedHarness((e as CustomEvent<{ value?: string }>).detail?.value ?? ''))
+              .children(
+                For<HarnessSummary>({
+                  each: () => taskFor()?.harnesses ?? [],
+                  key: (h) => h.name,
+                  render: (h) =>
+                    View('r-option')
+                      .attr('value', h.name)
+                      .text(truncate(h.label, { length: 34 })),
+                }),
+              ),
+            Div()
+              .class('hint')
+              .text(() => t('task.harnessHint')),
+          ),
           // Zero projects → type a path. One project → locked in (openTask set it). Many → pick.
           Show({
             when: () => (taskFor()?.projects.length ?? 0) === 1,
@@ -84,11 +107,9 @@ export function taskView(store: Store) {
                   .attr('placeholder', () => t('task.dirPlaceholder')),
               ),
           }),
-          // Only for devices that advertised presets. Picking nothing is the normal
-          // case and sends no profile at all, so the machine runs on whatever it is
-          // already set up to use — for most people, their Claude subscription.
+          // Provider profiles only apply to the built-in Claude host (ACP harnesses own their models).
           Show({
-            when: () => (taskFor()?.profiles.length ?? 0) > 0,
+            when: () => store.pickedHarness() === 'claude' && (taskFor()?.profiles.length ?? 0) > 0,
             children: () =>
               Div().children(
                 View('label')
@@ -111,33 +132,6 @@ export function taskView(store: Store) {
                         View('r-option')
                           .attr('value', p.name)
                           .text(truncate(p.label, { length: 34 })),
-                    }),
-                  ),
-              ),
-          }),
-          // Shown only when the device offers more than its built-in host. One harness is
-          // the normal case, and a picker with a single entry is a decision nobody has.
-          Show({
-            when: () => (taskFor()?.harnesses?.length ?? 0) > 1,
-            children: () =>
-              Div().children(
-                View('label')
-                  .class('field-label')
-                  .text(() => t('task.harnessLabel')),
-                View('r-select')
-                  .attr('trigger', 'click')
-                  .attr('placeholder', () => t('task.harnessDefault'))
-                  .on('change', (e) =>
-                    store.setPickedHarness((e as CustomEvent<{ value?: string }>).detail?.value ?? ''),
-                  )
-                  .children(
-                    For<HarnessSummary>({
-                      each: () => taskFor()?.harnesses ?? [],
-                      key: (h) => h.name,
-                      render: (h) =>
-                        View('r-option')
-                          .attr('value', h.name === 'claude' ? '' : h.name)
-                          .text(truncate(h.label, { length: 34 })),
                     }),
                   ),
               ),

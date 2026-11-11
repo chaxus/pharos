@@ -73,6 +73,15 @@ agents status          # fleet: onboarding (~/.config/agents/fleet)
 `gh repo delete` / secrets / `rm -rf` 永不解锁。普通 Claude 询问仍跟本机 `~/.claude/settings.json`。
 见根目录 [README 的 Fleet 节](../../README.zh-CN.md#fleet可选)。
 
+### ACP harness（magpie 同款）
+
+手机**每次派活都必须先选 agent**。内置名 `claude` 走本机 Claude Agent SDK。其它 agent 经
+[ACP](https://agentclientprotocol.com) stdio 对接——与 magpie 相同的 adapter
+（`@agentclientprotocol/codex-acp`、`claude-agent-acp`、`pi-acp`，以及 `opencode acp` /
+`goose acp`）。把 [`templates/harnesses.example.json`](../../templates/harnesses.example.json)
+合并进本文件的 `harnesses`；需要时全局安装对应 npm 包。凭据仍在各 agent 自己的目录
+（`~/.claude`、`~/.codex`…）。
+
 设环境变量 `AGENTS_URL` 和 `AGENTS_KEY` 可以免交互配置。当 stdin 不是终端时——服务、CI、
 另一个 agent——这两个是必填的：CLI 会带着说明以退出码 2 退出，而不是傻等一个没人能给的回答。
 

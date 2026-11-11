@@ -41,6 +41,13 @@ export type FleetConfig = {
   judge?: {
     enabled?: boolean;
   };
+  /**
+   * Which device harness routines may dispatch to (`claude`, `codex`, …).
+   * Required for self-started work — same rule as the console: no silent default.
+   */
+  dispatch?: {
+    harness?: string;
+  };
 };
 
 /** A task the fleet proposed for itself; waiting for owner batch approval. */

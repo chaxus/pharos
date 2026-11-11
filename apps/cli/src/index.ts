@@ -141,8 +141,9 @@ function saveSessStore(): void {
 }
 
 /**
- * Advertise what this device can dispatch to: the built-in host first, then each configured
- * harness. Names and labels only — a launch command and its credentials stay here.
+ * Advertise what this device can dispatch to: the built-in Claude host, then each configured
+ * ACP harness (magpie-style: codex-acp, claude-agent-acp, …). Names and labels only —
+ * launch commands and credentials stay here. The console must pick one; there is no silent default.
  */
 function harnessSummaries(harnesses: Record<string, AcpHarness> | undefined): HarnessSummary[] {
   return [
@@ -162,21 +163,20 @@ function harnessSummaries(harnesses: Record<string, AcpHarness> | undefined): Ha
 }
 
 /**
- * Resolve a dispatched harness name to its config.
+ * Resolve a dispatched harness name to its ACP config, or null for the built-in Claude host.
  *
- * Unknown names throw for the same reason an unknown profile does: silently running the task
- * on a different harness than the one asked for is a difference you notice much later, if at
- * all. `claude` and an absent name both mean the built-in host.
+ * A missing name is an error — never fall back to Claude. Unknown names throw for the same
+ * reason an unknown profile does: silently running on a different harness is noticed too late.
  */
 function resolveHarness(name: string | undefined): AcpHarness | null {
-  if (!name || name === 'claude') return null;
+  if (!name?.trim()) {
+    throw new Error('No agent selected. Pick a harness on the phone (Claude Code, Codex, …) before dispatching.');
+  }
+  if (name === 'claude') return null;
   const harness = config.harnesses?.[name];
   if (!harness) {
-    const known = Object.keys(config.harnesses ?? {});
-    throw new Error(
-      `Unknown harness "${name}" on this device. ` +
-        (known.length ? `Known harnesses: ${known.join(', ')}` : 'No harnesses are configured on this device'),
-    );
+    const known = ['claude', ...Object.keys(config.harnesses ?? {})];
+    throw new Error(`Unknown harness "${name}" on this device. Known: ${known.join(', ')}`);
   }
   return harness;
 }
@@ -247,7 +247,8 @@ function findHost(sessionId: string): Host | null {
     `Reviving session [${sessionId.slice(0, 8)}] ${stored.cwd} (resume ${stored.sdkSessionId?.slice(0, 8) ?? 'none'})` +
       (stored.profile ? ` profile=${stored.profile}` : ''),
   );
-  return makeHost(sessionId, stored.cwd, stored.sdkSessionId, stored.profile, stored.harness, true);
+  // Sessions started before harness was required resume on Claude Code; new dispatches must pick.
+  return makeHost(sessionId, stored.cwd, stored.sdkSessionId, stored.profile, stored.harness ?? 'claude', true);
 }
 
 let ws: WebSocket | null = null;
@@ -334,8 +335,11 @@ async function handle(msg: RelayToCli): Promise<void> {
       // revive-from-disk path all agree on an absolute cwd (the phone may send `~/…`).
       const cwd = expandHome(msg.cwd);
       try {
-        // Resolve before recording anything: a bad profile must not leave a half-created
-        // session behind that the phone can keep messaging.
+        if (!msg.harness?.trim()) {
+          throw new Error('No agent selected. Pick a harness on the phone (Claude Code, Codex, …) before dispatching.');
+        }
+        // Resolve before recording anything: a bad profile / harness must not leave a
+        // half-created session behind that the phone can keep messaging.
         const host = makeHost(msg.sessionId, cwd, undefined, msg.profile, msg.harness);
         sessStore[msg.sessionId] = {
           cwd,
@@ -347,7 +351,7 @@ async function handle(msg: RelayToCli): Promise<void> {
         const prompt = msg.goal ? goalDispatchPrompt(msg.prompt) : msg.prompt;
         console.log(
           `New ${msg.goal ? 'goal' : 'task'} [${msg.sessionId.slice(0, 8)}] ${cwd}` +
-            (msg.harness ? ` (harness ${msg.harness})` : '') +
+            ` (harness ${msg.harness})` +
             (msg.profile ? ` (profile ${msg.profile})` : '') +
             `: ${msg.prompt.slice(0, 60)}`,
         );
@@ -455,15 +459,21 @@ function up(msg: CliToRelay): void {
 }
 
 /** Routine / medic dispatches share the same host path as phone `task.new`. */
-function dispatchFleetJob(job: { source: string; title: string; prompt: string; agent: string }): boolean {
+function dispatchFleetJob(job: {
+  source: string;
+  title: string;
+  prompt: string;
+  agent: string;
+  harness: string;
+}): boolean {
   if (!ws || ws.readyState !== WebSocket.OPEN) return false;
   const sessionId = crypto.randomUUID();
   const cwd = expandHome(config.projects?.[0] ?? homedir());
   try {
-    const host = makeHost(sessionId, cwd);
-    sessStore[sessionId] = { cwd, updatedAt: Date.now() };
+    const host = makeHost(sessionId, cwd, undefined, undefined, job.harness);
+    sessStore[sessionId] = { cwd, updatedAt: Date.now(), harness: job.harness };
     saveSessStore();
-    console.log(`Fleet ${job.source} [${sessionId.slice(0, 8)}] ${cwd}: ${job.title}`);
+    console.log(`Fleet ${job.source} [${sessionId.slice(0, 8)}] ${cwd} (harness ${job.harness}): ${job.title}`);
     host.enqueue(job.prompt);
     return true;
   } catch (e) {

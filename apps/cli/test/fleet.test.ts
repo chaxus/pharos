@@ -65,14 +65,36 @@ describe('fleet tick', () => {
     }
   });
 
-  it('dispatches when autonomous', async () => {
+  it('dispatches when autonomous and dispatch.harness is set', async () => {
     const home = mkdtempSync(join(tmpdir(), 'agents-fleet-tick-'));
     mkdirSync(join(home, 'journal'), { recursive: true });
     try {
       const dispatched: string[] = [];
       const { ran } = await fleetTick({
         home,
-        cfg: { autonomy: { level: 'autonomous' } },
+        cfg: { autonomy: { level: 'autonomous' }, dispatch: { harness: 'claude' } },
+        nowMs: () => 1_000_000,
+        routines: [{ name: 'triage-inbound', everyMinutes: 1, agent: 'dispatcher', prompt: 'scan' }],
+        dispatch: (job) => {
+          dispatched.push(`${job.source}:${job.harness}`);
+          return true;
+        },
+      });
+      expect(ran).toContain('triage-inbound');
+      expect(dispatched).toEqual(['routine:triage-inbound:claude']);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('skips dispatch when autonomous but no harness was chosen', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-tick-'));
+    mkdirSync(join(home, 'journal'), { recursive: true });
+    try {
+      const dispatched: string[] = [];
+      const { ran, skipped } = await fleetTick({
+        home,
+        cfg: { autonomy: { level: 'autonomous' }, dispatch: {} },
         nowMs: () => 1_000_000,
         routines: [{ name: 'triage-inbound', everyMinutes: 1, agent: 'dispatcher', prompt: 'scan' }],
         dispatch: (job) => {
@@ -80,8 +102,9 @@ describe('fleet tick', () => {
           return true;
         },
       });
-      expect(ran).toContain('triage-inbound');
-      expect(dispatched).toEqual(['routine:triage-inbound']);
+      expect(ran).toEqual([]);
+      expect(skipped).toContain('triage-inbound');
+      expect(dispatched).toEqual([]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

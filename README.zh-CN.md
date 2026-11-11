@@ -49,9 +49,11 @@
 **看现在在跑什么。** 手机打开页面：等你拍板的事（工具批准或决策卡）会聚在顶部的**需要你**收件箱，
 直接在上面点选项或批准（推荐项会高亮），也可以点标题进完整会话。下面才是每台机器一张卡、每个会话一行。
 
-**给某台机器派目标。** 点**新目标**，选机器、选项目目录，写一句话（可语音）。保持勾选
-**团队目标**，设备会按 dispatcher 提示词拆解、并行，只在需要时弹决策卡。取消勾选则是普通
-prompt，和在那台机器上敲 `claude` 一样。
+**给某台机器派目标。** 点**新目标**，**先选 agent**（Claude Code、Codex…——无默认，不选就不开跑），
+再选项目目录，再写一句话（可语音）。保持勾选**团队目标**，设备会按 dispatcher 提示词拆解。
+取消勾选则是该 harness 上的普通 prompt。额外 ACP agent（Codex / OpenCode / Pi / Goose，magpie 同款）
+把 [`templates/harnesses.example.json`](./templates/harnesses.example.json) 合并进
+`~/.config/agents/config.json`。
 
 **回答 agent。** 点进会话读它在做什么、直接追问，和在终端里一样。输入框打 `/` 会补全斜杠命令
 (`/model`、`/usage`、`/context`、`/compact`……)，所以在手机上打 `/usage` 就能看额度还剩多少。
@@ -144,6 +146,9 @@ agents                 # 或 agents install — tick 与中转连接一起跑
 | `onboarding`（默认） | 自生成工作多半等你批；枢纽类 housekeeping routine 仍可跑 |
 | `assisted`           | 业务选择卡可跟推荐走，不再每次叫醒你                     |
 | `autonomous`         | 同上，且自生成 routine 可不经批量批准直接派活            |
+
+在 `fleet/config.json` 里先设 `"dispatch": { "harness": "claude" }`（或 `codex`…），routines
+才可以开 session——与手机相同：没有静默默认 agent。
 
 **永远不会「全部自动」的部分**
 
