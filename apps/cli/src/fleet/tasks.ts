@@ -1,11 +1,15 @@
 /**
  * Local fleet task + decision files — the offline half of noop's add / decide.
  * Live sessions still go through the relay; these files are the workbench the
- * dispatcher and journal read.
+ * dispatcher and journal read. `decide` also resolves P-xxxx batches and spools
+ * wire answers for the running daemon.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveProposalAnswer } from '@alixex/agents-fleet';
 import { FLEET_HOME } from './home.ts';
+import { applyProposalResolution, closeOpenDecision, writeDecisionSpool } from './proposals.ts';
+import { wireRefsForDecision } from './mirror-choice.ts';
 
 function padId(n: number, prefix: string): string {
   return `${prefix}-${String(n).padStart(4, '0')}`;
@@ -51,37 +55,77 @@ export function addTask(title: string, home = FLEET_HOME, body = ''): AddTaskRes
   return { id, path };
 }
 
-export type DecideResult = { ref: string; answer: string; path: string };
+export type DecideResult = {
+  ref: string;
+  answer: string;
+  path: string;
+  /** Present when the open card was tied to a live session choice. */
+  wire?: { choiceId: string; sessionId: string };
+  /** Spool path when the daemon must apply the wire answer later. */
+  spool?: string;
+  approved?: string[];
+  rejected?: string[];
+};
 
 /**
  * Record an owner decision locally (D-xxxx / P-xxxx / free ref).
- * Closing a matching open file under decisions/open/ when present.
+ * P-xxxx also flips proposed tasks to open/rejected; D-xxxx with choiceId
+ * spools a wire answer for the running `agents run` process.
  */
 export function decideLocal(ref: string, answer: string, home = FLEET_HOME): DecideResult {
   const id = ref.trim();
   const ans = answer.trim();
   if (!id || !ans) throw new Error('usage: agents decide <ref> <answer>');
-  const closedDir = join(home, 'decisions', 'closed');
-  mkdirSync(closedDir, { recursive: true });
-  const openPath = join(home, 'decisions', 'open', `${id}.md`);
-  const path = join(closedDir, `${id}.md`);
-  let prior = '';
-  if (existsSync(openPath)) {
-    prior = readFileSync(openPath, 'utf8');
-    unlinkSync(openPath);
+
+  const wireMeta = wireRefsForDecision(id, home);
+  let approved: string[] | undefined;
+  let rejected: string[] | undefined;
+  if (wireMeta.kind === 'proposals' && wireMeta.items?.length) {
+    const resolution = resolveProposalAnswer(wireMeta.items, ans);
+    applyProposalResolution(wireMeta.items, resolution.approved, resolution.rejected, home);
+    approved = resolution.approved;
+    rejected = resolution.rejected;
   }
-  const text = [
-    `# ${id}`,
-    '',
-    `- answer: ${ans}`,
-    `- closed: ${new Date().toISOString()}`,
-    '',
-    prior.trim() ? prior.trim() : '_Recorded from `agents decide`._',
-    '',
-  ].join('\n');
-  writeFileSync(path, text);
-  journal(home, `decided ${id} → ${ans}`);
-  return { ref: id, answer: ans, path };
+
+  const openPath = join(home, 'decisions', 'open', `${id}.md`);
+  let path: string;
+  if (existsSync(openPath) || /^[DLP]-/i.test(id)) {
+    // Wire refs were captured above — closing removes the open file.
+    path = closeOpenDecision(id, ans, home).path;
+  } else {
+    const closedDir = join(home, 'decisions', 'closed');
+    mkdirSync(closedDir, { recursive: true });
+    path = join(closedDir, `${id}.md`);
+    writeFileSync(
+      path,
+      [
+        `# ${id}`,
+        '',
+        `- answer: ${ans}`,
+        `- closed: ${new Date().toISOString()}`,
+        '',
+        '_Recorded from `agents decide`._',
+        '',
+      ].join('\n'),
+    );
+    journal(home, `decided ${id} → ${ans}`);
+  }
+
+  const result: DecideResult = { ref: id, answer: ans, path, approved, rejected };
+  if (wireMeta.choiceId && wireMeta.sessionId) {
+    result.wire = { choiceId: wireMeta.choiceId, sessionId: wireMeta.sessionId };
+    result.spool = writeDecisionSpool(
+      {
+        ref: id,
+        answer: ans,
+        choiceId: wireMeta.choiceId,
+        sessionId: wireMeta.sessionId,
+        writtenAt: new Date().toISOString(),
+      },
+      home,
+    );
+  }
+  return result;
 }
 
 /** List open decision stubs (filenames without .md). */
@@ -93,3 +137,5 @@ export function listOpenDecisions(home = FLEET_HOME): string[] {
     .map((n) => n.replace(/\.md$/, ''))
     .toSorted();
 }
+
+// Re-export for tests that still import unlink paths indirectly.

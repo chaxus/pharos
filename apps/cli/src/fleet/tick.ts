@@ -1,11 +1,19 @@
 /**
- * Primary-host fleet tick: due routines → dispatch callbacks.
- * Medic is a stub that only journals; shadow judge lands with proposal batches.
+ * Primary-host fleet tick: due routines → dispatch / propose → batch cards → shadow.
+ * Medic lives in medic.ts; proposal I/O in proposals.ts.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { needsApproval, type FleetConfig } from '@alixex/agents-fleet';
 import { FLEET_HOME, goalDispatchPrompt } from './home.ts';
+import { medicOnce } from './medic.ts';
+import {
+  applyShadowJudge,
+  drainDecisionSpool,
+  proposeTask,
+  syncProposalBatches,
+  type SpoolEntry,
+} from './proposals.ts';
 
 export type RoutineSpec = {
   name: string;
@@ -34,6 +42,8 @@ export type FleetTickDeps = {
     /** Required — same as phone dispatch: never invent a default harness. */
     harness: string;
   }) => boolean | Promise<boolean>;
+  /** Apply a spooled `agents decide` that targets a live session choice. */
+  applySpool?: (entry: SpoolEntry) => boolean;
 };
 
 type TickState = {
@@ -79,37 +89,48 @@ function appendJournal(home: string, line: string): void {
   appendFileSync(join(home, 'journal', `${day}.md`), `- ${new Date().toISOString()} ${line}\n`);
 }
 
-/** One medic pass: note whether the fleet home looks healthy. */
-export function medicOnce(home = FLEET_HOME): { ok: boolean; detail: string } {
-  const need = ['policies/autonomy.md', 'config.json'];
-  const missing = need.filter((p) => !existsSync(join(home, p)));
-  if (missing.length) {
-    const detail = `medic: missing ${missing.join(', ')} — run \`agents fleet-init\``;
-    appendJournal(home, detail);
-    return { ok: false, detail };
-  }
-  return { ok: true, detail: 'medic: ok' };
-}
+export { medicOnce };
 
 /**
  * Run due routines once. Safe to call on an interval from `agents run`.
- * Self-generated work still respects `needsApproval` — onboarding will skip
- * dispatch and only journal the proposal.
+ * Self-generated work still respects `needsApproval` — onboarding writes a
+ * proposed task (+ eventually a P-xxxx batch) instead of dispatching.
  */
-export async function fleetTick(deps: FleetTickDeps): Promise<{ ran: string[]; skipped: string[] }> {
+export async function fleetTick(deps: FleetTickDeps): Promise<{
+  ran: string[];
+  skipped: string[];
+  proposed: string[];
+  batch?: string;
+  shadow: string[];
+  spool: { applied: number; left: number };
+}> {
   const home = deps.home ?? FLEET_HOME;
   const now = (deps.nowMs ?? Date.now)();
   const routines = deps.routines ?? DEFAULT_ROUTINES;
   const state = loadState(home);
   const ran: string[] = [];
   const skipped: string[] = [];
+  const proposed: string[] = [];
 
   for (const r of routines) {
     const last = state.lastRun[r.name] ?? 0;
     if (now - last < r.everyMinutes * 60_000) continue;
     const source = `routine:${r.name}`;
     if (needsApproval(deps.cfg, source)) {
-      appendJournal(home, `proposed ${source} (waiting owner — autonomy ${deps.cfg.autonomy?.level ?? 'onboarding'})`);
+      const created = proposeTask(
+        {
+          title: `routine:${r.name}`,
+          agent: r.agent,
+          source,
+          body: r.prompt,
+        },
+        home,
+      );
+      proposed.push(created.id);
+      appendJournal(
+        home,
+        `proposed ${source} as ${created.id} (waiting owner — autonomy ${deps.cfg.autonomy?.level ?? 'onboarding'})`,
+      );
       state.lastRun[r.name] = now;
       skipped.push(r.name);
       continue;
@@ -135,7 +156,23 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{ ran: string[]; s
   }
 
   saveState(home, state);
-  return { ran, skipped };
+
+  const batchResult = syncProposalBatches(deps.cfg, home, now);
+  const shadow = deps.cfg.judge?.enabled === false ? [] : applyShadowJudge(home);
+  const spool = drainDecisionSpool(deps.applySpool ?? (() => false), home);
+
+  if (batchResult.id && batchResult.action !== 'keep' && batchResult.action !== 'none') {
+    appendJournal(home, `batch ${batchResult.action} ${batchResult.id}`);
+  }
+
+  return {
+    ran,
+    skipped,
+    proposed,
+    ...(batchResult.id ? { batch: batchResult.id } : {}),
+    shadow,
+    spool,
+  };
 }
 
 export { DEFAULT_ROUTINES };

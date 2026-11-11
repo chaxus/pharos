@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultFleetConfig, fleetInit, goalDispatchPrompt, loadFleetConfig } from '../src/fleet/home.ts';
 import { fleetTick, medicOnce } from '../src/fleet/tick.ts';
+import { decideLocal } from '../src/fleet/tasks.ts';
+import { listProposedTasks, syncProposalBatches } from '../src/fleet/proposals.ts';
 
 describe('fleet home', () => {
   it('fleetInit copies templates and writes JSON config', () => {
@@ -37,7 +39,7 @@ describe('fleet home', () => {
 });
 
 describe('fleet tick', () => {
-  it('journals proposals under onboarding instead of dispatching (non-hub routines)', async () => {
+  it('proposes tasks under onboarding instead of dispatching (non-hub routines)', async () => {
     const home = mkdtempSync(join(tmpdir(), 'agents-fleet-tick-'));
     mkdirSync(join(home, 'journal'), { recursive: true });
     mkdirSync(join(home, 'policies'), { recursive: true });
@@ -47,7 +49,7 @@ describe('fleet tick', () => {
       const dispatched: string[] = [];
       // triage-inbound / daily-report / evolve are hub housekeeping and skip approval
       // even in onboarding — pick a self-generated name that still needs the owner.
-      const { ran, skipped } = await fleetTick({
+      const { ran, skipped, proposed } = await fleetTick({
         home,
         cfg: defaultFleetConfig(),
         nowMs: () => 1_000_000,
@@ -60,6 +62,45 @@ describe('fleet tick', () => {
       expect(ran).toEqual([]);
       expect(skipped).toContain('pr-review');
       expect(dispatched).toEqual([]);
+      expect(proposed.length).toBe(1);
+      expect(listProposedTasks(home).map((t) => t.id)).toEqual(proposed);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('batches proposed tasks into P-xxxx and decide approves them', () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-batch-'));
+    mkdirSync(join(home, 'tasks'), { recursive: true });
+    mkdirSync(join(home, 'decisions', 'open'), { recursive: true });
+    mkdirSync(join(home, 'journal'), { recursive: true });
+    const old = new Date(Date.now() - 20 * 60_000).toISOString();
+    for (let i = 1; i <= 2; i++) {
+      writeFileSync(
+        join(home, 'tasks', `T-000${i}.md`),
+        [
+          `# T-000${i} · job ${i}`,
+          '',
+          '- status: proposed',
+          '- source: routine:x',
+          '- agent: reviewer',
+          `- created: ${old}`,
+          '',
+          'body',
+          '',
+        ].join('\n'),
+      );
+    }
+    try {
+      const cfg = defaultFleetConfig();
+      const batch = syncProposalBatches(cfg, home, Date.now());
+      expect(batch.action).toBe('create');
+      expect(batch.id).toMatch(/^P-\d{4}$/);
+      expect(existsSync(join(home, 'decisions', 'open', `${batch.id}.md`))).toBe(true);
+      const decided = decideLocal(batch.id!, 'all', home);
+      expect(decided.approved).toEqual(['T-0001', 'T-0002']);
+      expect(readFileSync(join(home, 'tasks', 'T-0001.md'), 'utf8')).toMatch(/status: open/);
+      expect(readdirSync(join(home, 'decisions', 'open'))).toEqual([]);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -110,12 +151,15 @@ describe('fleet tick', () => {
     }
   });
 
-  it('medicOnce reports missing seed files', () => {
+  it('medicOnce reports missing seed files and creates the directory skeleton', () => {
     const home = mkdtempSync(join(tmpdir(), 'agents-fleet-medic-'));
     try {
       const r = medicOnce(home);
       expect(r.ok).toBe(false);
       expect(r.detail).toContain('fleet-init');
+      expect(existsSync(join(home, 'tasks'))).toBe(true);
+      expect(existsSync(join(home, 'decisions', 'spool'))).toBe(true);
+      expect(r.repaired.length).toBeGreaterThan(0);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

@@ -32,6 +32,7 @@ import { startHeartbeat } from './heartbeat.ts';
 import { fleetInit, goalDispatchPrompt, loadFleetConfig } from './fleet/home.ts';
 import { startFleetRuntime } from './fleet/boot.ts';
 import { runFleetCommand } from './fleet/commands.ts';
+import { mirrorChoiceEvent } from './fleet/mirror-choice.ts';
 import { handleDeviceQuery } from './device-query.ts';
 import {
   EXIT,
@@ -234,7 +235,10 @@ function makeHost(
     ...(profile ? resolveProfile(config.profiles, profile) : {}),
     // Fleet gates + graduated auto-choice. Re-read so a mid-run config edit applies.
     fleet: loadFleetConfig(),
-    emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
+    emit: (event) => {
+      mirrorChoiceEvent(sessionId, event);
+      up({ t: 'sess.event', sessionId, cwd, event });
+    },
     onSdkSession: (sdkSessionId) => {
       sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now(), profile, harness: harnessName };
       saveSessStore();
@@ -460,7 +464,16 @@ function dispatchFleetJob(job: {
   }
 }
 
-const fleetRuntime = startFleetRuntime({ dispatch: dispatchFleetJob });
+const fleetRuntime = startFleetRuntime({
+  dispatch: dispatchFleetJob,
+  applySpool: (entry) => {
+    if (!entry.choiceId || !entry.sessionId) return true;
+    const host = sessions.get(entry.sessionId);
+    if (!host) return false;
+    host.answerChoice(entry.choiceId, entry.answer);
+    return true;
+  },
+});
 if (fleetRuntime.seeded) {
   console.log(`Fleet active (${loadFleetConfig().autonomy?.level ?? 'onboarding'}) at ${fleetRuntime.home}`);
 }

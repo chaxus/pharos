@@ -69,4 +69,6 @@ export interface Env {
    */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /** mailto: or https: contact claim in the VAPID JWT. Defaults from PUBLIC_SITE_URL. */
+  VAPID_SUBJECT?: string;
 }
