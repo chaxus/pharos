@@ -2,7 +2,8 @@
  * Settings layer: notify prefs (interruption budget) and autonomy explainer.
  * Prefs live in localStorage until Web Push lands on the Worker.
  */
-import { Div, View, For } from 'ranui/builder';
+import { Div, View, For, Show } from 'ranui/builder';
+import message from 'ranui/message';
 import { t, type MsgKey } from '../lib/i18n.ts';
 import {
   NOTIFY_KINDS,
@@ -11,8 +12,10 @@ import {
   type NotifyPrefs,
   type QuietHours,
 } from '../lib/notify-prefs.ts';
+import { subscribeWebPush } from '../lib/push-client.ts';
 import { backButton, layerDisplay } from './common.ts';
 import type { Store } from '../store.ts';
+import type { FleetListEntry } from '@alixex/agents-protocol';
 
 const KIND_LABEL: Record<NotifyKind, MsgKey> = {
   decision: 'settings.kindDecision',
@@ -108,6 +111,25 @@ export function settingsView(store: Store) {
                 .attr('type', 'primary')
                 .text(() => t('settings.enableBrowserNotify'))
                 .on('click', () => void store.requestNotifyPermission()),
+              View('r-button')
+                .attr('type', 'primary')
+                .text(() => t('settings.enableWebPush'))
+                .on('click', () => {
+                  void (async () => {
+                    const result = await subscribeWebPush();
+                    const key =
+                      result === 'ok'
+                        ? 'settings.pushOk'
+                        : result === 'no-vapid'
+                          ? 'settings.pushNoVapid'
+                          : result === 'denied'
+                            ? 'settings.notifyDenied'
+                            : result === 'unsupported'
+                              ? 'settings.notifyUnsupported'
+                              : 'settings.pushError';
+                    message?.info(t(key));
+                  })();
+                }),
             ),
           Div()
             .class('settings-section')
@@ -145,6 +167,65 @@ export function settingsView(store: Store) {
                       .text(() => t(row.detail)),
                   ),
               ),
+            ),
+          Div()
+            .class('settings-section')
+            .children(
+              Div()
+                .class('settings-hd')
+                .text(() => t('settings.fleetTitle')),
+              Div()
+                .class('hint')
+                .text(() =>
+                  store.fleet.device()
+                    ? t('settings.fleetHint', { name: store.fleet.device()!.name })
+                    : t('settings.fleetNoDevice'),
+                ),
+              Div()
+                .class('fleet-dirs')
+                .children(
+                  ...(['memory', 'channels', 'policies'] as const).map((d) =>
+                    View('button')
+                      .class(() => (store.fleet.dir() === d ? 'field-check active' : 'field-check'))
+                      .attr('type', 'button')
+                      .text(d)
+                      .on('click', () => {
+                        store.fleet.setDir(d);
+                        void store.fleet.list(d);
+                      }),
+                  ),
+                ),
+              For<FleetListEntry>({
+                each: () => store.fleet.entries(),
+                key: (e) => e.path,
+                render: (e) =>
+                  View('button')
+                    .class('field-check')
+                    .attr('type', 'button')
+                    .text(() => e.path)
+                    .on('click', () => void store.fleet.openFile(e.path)),
+              }),
+              Show({
+                when: () => !!store.fleet.path(),
+                children: () =>
+                  Div().children(
+                    Div()
+                      .class('field-label')
+                      .text(() => store.fleet.path()),
+                    View('textarea')
+                      .class('fleet-editor')
+                      .attr('rows', '12')
+                      .text(() => store.fleet.content())
+                      .on('input', (ev) => {
+                        const v = (ev.target as HTMLTextAreaElement).value;
+                        store.fleet.setContent(v);
+                      }),
+                    View('r-button')
+                      .attr('type', 'primary')
+                      .text(() => t('settings.fleetSave'))
+                      .on('click', () => void store.fleet.save()),
+                  ),
+              }),
             ),
         ),
     );

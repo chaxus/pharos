@@ -256,13 +256,15 @@ relay's copy instead.
 
 `agents help` documents it; keep that text current when you add a command.
 
-| Command                        | Exit codes                           |
-| ------------------------------ | ------------------------------------ |
-| `agents [run]`                 | 0 clean shutdown · 1 runtime failure |
-| `agents status [--json]`       | 0 configured · 2 not configured      |
-| `agents fleet-init`            | 0 seeded · 2 templates missing       |
-| `agents install` / `uninstall` | 0 done                               |
-| anything unrecognised          | 2 (never guessed at)                 |
+| Command                          | Exit codes                           |
+| -------------------------------- | ------------------------------------ |
+| `agents [run]`                   | 0 clean shutdown · 1 runtime failure |
+| `agents status [--json]`         | 0 configured · 2 not configured      |
+| `agents doctor [--json]`         | 0 ready · 2 not configured           |
+| `agents fleet-init`              | 0 seeded · 2 templates missing       |
+| `agents tick` / `add` / `decide` | fleet offline · 2 if unseeded        |
+| `agents install` / `uninstall`   | 0 done                               |
+| anything unrecognised            | 2 (never guessed at)                 |
 
 `status --json` is the machine-readable snapshot: relay URL, where each value came from,
 session count, fleet seed/autonomy, service state. **It must never print the access key** — there is a test for it.

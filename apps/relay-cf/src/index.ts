@@ -141,6 +141,13 @@ export default {
       return deleteAccount(env, user);
     }
 
+    // Web Push: subscribe / vapid / answer-from-notification — Hub owns the rows.
+    if (url.pathname.startsWith('/api/push')) {
+      const user = await currentUser(request, env);
+      if (!user) return deny();
+      return hub(env, user).fetch(request);
+    }
+
     if (url.pathname === '/ws') return ws(request, env, url);
     if (url.pathname === '/vnext/ws') return vnextWs(request, env, url);
 

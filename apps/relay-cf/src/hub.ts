@@ -20,13 +20,13 @@ import {
   type RelayToCli,
   type RelayToWebCtl,
   type SessionEvent,
-  type PermissionRequest,
-  type ChoiceRequest,
-  type SessionStatus,
 } from '@alixex/agents-protocol';
 import { deferred, withTimeout } from 'ranuts/utils';
 import { HubStorage } from './storage.ts';
 import type { Env } from './env.ts';
+import { statusFromEvent } from './session-status.ts';
+import { handlePushHttp } from './push-http.ts';
+import { hubPushOnEvent } from './hub-push.ts';
 
 interface WsAttachment {
   role: 'web' | 'cli';
@@ -72,7 +72,13 @@ export class Hub extends DurableObject<Env> {
 
   // ── Socket setup (the Worker has already checked the key) ─────────────
   override async fetch(request: Request): Promise<Response> {
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+    if (request.headers.get('Upgrade') !== 'websocket') {
+      return handlePushHttp(request, {
+        store: this.store,
+        env: this.env,
+        forwardAnswer: (m) => this.forwardPushAnswer(m),
+      });
+    }
     const role = request.headers.get('x-agents-role');
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
@@ -219,6 +225,29 @@ export class Hub extends DurableObject<Env> {
       const session = this.store.sessionSummary(sessionId);
       if (session) this.broadcastWeb({ t: 'sess.update', deviceId, session });
     }
+    hubPushOnEvent(this.store, this.env, deviceId, sessionId, stored);
+  }
+
+  private forwardPushAnswer(msg: {
+    kind: 'choice' | 'perm';
+    deviceId: string;
+    sessionId: string;
+    choiceId?: string;
+    requestId?: string;
+    answer?: string;
+    allow?: boolean;
+  }): boolean {
+    const cli = this.cliSocket(msg.deviceId);
+    if (!cli) return false;
+    if (msg.kind === 'choice' && msg.choiceId && msg.answer != null) {
+      this.sendCli(cli, { t: 'choice.answer', sessionId: msg.sessionId, choiceId: msg.choiceId, answer: msg.answer });
+      return true;
+    }
+    if (msg.kind === 'perm' && msg.requestId && typeof msg.allow === 'boolean') {
+      this.sendCli(cli, { t: 'perm.decision', sessionId: msg.sessionId, requestId: msg.requestId, allow: msg.allow });
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -455,36 +484,5 @@ export class Hub extends DurableObject<Env> {
     } catch {
       /* ignore */
     }
-  }
-}
-
-/** How an event moves the session's status and pending approval / choice. */
-function statusFromEvent(e: SessionEvent): {
-  status: SessionStatus | null;
-  /** undefined = leave the pending tool approval untouched. */
-  pending: PermissionRequest | null | undefined;
-  /** undefined = leave the pending choice card untouched. */
-  pendingChoice: ChoiceRequest | null | undefined;
-} {
-  switch (e.kind) {
-    case 'permission':
-      // Tool approval wins the composer; clear any open choice card.
-      return { status: 'waiting', pending: e.req, pendingChoice: null };
-    case 'decision':
-      return { status: 'running', pending: null, pendingChoice: undefined };
-    case 'choice':
-      return { status: 'waiting', pending: null, pendingChoice: e.req };
-    case 'choiceAnswer':
-      return { status: 'running', pending: undefined, pendingChoice: null };
-    case 'status':
-      return {
-        status: e.status,
-        pending: e.status === 'waiting' ? undefined : null,
-        pendingChoice: e.status === 'waiting' ? undefined : null,
-      };
-    case 'result':
-      return { status: e.ok ? 'done' : 'error', pending: null, pendingChoice: null };
-    default:
-      return { status: null, pending: undefined, pendingChoice: undefined };
   }
 }
