@@ -39,6 +39,8 @@ export async function runFleetCommand(
             tick.batch ? `tick batch: ${tick.batch}` : null,
             tick.shadow.length ? `tick shadow: ${tick.shadow.join(', ')} (${tick.judgeSource})` : null,
             tick.graduation ? `tick graduation: ${tick.graduation}` : null,
+            tick.dispatched.length ? `tick dispatched: ${tick.dispatched.join(', ')}` : null,
+            tick.dispatchSkipped.length ? `tick dispatch-skipped: ${tick.dispatchSkipped.join(', ')}` : null,
           ]
             .filter(Boolean)
             .join('\n'),

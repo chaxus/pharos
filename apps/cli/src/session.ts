@@ -10,8 +10,9 @@
  */
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { deferred, truncateWithMarker, withTimeoutFallback } from 'ranuts/utils';
-import { choice, isGatedBash, maybeAutoAnswer, type FleetConfig } from '@alixex/agents-fleet';
+import { choice, isGatedBash, isGuest, maybeAutoAnswer, type FleetConfig } from '@alixex/agents-fleet';
 import type { ChoiceRequest, PlanEntry, SessionEvent, UsageRecord } from '@alixex/agents-protocol';
+import { sdkFleetMcpServers } from './fleet/session-mcp.ts';
 
 /** Minimal view of an SDK message — only the fields we read, so we don't pin a version's exported types. */
 interface SdkContentBlock {
@@ -258,6 +259,12 @@ export class SessionHost {
           // parameters*, the remote equivalent of `ANTHROPIC_BASE_URL=… claude` or `/model` —
           // per-invocation choices a local session can already make. See CLAUDE.md.
           ...this.profileOptions,
+          // Fleet brain MCP (list/read/write under fleet home). Machine-local tools only —
+          // never permissionMode / allowedTools / settingSources. See session-mcp.ts.
+          ...(() => {
+            const mcp = sdkFleetMcpServers(this.fleet);
+            return mcp ? { mcpServers: mcp } : {};
+          })(),
           // Deliberately absent: permissionMode, allowedTools, settingSources.
           //
           // There is exactly one place permissions are configured, and it is this machine's
@@ -294,6 +301,13 @@ export class SessionHost {
                 });
                 const picked = choice(answer ?? undefined);
                 if (picked === 'A') {
+                  // Guests never unlock APPROVABLE gates — only primary/worker may.
+                  if (isGuest(this.fleet)) {
+                    return {
+                      behavior: 'deny' as const,
+                      message: 'Guest host cannot unlock fleet gates; ask the primary device.',
+                    };
+                  }
                   this.gateOverride = true;
                   return { behavior: 'allow' as const, updatedInput: input as Record<string, unknown> };
                 }

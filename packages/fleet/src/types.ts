@@ -57,6 +57,24 @@ export type FleetConfig = {
   dispatch?: {
     harness?: string;
   };
+  /**
+   * This machine's role in a multi-device fleet. Guests cannot rewrite
+   * autonomy or unlock APPROVABLE gates, and only claim low-trust tasks.
+   */
+  host?: {
+    role?: 'primary' | 'worker' | 'guest';
+    /** Allow-list of task tags / ids a guest may claim (in addition to trust=low). */
+    caps?: string[];
+    /** Informational: which device is primary (name or id). */
+    primary?: string;
+  };
+  /**
+   * When true (default once fleet is seeded), sessions get the local fleet
+   * brain MCP (list/read/write under the fleet home). Never sets permissionMode.
+   */
+  brain?: {
+    mcp?: boolean;
+  };
 };
 
 /** A task the fleet proposed for itself; waiting for owner batch approval. */

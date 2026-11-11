@@ -10,6 +10,8 @@ import { medicOnce } from './medic.ts';
 import { runJudgePass } from './judge.ts';
 import { maybeProposeGraduation } from './graduate.ts';
 import { drainDecisionSpool, proposeTask, syncProposalBatches, type SpoolEntry } from './proposals.ts';
+import { claimAndDispatchOpenTasks } from './auto-dispatch.ts';
+import type { CliToRelay } from '@alixex/agents-protocol';
 
 export type RoutineSpec = {
   name: string;
@@ -40,6 +42,8 @@ export type FleetTickDeps = {
   }) => boolean | Promise<boolean>;
   /** Apply a spooled `agents decide` that targets a live session choice. */
   applySpool?: (entry: SpoolEntry) => boolean;
+  /** Send a frame to the relay (lease claims). Return false when offline. */
+  send?: (msg: CliToRelay) => boolean;
 };
 
 type TickState = {
@@ -100,6 +104,8 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   shadow: string[];
   judgeSource: 'command' | 'heuristic' | 'mixed';
   graduation?: string;
+  dispatched: string[];
+  dispatchSkipped: string[];
   spool: { applied: number; left: number };
 }> {
   const home = deps.home ?? FLEET_HOME;
@@ -162,6 +168,15 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
       : await runJudgePass(deps.cfg, home);
   const graduated = maybeProposeGraduation(deps.cfg, home);
   if (graduated) appendJournal(home, `proposed graduation ${graduated}`);
+
+  const auto = await claimAndDispatchOpenTasks({
+    cfg: deps.cfg,
+    home,
+    send: deps.send ?? (() => false),
+    dispatch: deps.dispatch,
+  });
+  if (auto.claimed.length) appendJournal(home, `lease-dispatched ${auto.claimed.join(', ')}`);
+
   const spool = drainDecisionSpool(deps.applySpool ?? (() => false), home);
 
   if (batchResult.id && batchResult.action !== 'keep' && batchResult.action !== 'none') {
@@ -176,6 +191,8 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
     shadow: judge.judged,
     judgeSource: judge.source,
     ...(graduated ? { graduation: graduated } : {}),
+    dispatched: auto.claimed,
+    dispatchSkipped: auto.skipped,
     spool,
   };
 }
