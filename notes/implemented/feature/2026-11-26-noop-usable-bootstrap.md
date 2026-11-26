@@ -18,8 +18,8 @@ Status: implemented
 
 - Guest、MCP↔brain、magpie consent
 - Cursor ACP 会话宿主（手机派 Cursor 会话）
-- Linux systemd 与 install 失败 medic
-- Deploy 时自动配 VAPID（Push 加密代码已在，密钥仍手填）
+
+VAPID / systemd / install medic：见 [vapid-systemd-medic](./2026-11-26-vapid-systemd-medic.md)。
 
 ## 与 Noop 的边界
 

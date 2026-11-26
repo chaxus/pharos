@@ -109,9 +109,10 @@ git clone https://github.com/chaxus/agents.git && cd agents
 # Or reuse a relay: AGENTS_URL=https://agents.<subdomain>.workers.dev AGENTS_KEY=… ./install.sh
 ```
 
-Deploys or reuses the Worker, writes `~/.config/agents/config.json`, runs `fleet-init`,
-links `agents` onto `~/.local/bin`, and installs launchd on macOS. Open the relay URL on
-your phone and paste the key once.
+Deploys or reuses the Worker, writes `~/.config/agents/config.json` and a durable
+`vapid.json` (Push keys → Worker secrets), runs `fleet-init`, links `agents` onto
+`~/.local/bin`, and installs a background service (launchd on macOS, systemd --user on
+Linux). Open the relay URL on your phone and paste the key once; enable Push in Settings.
 
 **Manual steps** (if you prefer to drive each piece):
 
@@ -151,7 +152,7 @@ To keep it running across reboots and crashes (your machine has to stay online w
 out):
 
 ```bash
-agents install   # launchd service (macOS)
+agents install   # launchd (macOS) or systemd --user (Linux)
 ```
 
 Install globally rather than through `npx` before doing that — the service points at wherever
