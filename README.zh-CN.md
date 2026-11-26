@@ -89,7 +89,7 @@ git clone https://github.com/chaxus/agents.git && cd agents
 # 或已有中转：AGENTS_URL=https://agents.<子域>.workers.dev AGENTS_KEY=… ./install.sh
 ```
 
-会部署/复用 Worker、写 `~/.config/agents/config.json`、`fleet-init`、把 `agents` 链到 `~/.local/bin`，并在 macOS 上装 launchd。手机打开中转 URL，粘贴密钥即可。
+会部署/复用 Worker、写 `~/.config/agents/config.json` 与持久的 `vapid.json`（Push 密钥写入 Worker secrets）、`fleet-init`、把 `agents` 链到 `~/.local/bin`，并装常驻服务（macOS launchd / Linux systemd --user）。手机打开中转 URL，粘贴密钥；在设置里打开 Push。
 
 **手工分步**（若你更想自己控每一步）：
 
@@ -127,7 +127,7 @@ agents   # 首次会问中转地址和密钥，存 ~/.config/agents/config.json
 想让它开机自启、崩溃自动拉起 (**人在外面时设备必须一直在线**)：
 
 ```bash
-agents install   # 装成 launchd 常驻服务(macOS)
+agents install   # macOS launchd 或 Linux systemd --user
 ```
 
 装服务前要全局安装、别用 `npx`——服务指向的是 CLI 启动时所在的目录，而 npm 可能清掉 `npx` 缓存。
