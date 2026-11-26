@@ -118,7 +118,15 @@ export const LEGACY_PATHS = {
 
 export const LAUNCHD_LABEL = 'com.chaxus.agents';
 export const PLIST_PATH = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`);
-export const LOG_PATH = join(homedir(), 'Library/Logs/agents.log');
+/** systemd user unit name (Linux). */
+export const UNIT_NAME = 'agents';
+export const UNIT_PATH = join(homedir(), '.config/systemd/user', `${UNIT_NAME}.service`);
+export const LOG_PATH =
+  process.platform === 'linux'
+    ? join(homedir(), '.config/agents/agents.log')
+    : join(homedir(), 'Library/Logs/agents.log');
+/** Path of the service definition the current OS uses. */
+export const SERVICE_PATH = process.platform === 'linux' ? UNIT_PATH : PLIST_PATH;
 
 export function helpText(): string {
   return `agents ${version()} — connect this machine to your relay.
@@ -130,7 +138,8 @@ Usage:
                           Prints a link, opens it if it can, waits for you to
                           approve on your phone or in a browser.
   agents install          Install a background service that keeps it running
-                          (launchd, macOS): starts at login, restarts on crash.
+                          (launchd on macOS, systemd --user on Linux): starts at
+                          login, restarts on crash.
   agents uninstall        Remove that background service.
   agents status [--json]  Report configuration and service state, then exit.
   agents fleet-init       Seed ~/.config/agents/fleet from templates/fleet
@@ -215,7 +224,14 @@ export interface StatusReport {
   deviceName: string | null;
   projects: string[];
   sessionStore: { path: string; sessions: number };
-  service: { label: string; installed: boolean; plistPath: string; logPath: string };
+  service: {
+    label: string;
+    installed: boolean;
+    /** Service definition path (plist on macOS, unit file on Linux). */
+    plistPath: string;
+    logPath: string;
+    kind: 'launchd' | 'systemd';
+  };
   /** Fleet workbench, when seeded. Never prints secrets. */
   fleet: { seeded: boolean; autonomy: string; home: string };
 }
@@ -231,6 +247,7 @@ export interface StatusSources {
    */
   legacyConfigPath: string;
   sessionStorePath: string;
+  /** Service definition path override (plist or unit). */
   plistPath: string;
 }
 
@@ -244,7 +261,7 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
     configPath = CONFIG_PATH,
     legacyConfigPath = LEGACY_PATHS.config,
     sessionStorePath = SESSION_STORE_PATH,
-    plistPath = PLIST_PATH,
+    plistPath = SERVICE_PATH,
   } = sources;
 
   // Read the current location, falling back to the pre-rename one so `status`
@@ -299,7 +316,13 @@ export function statusReport(sources: Partial<StatusSources> = {}): StatusReport
     deviceName: typeof file.name === 'string' ? file.name : null,
     projects: Array.isArray(file.projects) ? (file.projects as string[]) : [],
     sessionStore: { path: sessionStorePath, sessions },
-    service: { label: LAUNCHD_LABEL, installed: existsSync(plistPath), plistPath, logPath: LOG_PATH },
+    service: {
+      label: process.platform === 'linux' ? UNIT_NAME : LAUNCHD_LABEL,
+      installed: existsSync(plistPath),
+      plistPath,
+      logPath: LOG_PATH,
+      kind: process.platform === 'linux' ? 'systemd' : 'launchd',
+    },
     fleet: { seeded: fleetSeeded, autonomy: fleetAutonomy, home: fleetHome },
   };
 }
@@ -323,7 +346,7 @@ export function formatStatus(r: StatusReport): string {
     `projects    ${r.projects.length ? r.projects.join(', ') : '—'}`,
     `sessions    ${r.sessionStore.sessions} remembered`,
     `fleet       ${r.fleet.seeded ? `${r.fleet.autonomy} (${r.fleet.home})` : 'not seeded — agents fleet-init'}`,
-    `service     ${r.service.installed ? `installed (${r.service.label})` : 'not installed'}`,
+    `service     ${r.service.installed ? `installed (${r.service.kind}: ${r.service.label})` : 'not installed'}`,
     r.service.installed ? `log         ${r.service.logPath}` : '',
   ]
     .filter(Boolean)

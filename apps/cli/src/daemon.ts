@@ -1,20 +1,20 @@
 /**
- * Background service (launchd): `agents install` / `agents uninstall`.
+ * Background service: `agents install` / `agents uninstall`.
  *
  * When your only other device is a phone, this has to stay up on its own: start at login,
- * restart on crash, independent of any terminal session. The paths live in cli.ts so
- * `agents status` reports the same ones.
+ * restart on crash, independent of any terminal session. macOS → launchd; Linux → systemd
+ * user unit (same shape as Noop's `noop install`).
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, unlinkSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import { LAUNCHD_LABEL, PLIST_PATH, LOG_PATH } from './cli.ts';
+import { LAUNCHD_LABEL, PLIST_PATH, UNIT_NAME, UNIT_PATH, LOG_PATH } from './cli.ts';
 
 const uid = (): number => process.getuid?.() ?? 501;
 
 /**
- * The plist `agents install` writes, as a pure function of its inputs.
+ * The plist `agents install` writes on macOS, as a pure function of its inputs.
  *
  * Separate from installDaemon so it can be asserted without launchd, a real HOME or a
  * subprocess — the same reason `statusReport` takes its paths as arguments. Every mistake
@@ -48,8 +48,34 @@ export function plistFor(cliDir: string, nodeBin: string, logPath: string): stri
 `;
 }
 
-export function installDaemon(): void {
-  const cliDir = dirname(dirname(fileURLToPath(import.meta.url))); // src/.. or dist/.. = the package root
+/** systemd user unit for Linux — same absolute-node + bin/agents.js + tee rules as the plist. */
+export function unitFor(cliDir: string, nodeBin: string, logPath: string): string {
+  const entry = join(cliDir, 'bin', 'agents.js');
+  // Escape for systemd Environment/ExecStart: backslash and quotes in paths are rare; keep simple.
+  const shell = `cd "${cliDir}" && "${nodeBin}" "${entry}" 2>&1 | tee -a "${logPath}"`;
+  return `[Unit]
+Description=agents relay CLI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/bin/bash -c '${shell.replace(/'/g, `'\\''`)}'
+Restart=always
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=90min
+
+[Install]
+WantedBy=default.target
+`;
+}
+
+function packageRoot(): string {
+  return dirname(dirname(fileURLToPath(import.meta.url))); // src/.. or dist/.. = the package root
+}
+
+function installLaunchd(): void {
+  const cliDir = packageRoot();
   const plist = plistFor(cliDir, process.execPath, LOG_PATH);
   mkdirSync(dirname(PLIST_PATH), { recursive: true });
   writeFileSync(PLIST_PATH, plist);
@@ -64,16 +90,76 @@ export function installDaemon(): void {
   console.log(`Uninstall: agents uninstall — restart: launchctl kickstart -k gui/${uid()}/${LAUNCHD_LABEL}`);
 }
 
-export function uninstallDaemon(): void {
+function uninstallLaunchd(): void {
   try {
     execSync(`launchctl bootout gui/${uid()}/${LAUNCHD_LABEL}`, { stdio: 'ignore' });
   } catch {
     /* not running */
   }
   try {
-    execSync(`rm -f ${PLIST_PATH}`);
+    if (existsSync(PLIST_PATH)) unlinkSync(PLIST_PATH);
   } catch {
     /* ignore */
   }
   console.log('Background service removed');
+}
+
+function installSystemd(): void {
+  const cliDir = packageRoot();
+  const unit = unitFor(cliDir, process.execPath, LOG_PATH);
+  mkdirSync(dirname(UNIT_PATH), { recursive: true });
+  writeFileSync(UNIT_PATH, unit);
+  execSync('systemctl --user daemon-reload', { stdio: 'inherit' });
+  execSync(`systemctl --user enable --now ${UNIT_NAME}.service`, { stdio: 'inherit' });
+  try {
+    execSync(`loginctl enable-linger ${process.env.USER ?? ''}`, { stdio: 'ignore' });
+  } catch {
+    /* linger needs privileges on some hosts — service still works while logged in */
+  }
+  console.log(`Installed systemd user unit ${UNIT_NAME}.service`);
+  console.log(`Log: ${LOG_PATH}  (or: journalctl --user -u ${UNIT_NAME} -f)`);
+  console.log(`Uninstall: agents uninstall`);
+}
+
+function uninstallSystemd(): void {
+  try {
+    execSync(`systemctl --user disable --now ${UNIT_NAME}.service`, { stdio: 'ignore' });
+  } catch {
+    /* not installed */
+  }
+  try {
+    execSync('systemctl --user daemon-reload', { stdio: 'ignore' });
+  } catch {
+    /* ignore */
+  }
+  try {
+    if (existsSync(UNIT_PATH)) unlinkSync(UNIT_PATH);
+  } catch {
+    /* ignore */
+  }
+  console.log('Background service removed');
+}
+
+export function installDaemon(): void {
+  if (process.platform === 'linux') {
+    installSystemd();
+    return;
+  }
+  if (process.platform === 'darwin') {
+    installLaunchd();
+    return;
+  }
+  throw new Error(`agents install: no background service on ${process.platform}`);
+}
+
+export function uninstallDaemon(): void {
+  if (process.platform === 'linux') {
+    uninstallSystemd();
+    return;
+  }
+  if (process.platform === 'darwin') {
+    uninstallLaunchd();
+    return;
+  }
+  console.log(`Nothing to uninstall on ${process.platform}`);
 }
