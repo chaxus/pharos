@@ -101,6 +101,20 @@ You need: Node ≥ 23, pnpm, a Cloudflare account (free plan is fine — see
 [Cost](#what-this-costs)), and [Claude Code](https://claude.com/claude-code) installed and
 signed in on each machine.
 
+**Recommended: one-shot install** (Noop-style primary bootstrap)
+
+```bash
+git clone https://github.com/chaxus/agents.git && cd agents
+./install.sh
+# Or reuse a relay: AGENTS_URL=https://agents.<subdomain>.workers.dev AGENTS_KEY=… ./install.sh
+```
+
+Deploys or reuses the Worker, writes `~/.config/agents/config.json`, runs `fleet-init`,
+links `agents` onto `~/.local/bin`, and installs launchd on macOS. Open the relay URL on
+your phone and paste the key once.
+
+**Manual steps** (if you prefer to drive each piece):
+
 **1. Deploy the relay** (once, about two minutes)
 
 ```bash

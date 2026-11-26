@@ -9,6 +9,7 @@ import { FLEET_HOME, goalDispatchPrompt } from './home.ts';
 import { medicOnce } from './medic.ts';
 import { runJudgePass } from './judge.ts';
 import { maybeProposeGraduation } from './graduate.ts';
+import { listOpenTasks, setTaskStatus } from './open-tasks.ts';
 import { drainDecisionSpool, proposeTask, syncProposalBatches, type SpoolEntry } from './proposals.ts';
 
 export type RoutineSpec = {
@@ -40,6 +41,13 @@ export type FleetTickDeps = {
   }) => boolean | Promise<boolean>;
   /** Apply a spooled `agents decide` that targets a live session choice. */
   applySpool?: (entry: SpoolEntry) => boolean;
+  /**
+   * Claim a Durable Object lease before starting an open task.
+   * Return false when another device holds it; omit to skip leasing (single-device).
+   */
+  claimLease?: (taskId: string) => boolean | Promise<boolean>;
+  /** Max open tasks to start per tick (keeps CF Free and local load in check). */
+  openTaskLimit?: number;
 };
 
 type TickState = {
@@ -96,6 +104,7 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   ran: string[];
   skipped: string[];
   proposed: string[];
+  opened: string[];
   batch?: string;
   shadow: string[];
   judgeSource: 'command' | 'heuristic' | 'mixed';
@@ -109,6 +118,7 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   const ran: string[] = [];
   const skipped: string[] = [];
   const proposed: string[] = [];
+  const opened: string[] = [];
 
   for (const r of routines) {
     const last = state.lastRun[r.name] ?? 0;
@@ -155,6 +165,38 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
 
   saveState(home, state);
 
+  // Owner-approved / owner-created open tasks → claim lease → start a session.
+  const harness = deps.cfg.dispatch?.harness?.trim();
+  const limit = deps.openTaskLimit ?? 2;
+  if (harness && limit > 0) {
+    for (const task of listOpenTasks(home).slice(0, limit)) {
+      if (deps.claimLease) {
+        const got = await deps.claimLease(task.id);
+        if (!got) {
+          appendJournal(home, `lease missed ${task.id} (held elsewhere)`);
+          continue;
+        }
+      }
+      const prompt = goalDispatchPrompt(`[${task.id} / ${task.agent}] ${task.body || task.title}`, home);
+      const ok = await deps.dispatch({
+        source: `task:${task.id}`,
+        title: task.title,
+        prompt,
+        agent: task.agent,
+        harness,
+      });
+      if (ok) {
+        setTaskStatus(task.id, 'active', home);
+        opened.push(task.id);
+        appendJournal(home, `dispatched open ${task.id}`);
+      } else {
+        appendJournal(home, `dispatch deferred open ${task.id}`);
+      }
+    }
+  } else if (!harness && listOpenTasks(home).length) {
+    appendJournal(home, `open tasks waiting: set dispatch.harness in fleet/config.json`);
+  }
+
   const batchResult = syncProposalBatches(deps.cfg, home, now);
   const judge =
     deps.cfg.judge?.enabled === false
@@ -172,6 +214,7 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
     ran,
     skipped,
     proposed,
+    opened,
     ...(batchResult.id ? { batch: batchResult.id } : {}),
     shadow: judge.judged,
     judgeSource: judge.source,
