@@ -81,6 +81,18 @@
 前置：Node ≥ 23、pnpm、一个 Cloudflare 账号 (免费版够用，见 [花销](#花销))、
 设备上装好并登录过 [Claude Code](https://claude.com/claude-code)。
 
+**推荐：一键安装**（对齐 Noop 的 `--primary` 体验）
+
+```bash
+git clone https://github.com/chaxus/agents.git && cd agents
+./install.sh
+# 或已有中转：AGENTS_URL=https://agents.<子域>.workers.dev AGENTS_KEY=… ./install.sh
+```
+
+会部署/复用 Worker、写 `~/.config/agents/config.json`、`fleet-init`、把 `agents` 链到 `~/.local/bin`，并在 macOS 上装 launchd。手机打开中转 URL，粘贴密钥即可。
+
+**手工分步**（若你更想自己控每一步）：
+
 **1. 部署中转**(一次性，约 2 分钟)
 
 ```bash
@@ -206,7 +218,7 @@ fork 的流量算在 fork 头上。谁的用量都落不到别人账单上，数
   [Error 1027](https://developers.cloudflare.com/workers/platform/limits/)——那是**停服，不是账单**。
   只有付费套餐超额才变成钱。
 - **在 Worker 里拦截省不下钱。** 等你的代码返回 `401` 时，这个请求**已经计费了**。
-  应用层限流保护的是**密钥**，不是**账单**。真正管用的只有 Cloudflare 自己那几层:
+  应用层限流保护的是**密钥**，不是**账单**。真正管用的只有 Cloudflare 自己那几层：
   WAF 自定义规则和速率限制规则跑在 [Worker 之前](https://developers.cloudflare.com/waf/feature-interoperability)，
   被它们拦掉的请求**不计入** Worker 请求数。
 

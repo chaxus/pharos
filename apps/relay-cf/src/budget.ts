@@ -1,9 +1,28 @@
 /**
- * CF Free TARGET discipline: keep steady-state below a fraction of daily caps,
- * then shed non-critical work (push fan-out, oversized history) instead of auth.
+ * CF Free TARGET discipline (aligned with noop cloud/src/budget.ts):
+ * FREE is Cloudflare's daily account caps; TARGET is a fifth so a shared account
+ * survives a busy day. Steady state must stay under TARGET; shed push/history
+ * past the target fraction — never shed auth or durable event appends for truth.
  *
- * Defaults are conservative placeholders for Free-tier shape — override via env.
+ * Override per-deployment via env if needed.
  */
+
+/** Cloudflare Workers Free plan (account / day; storage is a total). */
+export const FREE = {
+  requests: 100_000,
+  rowsRead: 5_000_000,
+  rowsWritten: 100_000,
+  storageBytes: 5_000_000_000,
+} as const;
+
+/** One fifth of FREE — agents' own steady-state ceiling. */
+export const TARGET = {
+  requests: 20_000,
+  rowsRead: 1_000_000,
+  rowsWritten: 20_000,
+  storageBytes: 500_000_000,
+} as const;
+
 export type BudgetCounters = {
   day: string;
   eventWrites: number;
@@ -12,7 +31,7 @@ export type BudgetCounters = {
 };
 
 export type BudgetLimits = {
-  /** Target fraction of the hard caps (noop-style). Default 0.5. */
+  /** Target fraction of the hard caps (noop-style). Default 0.2 (= TARGET/FREE). */
   targetRatio: number;
   maxEventWritesPerDay: number;
   maxPushSendsPerDay: number;
@@ -22,10 +41,12 @@ export type BudgetLimits = {
 export type BudgetOp = 'event' | 'push' | 'history';
 
 export const DEFAULT_BUDGET_LIMITS: BudgetLimits = {
-  targetRatio: 0.5,
-  maxEventWritesPerDay: 200_000,
-  maxPushSendsPerDay: 5_000,
-  maxHistoryReadsPerDay: 50_000,
+  targetRatio: 0.2,
+  // Event writes ≈ DO row writes; keep TARGET.rowsWritten as the hard daily budget.
+  maxEventWritesPerDay: TARGET.rowsWritten,
+  // Push is expensive relative to Free notification volume — stay tiny.
+  maxPushSendsPerDay: 2_000,
+  maxHistoryReadsPerDay: Math.floor(TARGET.rowsRead / 50),
 };
 
 export function utcDay(now = Date.now()): string {

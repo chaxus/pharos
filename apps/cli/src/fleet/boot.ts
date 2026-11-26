@@ -29,6 +29,7 @@ export function startFleetRuntime(opts: {
     harness: string;
   }) => boolean | Promise<boolean>;
   applySpool?: (entry: SpoolEntry) => boolean;
+  claimLease?: (taskId: string) => boolean | Promise<boolean>;
   intervalMs?: number;
   home?: string;
 }): FleetRuntime {
@@ -52,6 +53,7 @@ export function startFleetRuntime(opts: {
       home,
       dispatch: opts.dispatch,
       applySpool: opts.applySpool,
+      claimLease: opts.claimLease,
     }).catch((e) => {
       console.error('fleet tick failed:', e instanceof Error ? e.message : e);
     });
