@@ -18,8 +18,9 @@ Status: implemented
 ## 刻意未做 / 下一刀
 
 - Guest 角色与 MCP 工具面挂到 brain（配置占位仍在 `config.toml`）
-- 自动把 `open` 任务经 lease 派活（lease 协议已通，dispatcher 接线另刀）
+- ~~自动把 `open` 任务经 lease 派活~~ → 已接：`fleetTick` 列 `status: open`、可选 `claimLease`、`dispatch` 后标 `active`（见 `apps/cli/src/fleet/open-tasks.ts`）
 - Judge 默认调用 Agent SDK 会话（太重；用可选本地 command）
+- Cursor Agent 作为会话 harness（Noop 聊天脑已支持；agents 会话侧等 ACP 适配器）
 
 ## 被否决
 

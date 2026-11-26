@@ -120,9 +120,9 @@ agents 胜在：本仓库已跑通的配对/共享密钥、多租户 DO 分片�
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | 0           | `packages/fleet`（npm `@alixex/agents-fleet`）纯逻辑 + `templates/fleet` + 本篇                                          | noop 语义 / agents 仓库形状 |
 | 1           | protocol `choice.*`（避开已有的 permission `decision`）；控制台决策卡；CLI `askChoice`；不可逆 Bash 经 gate 升级为选择卡 | 两边                        |
-| 2           | primary daemon：routines、medic、分级自动答、goal、P-xxxx、shadow/judge（启发式+可选 command）、decide 桥                | noop                        |
+| 2           | primary daemon：routines、medic、分级自动答、goal、P-xxxx、shadow/judge（启发式 + 可选 command）、decide 桥                | noop                        |
 | 3           | Web Push 加密投递 + 通知内答题；DO task lease；budget/`TARGET` shed（事件不 shed）                                       | agents 承载 + noop/magpie   |
-| 4（进行中） | 自治升级提案卡已通；guest、MCP 工具面与 brain 共用、lease→自动派活、magpie consent 仍待                                  | noop                        |
+| 4（进行中） | lease→自动派活已接 tick（claim + 开 session）；`install.sh` 一键主控；budget `TARGET=FREE/5`。guest、MCP↔brain、magpie consent、Cursor ACP 会话宿主仍待 | noop                        |
 
 ### 第 1 刀已落地的契约
 
@@ -153,7 +153,7 @@ agents **不**采用第 1 层的 bypass（本机 `~/.claude` 是唯一权限真�
 - `agents run` 在已种子化时跑 routines tick + medic 自检；onboarding 下自生成 routine 只记 journal 提案，不擅自开 session。
 - `maybeAutoAnswer`：assisted/autonomous 且 judge 开启时，业务选择卡跟推荐走；**门禁卡永不自动答**。
 - 控制台「新目标」默认勾选 fleet goal；`task.new.goal` 经中继传到设备，用 dispatcher 提示词包一层。
-- 已补（2026-11-11）：提案批、medic、decide 桥、Push 加密；judge（启发式+可选 command）、升级提案卡、DO lease、TARGET shed。见 [judge/lease/budget](../../implemented/feature/2026-11-11-noop-judge-lease-budget.md)。
+- 已补（2026-11-11）：提案批、medic、decide 桥、Push 加密；judge（启发式 + 可选 command）、升级提案卡、DO lease、TARGET shed。见 [judge/lease/budget](../../implemented/feature/2026-11-11-noop-judge-lease-budget.md)。
 - 仍缺：guest、MCP↔brain、lease 自动派活、magpie consent。
 
 ---

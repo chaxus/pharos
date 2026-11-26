@@ -1,5 +1,5 @@
 {
-  "_comment": "Merge the harnesses block into ~/.config/agents/config.json. Magpie-style ACP adapters: each native agent speaks ACP over stdio; credentials stay in that agent's own config (~/.claude, ~/.codex, …). Install adapters with npm i -g @agentclientprotocol/codex-acp @agentclientprotocol/claude-agent-acp (and pi-acp when needed). The built-in name \"claude\" is offered automatically by agents without this file — it uses the Claude Agent SDK on this machine. Names below are ACP subprocesses.",
+  "_comment": "Merge the harnesses block into ~/.config/agents/config.json. Magpie-style ACP adapters: each native agent speaks ACP over stdio; credentials stay in that agent's own config (~/.claude, ~/.codex, …). Install adapters with npm i -g @agentclientprotocol/codex-acp @agentclientprotocol/claude-agent-acp (and pi-acp when needed). The built-in name \"claude\" is offered automatically by agents without this file — it uses the Claude Agent SDK on this machine. Names below are ACP subprocesses. Cursor Agent (cursor-agent / agent) is first-class in Noop's chat brain; for agents sessions prefer Claude/Codex ACP until a Cursor ACP adapter exists — set fleet dispatch.harness to \"claude\" after install.sh.",
   "harnesses": {
     "claude-acp": {
       "label": "Claude Code (ACP)",
