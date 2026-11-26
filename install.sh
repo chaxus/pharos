@@ -4,7 +4,7 @@
 #   Or from a checkout:  ./install.sh
 #
 # Deploys the Cloudflare relay (if wrangler is logged in), writes ~/.config/agents/config.json,
-# seeds fleet, links the CLI, and installs a launchd service on macOS.
+# seeds fleet, links the CLI, and installs a background service (launchd / systemd).
 set -euo pipefail
 
 REPO_URL="${AGENTS_REPO:-https://github.com/chaxus/agents.git}"
@@ -19,6 +19,16 @@ ok()   { printf "%s✓%s %s\n" "$G" "$N" "${1:-}"; }
 warn() { printf "%s!%s %s\n" "$Y" "$N" "$1"; }
 fail() { printf "%s✗%s %s\n" "$R" "$N" "$1"; exit 1; }
 run()  { "$@" >>"$LOG" 2>&1; }
+
+on_fail() {
+  printf "%s✗%s\n\n  Something went wrong. Asking the AI medic to fix it (details: %s)\n\n" "$R" "$N" "$LOG"
+  if command -v claude >/dev/null; then
+    claude -p "agents install.sh failed on $(uname -a). Read $LOG, fix the cause, then finish the installation by rerunning: $0 $*" --permission-mode acceptEdits || true
+  else
+    printf "  Install Claude Code (claude) for auto-medic, then re-run. Log: %s\n\n" "$LOG"
+  fi
+}
+trap on_fail ERR
 
 ROOT="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
 if [ -z "${ROOT}" ] || [ ! -f "$ROOT/package.json" ] || ! grep -q '"name": "agents"' "$ROOT/package.json" 2>/dev/null; then
@@ -85,7 +95,6 @@ if command -v wrangler >/dev/null || (cd "$ROOT/apps/relay-cf" && pnpm exec wran
         (cd "$ROOT/apps/relay-cf" && pnpm exec wrangler login </dev/tty >>"$LOG" 2>&1) || warn "wrangler login skipped — set AGENTS_URL to an existing relay"
     fi
     if (cd "$ROOT/apps/relay-cf" && bash bin/deploy.sh >>"$LOG" 2>&1); then
-      DEPLOYED_URL="$(cd "$ROOT/apps/relay-cf" && pnpm exec wrangler deployments list 2>/dev/null | head -5 || true)"
       # Prefer workers.dev from last deploy log line if present
       RELAY_URL="${AGENTS_URL:-$(grep -Eo 'https://[a-zA-Z0-9.-]+\.workers\.dev' "$LOG" | tail -1 || true)}"
       if [ -n "$RELAY_URL" ]; then
@@ -102,6 +111,49 @@ if command -v wrangler >/dev/null || (cd "$ROOT/apps/relay-cf" && pnpm exec wran
   fi
 else
   warn "wrangler unavailable — set AGENTS_URL to your workers.dev URL"
+fi
+
+# VAPID once, like Noop ~/.noop/vapid.json — redeploys keep phone Push subscriptions.
+step "vapid"
+VAPID_FILE="$HOME_CFG/vapid.json"
+VAPID_JSON="$(VAPID_FILE="$VAPID_FILE" VAPID_SUBJECT="${VAPID_SUBJECT:-mailto:agents@localhost}" node <<'EOF'
+const fs = require('fs');
+const path = process.env.VAPID_FILE;
+const subject = process.env.VAPID_SUBJECT || 'mailto:agents@localhost';
+async function loadOrCreate() {
+  if (fs.existsSync(path)) {
+    const k = JSON.parse(fs.readFileSync(path, 'utf8'));
+    if (k.publicKey && k.privateKey) return { ...k, subject: k.subject || subject };
+  }
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const b64u = (bytes) => Buffer.from(bytes).toString('base64url');
+  const keys = { publicKey: b64u(raw), privateKey: jwk.d, subject };
+  fs.mkdirSync(require('path').dirname(path), { recursive: true });
+  fs.writeFileSync(path, JSON.stringify(keys, null, 2) + '\n', { mode: 0o600 });
+  return keys;
+}
+loadOrCreate().then((k) => {
+  process.stdout.write(JSON.stringify({ publicKey: k.publicKey, privateKey: k.privateKey, subject: k.subject || subject }));
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+)"
+HAVE_WRANGLER=0
+if command -v wrangler >/dev/null || (cd "$ROOT/apps/relay-cf" && pnpm exec wrangler --version >/dev/null 2>&1); then HAVE_WRANGLER=1; fi
+if [ -n "$VAPID_JSON" ] && [ "$HAVE_WRANGLER" = 1 ]; then
+  VAPID_PUB="$(node -e "console.log(JSON.parse(process.argv[1]).publicKey)" "$VAPID_JSON")"
+  VAPID_PRIV="$(node -e "console.log(JSON.parse(process.argv[1]).privateKey)" "$VAPID_JSON")"
+  VAPID_SUB="$(node -e "console.log(JSON.parse(process.argv[1]).subject||'mailto:agents@localhost')" "$VAPID_JSON")"
+  if (cd "$ROOT/apps/relay-cf" && printf '%s' "$VAPID_PUB" | pnpm exec wrangler secret put VAPID_PUBLIC_KEY >>"$LOG" 2>&1) \
+    && (cd "$ROOT/apps/relay-cf" && printf '%s' "$VAPID_PRIV" | pnpm exec wrangler secret put VAPID_PRIVATE_KEY >>"$LOG" 2>&1) \
+    && (cd "$ROOT/apps/relay-cf" && printf '%s' "$VAPID_SUB" | pnpm exec wrangler secret put VAPID_SUBJECT >>"$LOG" 2>&1); then
+    ok "$VAPID_FILE"
+  else
+    warn "VAPID secrets not set — enable Push later with wrangler secret put VAPID_*"
+  fi
+else
+  [ -f "$VAPID_FILE" ] && ok "wrote $VAPID_FILE (set Worker secrets later)" || warn "vapid skipped"
 fi
 
 [ -n "$RELAY_URL" ] || fail "No relay URL. Deploy once or: AGENTS_URL=https://….workers.dev AGENTS_KEY=… ./install.sh"
@@ -156,15 +208,15 @@ else
 fi
 
 step "service"
-if [ "$(uname -s)" = "Darwin" ]; then
-  if command -v agents >/dev/null || [ -x "$HOME/.local/bin/agents" ]; then
-    AGENTS_CMD="$(command -v agents || echo "$HOME/.local/bin/agents")"
-    run "$AGENTS_CMD" install && ok "launchd" || warn "agents install failed — run it after PATH is set"
-  else
-    warn "agents not on PATH yet"
-  fi
+if command -v agents >/dev/null || [ -x "$HOME/.local/bin/agents" ]; then
+  AGENTS_CMD="$(command -v agents || echo "$HOME/.local/bin/agents")"
+  case "$(uname -s)" in
+    Darwin) run "$AGENTS_CMD" install && ok "launchd" || warn "agents install failed — run it after PATH is set" ;;
+    Linux)  run "$AGENTS_CMD" install && ok "systemd" || warn "agents install failed — run it after PATH is set" ;;
+    *)      warn "no background service on $(uname -s); start with: agents" ;;
+  esac
 else
-  warn "launchd is macOS-only; start with: agents  (or a systemd unit of your own)"
+  warn "agents not on PATH yet"
 fi
 
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *)
