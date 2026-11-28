@@ -33,7 +33,8 @@ import { fleetInit, goalDispatchPrompt, loadFleetConfig } from './fleet/home.ts'
 import { startFleetRuntime } from './fleet/boot.ts';
 import { runFleetCommand } from './fleet/commands.ts';
 import { mirrorChoiceEvent } from './fleet/mirror-choice.ts';
-import { leaseClaimFrame } from './fleet/claim.ts';
+import { claimTaskLease, resolveLeaseResponse } from './fleet/lease-wait.ts';
+import { runFleetMcpStdio } from './fleet/mcp-stdio.ts';
 import { handleDeviceQuery } from './device-query.ts';
 import {
   EXIT,
@@ -88,6 +89,9 @@ switch (args.command) {
   case 'decide':
     await runFleetCommand(args.command, { json: args.json, rest: args.rest });
     break; // runFleetCommand exits; keep the arm exhaustive for the typechecker
+  case 'mcp-fleet':
+    await runFleetMcpStdio();
+    process.exit(EXIT.OK);
   case 'install':
     installDaemon();
     process.exit(EXIT.OK);
@@ -222,6 +226,7 @@ function makeHost(
       cwd,
       harness,
       revived,
+      fleet: loadFleetConfig(),
       emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
     });
     sessions.set(sessionId, acp);
@@ -430,23 +435,19 @@ async function handle(msg: RelayToCli): Promise<void> {
         reply: up,
       });
       break;
+    case 'fleet.lease.res':
+      resolveLeaseResponse(msg);
+      break;
     case 'ping':
       up({ t: 'pong' });
       break;
-    case 'fleet.lease.res': {
-      const wait = leaseWaiters.get(msg.taskId);
-      if (wait) {
-        leaseWaiters.delete(msg.taskId);
-        clearTimeout(wait.timer);
-        wait.resolve(msg.ok === true);
-      }
-      break;
-    }
   }
 }
 
-function up(msg: CliToRelay): void {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+function up(msg: CliToRelay): boolean {
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(msg));
+  return true;
 }
 
 /** Routine / medic dispatches share the same host path as phone `task.new`. */
@@ -474,24 +475,9 @@ function dispatchFleetJob(job: {
   }
 }
 
-/** Pending DO lease claims keyed by task id (resolved by `fleet.lease.res`). */
-const leaseWaiters = new Map<string, { resolve: (ok: boolean) => void; timer: ReturnType<typeof setTimeout> }>();
-
-function claimLease(taskId: string): Promise<boolean> {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const prev = leaseWaiters.get(taskId);
-    if (prev) {
-      clearTimeout(prev.timer);
-      prev.resolve(false);
-    }
-    const timer = setTimeout(() => {
-      leaseWaiters.delete(taskId);
-      resolve(false);
-    }, 8_000);
-    leaseWaiters.set(taskId, { resolve, timer });
-    up(leaseClaimFrame(taskId));
-  });
+async function claimLease(taskId: string): Promise<boolean> {
+  const res = await claimTaskLease(taskId, up);
+  return res.ok === true;
 }
 
 const fleetRuntime = startFleetRuntime({

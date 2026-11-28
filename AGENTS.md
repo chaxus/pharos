@@ -142,9 +142,10 @@ A task dispatched from a phone is an ordinary local session on that machine. **T
 own claude configuration is the only source of truth**; this repo does not offer a second place
 to configure permissions.
 
-`session.ts` passes exactly four options to `query()` — `cwd`, `resume`, `systemPrompt`,
-`canUseTool` — and a unit test pins that set with `Object.keys().sort()`. Adding a fifth goes
-red on purpose. Three options must never be passed, each for a measured reason recorded in
+`session.ts` passes `cwd`, `resume`, `systemPrompt`, `canUseTool` — and a unit test pins that
+set when no fleet brain is loaded. When the fleet home is seeded and `brain.mcp` is not false,
+it may also pass `mcpServers` for the local fleet list/read/write tools (never a second
+permission plane). Three options must never be passed, each for a measured reason recorded in
 [the first-day postmortem](./notes/postmortem/2026-08-02-first-day-in-production.md):
 `settingSources` (passing `[]` silently disables CLAUDE.md, MCP, hooks and skills),
 `permissionMode`, and `allowedTools` (it is not a restriction — it bypasses `canUseTool` and

@@ -51,6 +51,8 @@ export {
   type GraduationProposal,
 } from './graduation.ts';
 
+export { guestMayClaim, hostRole, isGuest, type HostRole } from './host-role.ts';
+
 export {
   APPROVABLE_GATES,
   ALWAYS_GATES,

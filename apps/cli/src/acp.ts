@@ -33,6 +33,8 @@
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
+import type { FleetConfig } from '@alixex/agents-fleet';
+import { acpFleetMcpServers } from './fleet/session-mcp.ts';
 import {
   ClientSideConnection,
   ndJsonStream,
@@ -113,6 +115,8 @@ export interface AcpSessionHostOptions {
   emit: (event: SessionEvent) => void;
   /** True when this session existed before a CLI restart, so the reader is told it restarts fresh. */
   revived?: boolean;
+  /** Fleet config for shared brain MCP (list/read/write). */
+  fleet?: FleetConfig;
 }
 
 export class AcpSessionHost {
@@ -120,6 +124,7 @@ export class AcpSessionHost {
   readonly cwd: string;
   private readonly harness: AcpHarness;
   private readonly emit: (event: SessionEvent) => void;
+  private readonly fleet: FleetConfig;
   /** Announce a fresh context before the next reply: set when revived, and again after a reap. */
   private freshContextNotice: boolean;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -148,6 +153,7 @@ export class AcpSessionHost {
     this.cwd = opts.cwd;
     this.harness = opts.harness;
     this.emit = opts.emit;
+    this.fleet = opts.fleet ?? {};
     this.freshContextNotice = opts.revived ?? false;
   }
 
@@ -251,7 +257,10 @@ export class AcpSessionHost {
         // second, weaker path to the same disk.
         clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } },
       });
-      const session = await connection.newSession({ cwd: this.cwd, mcpServers: [] });
+      const session = await connection.newSession({
+        cwd: this.cwd,
+        mcpServers: acpFleetMcpServers(this.fleet),
+      });
       this.acpSessionId = session.sessionId;
       this.agent = connection;
       if (this.freshContextNotice) {
