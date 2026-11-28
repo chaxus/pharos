@@ -1,6 +1,6 @@
 /**
  * Shadow-judge pass over open decision cards.
- * Prefers an optional local `judge.command`; otherwise lessons-aware heuristic.
+ * Chain: optional `judge.command` → (if cfg.judge.sdk) Agent SDK → lessons-aware heuristic.
  */
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,6 +15,7 @@ import {
 } from '@alixex/agents-fleet';
 import { FLEET_HOME } from './home.ts';
 import { decisionMeta } from './proposals.ts';
+import { invokeJudgeSdk } from './judge-sdk.ts';
 
 function metaLines(text: string): JudgeCardInput {
   const id = text.match(/^#\s+(\S+)/)?.[1] ?? 'unknown';
@@ -107,16 +108,24 @@ export function invokeJudgeCommand(cfg: FleetConfig, prompt: string): Promise<st
   });
 }
 
-export type JudgePassResult = { judged: string[]; source: 'command' | 'heuristic' | 'mixed' };
+export type JudgePassResult = {
+  judged: string[];
+  source: 'command' | 'sdk' | 'heuristic' | 'mixed';
+};
+
+export type JudgeInvoke = (prompt: string) => Promise<string | null>;
 
 /**
  * Fill shadow fields on open cards that lack them. Existing shadows are left alone
  * (owner-facing consistency); re-judge by deleting the shadow lines.
+ *
+ * Chain per card: `invoke` (command) → `invokeSdk` when `cfg.judge.sdk` → heuristic.
  */
 export async function runJudgePass(
   cfg: FleetConfig,
   home = FLEET_HOME,
-  invoke: (prompt: string) => Promise<string | null> = (p) => invokeJudgeCommand(cfg, p),
+  invoke: JudgeInvoke = (p) => invokeJudgeCommand(cfg, p),
+  invokeSdk: JudgeInvoke = (p) => invokeJudgeSdk(p, home, cfg.judge?.timeoutMs),
 ): Promise<JudgePassResult> {
   if (cfg.judge?.enabled === false) return { judged: [], source: 'heuristic' };
   const dir = join(home, 'decisions', 'open');
@@ -125,6 +134,7 @@ export async function runJudgePass(
   const principles = loadPrinciples(home);
   const judged: string[] = [];
   let usedCommand = false;
+  let usedSdk = false;
   let usedHeuristic = false;
 
   for (const name of readdirSync(dir)) {
@@ -135,10 +145,18 @@ export async function runJudgePass(
     const card = { ...metaLines(text), lessons, principles };
     const prompt = buildJudgePrompt(card);
     let out: JudgeOutput | null = null;
+
     const raw = await invoke(prompt);
     if (raw) {
       out = parseJudgeOutput(raw);
       if (out) usedCommand = true;
+    }
+    if (!out && cfg.judge?.sdk) {
+      const sdkRaw = await invokeSdk(prompt);
+      if (sdkRaw) {
+        out = parseJudgeOutput(sdkRaw);
+        if (out) usedSdk = true;
+      }
     }
     if (!out) {
       out = heuristicJudge(card);
@@ -149,6 +167,8 @@ export async function runJudgePass(
     judged.push(card.id);
   }
 
-  const source = usedCommand && usedHeuristic ? 'mixed' : usedCommand ? 'command' : 'heuristic';
+  const kinds = [usedCommand, usedSdk, usedHeuristic].filter(Boolean).length;
+  const source: JudgePassResult['source'] =
+    kinds > 1 ? 'mixed' : usedCommand ? 'command' : usedSdk ? 'sdk' : 'heuristic';
   return { judged, source };
 }

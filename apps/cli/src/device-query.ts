@@ -4,9 +4,15 @@
  * Failures come back as a `dev.res` carrying an error rather than as a thrown
  * exception, because the browser is sitting on a pending request either way and a
  * silent drop would leave it spinning forever.
+ *
+ * log.index / log.read / usage.stats require the history consent token; fleet
+ * list/read/write stay ungated.
  */
 import type { CliToRelay, RelayToCli } from '@alixex/agents-protocol';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
+import { assertHistoryAccess } from './history-token.ts';
+
+const HISTORY_KINDS = new Set(['log.index', 'log.read', 'usage.stats']);
 
 export async function handleDeviceQuery(
   msg: Extract<RelayToCli, { t: 'dev.req' }>,
@@ -16,6 +22,9 @@ export async function handleDeviceQuery(
   },
 ): Promise<void> {
   try {
+    if (HISTORY_KINDS.has(msg.req.k)) {
+      assertHistoryAccess('token' in msg.req ? msg.req.token : undefined);
+    }
     let res;
     switch (msg.req.k) {
       case 'log.index':

@@ -14,11 +14,70 @@ export type PushSubscriptionRow = {
   p256dh: string;
   auth: string;
   createdAt: number;
+  /** JSON NotifyPrefs blob from the browser (kinds / quietHours / tz). */
+  prefsJson?: string;
 };
+
+export type PushNotifyPrefs = {
+  kinds: { decision: boolean; approval: boolean; result: boolean };
+  quietHours: { start: string; end: string } | null;
+  tz: string;
+};
+
+/** Worker-side quiet/kind gate — mirrors web/lib/notify-prefs.shouldDeliverPush. */
+export function allowPushForPrefs(
+  kind: 'decision' | 'approval',
+  prefs: PushNotifyPrefs | null,
+  now = new Date(),
+): boolean {
+  if (!prefs) return true;
+  if (prefs.kinds[kind] === false) return false;
+  const range = prefs.quietHours;
+  if (!range) return true;
+  const text = `${range.start}-${range.end}`;
+  const m = text.match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
+  if (!m) return true;
+  let hm: string;
+  try {
+    hm = new Intl.DateTimeFormat('en-GB', {
+      timeZone: prefs.tz || 'UTC',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(now);
+  } catch {
+    hm = now.toISOString().slice(11, 16);
+  }
+  const [h, mi] = hm.split(':').map(Number);
+  const t = h! * 60 + mi!;
+  const a = Number(m[1]) * 60 + Number(m[2]);
+  const b = Number(m[3]) * 60 + Number(m[4]);
+  const quiet = a <= b ? t >= a && t < b : t >= a || t < b;
+  return !quiet;
+}
+
+export function parsePushPrefs(raw: string | undefined): PushNotifyPrefs | null {
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PushNotifyPrefs>;
+    return {
+      kinds: {
+        decision: parsed.kinds?.decision !== false,
+        approval: parsed.kinds?.approval !== false,
+        result: parsed.kinds?.result === true,
+      },
+      quietHours: parsed.quietHours ?? null,
+      tz: typeof parsed.tz === 'string' ? parsed.tz : 'UTC',
+    };
+  } catch {
+    return null;
+  }
+}
 
 export type PushPayload = {
   title: string;
   body: string;
+  kind?: 'decision' | 'approval';
   sessionId?: string;
   deviceId?: string;
   choiceId?: string;
@@ -72,6 +131,7 @@ export function payloadForWaiting(input: {
   return {
     title,
     body: body.length > 140 ? `${body.slice(0, 139)}…` : body,
+    kind: input.kind,
     sessionId: input.sessionId,
     deviceId: input.deviceId,
     ...(input.choiceId ? { choiceId: input.choiceId } : {}),
@@ -100,7 +160,10 @@ export async function deliverPush(
   const body = JSON.stringify(payload);
   let sent = 0;
   let removed = 0;
+  const kind = payload.kind ?? (payload.choiceId ? 'decision' : 'approval');
   for (const sub of subs) {
+    const prefs = parsePushPrefs(sub.prefsJson);
+    if (!allowPushForPrefs(kind, prefs)) continue;
     try {
       const res = await sendWebPush(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },

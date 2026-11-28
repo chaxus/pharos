@@ -55,6 +55,29 @@
         "plan": false,
         "usage": false
       }
+    },
+    "dsh": {
+      "label": "DeepSeek Harness",
+      "command": "npx",
+      "args": ["-y", "@deepseek-ai/dsh", "--profile", "/path/to/acp.cordis.yml"],
+      "env": { "DEEPSEEK_API_KEY": "…" },
+      "capabilities": {
+        "toolActivity": false,
+        "thinking": false,
+        "plan": false,
+        "usage": false
+      }
+    },
+    "gemini": {
+      "label": "Gemini CLI (ACP)",
+      "command": "gemini",
+      "args": ["--experimental-acp"],
+      "capabilities": {
+        "toolActivity": false,
+        "thinking": false,
+        "plan": false,
+        "usage": false
+      }
     }
   }
 }

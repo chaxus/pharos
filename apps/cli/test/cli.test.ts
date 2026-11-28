@@ -12,7 +12,7 @@ import { plistFor, unitFor } from '../src/daemon.ts';
 
 describe('parseArgs', () => {
   it('defaults to running the agent', () => {
-    expect(parseArgs([])).toEqual({ command: 'run', json: false, rest: [] });
+    expect(parseArgs([])).toEqual({ command: 'run', json: false, rotate: false, rest: [] });
   });
 
   it('accepts every documented command', () => {
@@ -29,6 +29,7 @@ describe('parseArgs', () => {
       'tick',
       'add',
       'decide',
+      'history-grant',
     ] as const) {
       expect(parseArgs([c])?.command).toBe(c);
     }
@@ -39,18 +40,31 @@ describe('parseArgs', () => {
     expect(parseArgs(['-h'])?.command).toBe('help');
     expect(parseArgs(['--version'])?.command).toBe('version');
     expect(parseArgs(['-v'])?.command).toBe('version');
-    expect(parseArgs(['status', '--json'])).toEqual({ command: 'status', json: true, rest: [] });
+    expect(parseArgs(['status', '--json'])).toEqual({
+      command: 'status',
+      json: true,
+      rotate: false,
+      rest: [],
+    });
+    expect(parseArgs(['history-grant', '--rotate'])).toEqual({
+      command: 'history-grant',
+      json: false,
+      rotate: true,
+      rest: [],
+    });
   });
 
   it('collects rest args for add and decide', () => {
     expect(parseArgs(['add', 'Ship', 'notes'])).toEqual({
       command: 'add',
       json: false,
+      rotate: false,
       rest: ['Ship', 'notes'],
     });
     expect(parseArgs(['decide', 'D-0012', 'A'])).toEqual({
       command: 'decide',
       json: false,
+      rotate: false,
       rest: ['D-0012', 'A'],
     });
   });
@@ -69,6 +83,7 @@ describe('help', () => {
     for (const code of [EXIT.OK, EXIT.ERROR, EXIT.CONFIG]) expect(help).toContain(`  ${code}  `);
     expect(help).toContain('AGENTS_URL');
     expect(help).toContain('AGENTS_KEY');
+    expect(help).toContain('history-grant');
   });
 });
 
