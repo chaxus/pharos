@@ -9,9 +9,9 @@ import { FLEET_HOME, goalDispatchPrompt } from './home.ts';
 import { medicOnce } from './medic.ts';
 import { runJudgePass } from './judge.ts';
 import { maybeProposeGraduation } from './graduate.ts';
+import { listOpenTasks } from './open-tasks.ts';
 import { drainDecisionSpool, proposeTask, syncProposalBatches, type SpoolEntry } from './proposals.ts';
 import { claimAndDispatchOpenTasks } from './auto-dispatch.ts';
-import type { CliToRelay } from '@alixex/agents-protocol';
 
 export type RoutineSpec = {
   name: string;
@@ -42,8 +42,13 @@ export type FleetTickDeps = {
   }) => boolean | Promise<boolean>;
   /** Apply a spooled `agents decide` that targets a live session choice. */
   applySpool?: (entry: SpoolEntry) => boolean;
-  /** Send a frame to the relay (lease claims). Return false when offline. */
-  send?: (msg: CliToRelay) => boolean;
+  /**
+   * Claim a Durable Object lease before starting an open task.
+   * Return false when another device holds it; omit to skip leasing (single-device).
+   */
+  claimLease?: (taskId: string) => boolean | Promise<boolean>;
+  /** Max open tasks to start per tick (keeps CF Free and local load in check). */
+  openTaskLimit?: number;
 };
 
 type TickState = {
@@ -100,6 +105,7 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   ran: string[];
   skipped: string[];
   proposed: string[];
+  opened: string[];
   batch?: string;
   shadow: string[];
   judgeSource: 'command' | 'heuristic' | 'mixed';
@@ -161,6 +167,24 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
 
   saveState(home, state);
 
+  if (!deps.cfg.dispatch?.harness?.trim() && listOpenTasks(home).length) {
+    appendJournal(home, `open tasks waiting: set dispatch.harness in fleet/config.json`);
+  }
+
+  const auto = await claimAndDispatchOpenTasks({
+    cfg: deps.cfg,
+    home,
+    claimLease: deps.claimLease,
+    dispatch: deps.dispatch,
+    maxPerTick: deps.openTaskLimit ?? 2,
+  });
+  if (auto.claimed.length) appendJournal(home, `lease-dispatched ${auto.claimed.join(', ')}`);
+  if (auto.skipped.length) {
+    for (const s of auto.skipped) {
+      if (s.includes(':held')) appendJournal(home, `lease missed ${s.split(':')[0]} (held elsewhere)`);
+    }
+  }
+
   const batchResult = syncProposalBatches(deps.cfg, home, now);
   const judge =
     deps.cfg.judge?.enabled === false
@@ -168,14 +192,6 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
       : await runJudgePass(deps.cfg, home);
   const graduated = maybeProposeGraduation(deps.cfg, home);
   if (graduated) appendJournal(home, `proposed graduation ${graduated}`);
-
-  const auto = await claimAndDispatchOpenTasks({
-    cfg: deps.cfg,
-    home,
-    send: deps.send ?? (() => false),
-    dispatch: deps.dispatch,
-  });
-  if (auto.claimed.length) appendJournal(home, `lease-dispatched ${auto.claimed.join(', ')}`);
 
   const spool = drainDecisionSpool(deps.applySpool ?? (() => false), home);
 
@@ -187,6 +203,7 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
     ran,
     skipped,
     proposed,
+    opened: auto.claimed,
     ...(batchResult.id ? { batch: batchResult.id } : {}),
     shadow: judge.judged,
     judgeSource: judge.source,

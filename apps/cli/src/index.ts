@@ -33,7 +33,7 @@ import { fleetInit, goalDispatchPrompt, loadFleetConfig } from './fleet/home.ts'
 import { startFleetRuntime } from './fleet/boot.ts';
 import { runFleetCommand } from './fleet/commands.ts';
 import { mirrorChoiceEvent } from './fleet/mirror-choice.ts';
-import { resolveLeaseResponse } from './fleet/lease-wait.ts';
+import { claimTaskLease, resolveLeaseResponse } from './fleet/lease-wait.ts';
 import { runFleetMcpStdio } from './fleet/mcp-stdio.ts';
 import { handleDeviceQuery } from './device-query.ts';
 import {
@@ -475,9 +475,14 @@ function dispatchFleetJob(job: {
   }
 }
 
+async function claimLease(taskId: string): Promise<boolean> {
+  const res = await claimTaskLease(taskId, up);
+  return res.ok === true;
+}
+
 const fleetRuntime = startFleetRuntime({
   dispatch: dispatchFleetJob,
-  send: up,
+  claimLease,
   applySpool: (entry) => {
     if (!entry.choiceId || !entry.sessionId) return true;
     const host = sessions.get(entry.sessionId);
