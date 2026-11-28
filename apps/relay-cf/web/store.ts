@@ -1,13 +1,4 @@
-/**
- * Application state and the actions that mutate it.
- *
- * Everything the views need lives here: reactive signals, DOM refs, the relay
- * connection, and the handful of actions that talk to the relay. Views stay
- * declarative and import nothing but this store.
- *
- * Created once inside `createRoot` (see app.ts) rather than at module scope,
- * so signals are owned by a reactive root and get disposed with it.
- */
+/** App state + relay actions. Created once inside `createRoot` (see app.ts). */
 import { signal, createRef } from 'ranui/builder';
 import message from 'ranui/message';
 import { t, type MsgKey } from './lib/i18n.ts';
@@ -83,6 +74,7 @@ export function createStore() {
   const [toolOutputs, setToolOutputs] = signal<Record<string, string>>({});
   const [pickedCwd, setPickedCwd] = signal<string>('');
   const [pickedProfile, setPickedProfile] = signal<string>('');
+  const [pickedModel, setPickedModel] = signal<string>('');
   const [pickedHarness, setPickedHarness] = signal<string>('');
   const [asGoal, setAsGoal] = signal<boolean>(true);
   const [plan, setPlan] = signal<PlanEntry[]>([]);
@@ -314,9 +306,9 @@ export function createStore() {
 
   function openTask(d: DeviceSummary): void {
     setTaskFor(d);
-    const alone = d.projects.length === 1 ? (d.projects[0] ?? '') : '';
-    setPickedCwd(alone);
+    setPickedCwd(d.projects.length === 1 ? (d.projects[0] ?? '') : '');
     setPickedProfile('');
+    setPickedModel('');
     setPickedHarness('');
     setAsGoal(true);
     queueMicrotask(() => {
@@ -336,7 +328,7 @@ export function createStore() {
     if (!prompt) return toast('task.needPrompt');
     const sessionId = crypto.randomUUID();
     const profile = harness === 'claude' ? pickedProfile() : '';
-    const goal = asGoal();
+    const model = harness === 'claude' && profile ? pickedModel() : '';
     send({
       t: 'task.new',
       sessionId,
@@ -345,7 +337,8 @@ export function createStore() {
       prompt,
       harness,
       ...(profile ? { profile } : {}),
-      ...(goal ? { goal: true } : {}),
+      ...(model ? { model } : {}),
+      ...(asGoal() ? { goal: true } : {}),
     });
     if (refs.taskPrompt.current) refs.taskPrompt.current.value = '';
     setTaskFor(null);
@@ -461,6 +454,8 @@ export function createStore() {
     setPickedCwd,
     pickedProfile,
     setPickedProfile,
+    pickedModel,
+    setPickedModel,
     asGoal,
     setAsGoal,
     settingsOpen,

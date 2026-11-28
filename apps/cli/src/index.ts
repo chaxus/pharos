@@ -217,6 +217,7 @@ function makeHost(
   profile?: string,
   harnessName?: string,
   revived = false,
+  model?: string,
 ): Host {
   const cwd = expandHome(cwdInput);
   const harness = resolveHarness(harnessName);
@@ -238,7 +239,7 @@ function makeHost(
     initialSdkSessionId,
     // Resolved once, here, so a profile deleted from the config mid-session fails loudly
     // at dispatch rather than silently changing provider on the next turn.
-    ...(profile ? resolveProfile(config.profiles, profile) : {}),
+    ...(profile ? resolveProfile(config.profiles, profile, model) : {}),
     // Fleet gates + graduated auto-choice. Re-read so a mid-run config edit applies.
     fleet: loadFleetConfig(),
     emit: (event) => {
@@ -357,7 +358,7 @@ async function handle(msg: RelayToCli): Promise<void> {
         }
         // Resolve before recording anything: a bad profile / harness must not leave a
         // half-created session behind that the phone can keep messaging.
-        const host = makeHost(msg.sessionId, cwd, undefined, msg.profile, msg.harness);
+        const host = makeHost(msg.sessionId, cwd, undefined, msg.profile, msg.harness, false, msg.model);
         sessStore[msg.sessionId] = {
           cwd,
           updatedAt: Date.now(),
@@ -475,14 +476,9 @@ function dispatchFleetJob(job: {
   }
 }
 
-async function claimLease(taskId: string): Promise<boolean> {
-  const res = await claimTaskLease(taskId, up);
-  return res.ok === true;
-}
-
 const fleetRuntime = startFleetRuntime({
   dispatch: dispatchFleetJob,
-  claimLease,
+  claimLease: async (taskId) => (await claimTaskLease(taskId, up)).ok === true,
   applySpool: (entry) => {
     if (!entry.choiceId || !entry.sessionId) return true;
     const host = sessions.get(entry.sessionId);
@@ -494,6 +490,5 @@ const fleetRuntime = startFleetRuntime({
 if (fleetRuntime.seeded) {
   console.log(`Fleet active (${loadFleetConfig().autonomy?.level ?? 'onboarding'}) at ${fleetRuntime.home}`);
 }
-
 connect();
 console.log(`agents CLI started as ${DEVICE_NAME} (${DEVICE_ID})`);

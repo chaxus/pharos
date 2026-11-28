@@ -100,6 +100,7 @@ export class HubStorage {
       `ALTER TABLE devices ADD COLUMN harnesses TEXT NOT NULL DEFAULT '[]'`,
       `ALTER TABLE sessions ADD COLUMN harness TEXT`,
       `ALTER TABLE sessions ADD COLUMN pending_choice TEXT`,
+      `ALTER TABLE push_subscriptions ADD COLUMN prefs_json TEXT NOT NULL DEFAULT ''`,
     ]) {
       try {
         this.sql.exec(patch);
@@ -327,24 +328,43 @@ export class HubStorage {
   }
 
   // ── Web Push subscriptions ─────────────────────────────────────────────
-  upsertPushSubscription(sub: { endpoint: string; p256dh: string; auth: string; createdAt: number }): void {
+  upsertPushSubscription(sub: {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    createdAt: number;
+    prefsJson?: string;
+  }): void {
     this.sql.exec(
-      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
+      `INSERT INTO push_subscriptions (endpoint, p256dh, auth, created_at, prefs_json) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at, prefs_json = excluded.prefs_json`,
       sub.endpoint,
       sub.p256dh,
       sub.auth,
       sub.createdAt,
+      sub.prefsJson ?? '',
     );
   }
 
-  listPushSubscriptions(): { endpoint: string; p256dh: string; auth: string; createdAt: number }[] {
+  listPushSubscriptions(): {
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    createdAt: number;
+    prefsJson: string;
+  }[] {
     return this.sql
-      .exec<{ endpoint: string; p256dh: string; auth: string; created_at: number }>(
-        `SELECT endpoint, p256dh, auth, created_at FROM push_subscriptions`,
+      .exec<{ endpoint: string; p256dh: string; auth: string; created_at: number; prefs_json: string }>(
+        `SELECT endpoint, p256dh, auth, created_at, prefs_json FROM push_subscriptions`,
       )
       .toArray()
-      .map((r) => ({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.created_at }));
+      .map((r) => ({
+        endpoint: r.endpoint,
+        p256dh: r.p256dh,
+        auth: r.auth,
+        createdAt: r.created_at,
+        prefsJson: r.prefs_json ?? '',
+      }));
   }
 
   deletePushSubscription(endpoint: string): void {

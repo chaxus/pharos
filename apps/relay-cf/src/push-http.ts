@@ -41,13 +41,20 @@ export async function handlePushHttp(request: Request, deps: PushHttpDeps): Prom
     const body = (await request.json().catch(() => null)) as {
       endpoint?: string;
       keys?: { p256dh?: string; auth?: string };
+      prefs?: unknown;
     } | null;
     const endpoint = body?.endpoint?.trim();
     const p256dh = body?.keys?.p256dh?.trim();
     const auth = body?.keys?.auth?.trim();
     if (!endpoint || !p256dh || !auth) return json({ error: 'invalid subscription' }, 400);
     try {
-      saveSubscription(deps.store, { endpoint, p256dh, auth, createdAt: Date.now() });
+      saveSubscription(deps.store, {
+        endpoint,
+        p256dh,
+        auth,
+        createdAt: Date.now(),
+        prefsJson: body?.prefs != null ? JSON.stringify(body.prefs) : '',
+      });
     } catch (e) {
       return json({ error: e instanceof Error ? e.message : 'invalid subscription' }, 400);
     }

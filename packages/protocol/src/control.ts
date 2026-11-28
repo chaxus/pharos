@@ -114,6 +114,8 @@ export interface AgentProfileSummary {
   name: string;
   /** Human-readable, shown in the picker. Falls back to the name. */
   label: string;
+  /** Optional model names the phone may pick for this profile (Claude host only). */
+  models?: string[];
 }
 
 /**
@@ -308,6 +310,8 @@ export type RelayToCli =
        */
       harness: string;
       profile?: string;
+      /** Optional model override when the profile advertises `models`. */
+      model?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
     }
@@ -353,6 +357,8 @@ export type WebToRelayCtl =
        */
       harness: string;
       profile?: string;
+      /** Optional model override when the profile advertises `models`. */
+      model?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
     }
