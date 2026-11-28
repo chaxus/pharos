@@ -11,8 +11,16 @@
  */
 import { base64ToBytes, concatBytes, deferred, withTimeout } from 'ranuts/utils';
 import type { DeviceRequest, DeviceResponse, WebToRelayCtl } from '@alixex/agents-protocol';
+import { getHistoryToken } from './history-token.ts';
 
 const QUERY_TIMEOUT_MS = 45_000;
+
+/** Attach the stored history token on log / usage queries (fleet stays ungated). */
+export function withHistoryToken<T extends DeviceRequest>(req: T): T {
+  if (req.k !== 'log.index' && req.k !== 'log.read' && req.k !== 'usage.stats') return req;
+  const token = getHistoryToken();
+  return token ? ({ ...req, token } as T) : req;
+}
 
 export interface DeviceQueries {
   /** Ask the device something. Rejects on timeout; resolves with `k: 'error'` on a device-side failure. */
@@ -29,7 +37,7 @@ export function createDeviceQueries(send: (msg: WebToRelayCtl) => void): DeviceQ
       const reqId = crypto.randomUUID();
       const slot = deferred<DeviceResponse>();
       pending.set(reqId, slot.resolve);
-      send({ t: 'dev.req', deviceId, reqId, req });
+      send({ t: 'dev.req', deviceId, reqId, req: withHistoryToken(req) });
       return withTimeout(slot.promise, QUERY_TIMEOUT_MS, {
         message: 'the device did not answer',
         onTimeout: () => pending.delete(reqId),

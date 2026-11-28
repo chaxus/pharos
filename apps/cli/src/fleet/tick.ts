@@ -108,7 +108,7 @@ export async function fleetTick(deps: FleetTickDeps): Promise<{
   opened: string[];
   batch?: string;
   shadow: string[];
-  judgeSource: 'command' | 'heuristic' | 'mixed';
+  judgeSource: 'command' | 'sdk' | 'heuristic' | 'mixed';
   graduation?: string;
   dispatched: string[];
   dispatchSkipped: string[];

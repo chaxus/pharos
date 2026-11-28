@@ -234,7 +234,81 @@ describe('fleet tick', () => {
     try {
       const r = await runJudgePass(defaultFleetConfig(), home, async () => null);
       expect(r.judged).toEqual(['D-0001']);
+      expect(r.source).toBe('heuristic');
       expect(readFileSync(join(home, 'decisions', 'open', 'D-0001.md'), 'utf8')).toMatch(/shadowAnswer: B/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('runJudgePass tries sdk before heuristic when judge.sdk is set', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-judge-sdk-'));
+    mkdirSync(join(home, 'decisions', 'open'), { recursive: true });
+    mkdirSync(join(home, 'memory'), { recursive: true });
+    writeFileSync(
+      join(home, 'decisions', 'open', 'D-0002.md'),
+      [
+        '# D-0002 · Merge?',
+        '',
+        '- kind: decision',
+        '- created: 2026-11-28T00:00:00.000Z',
+        '- recommendation: A',
+        '- options: A | B',
+        '',
+        'Merge?',
+        '',
+      ].join('\n'),
+    );
+    const cfg = { ...defaultFleetConfig(), judge: { sdk: true } };
+    const order: string[] = [];
+    try {
+      const r = await runJudgePass(
+        cfg,
+        home,
+        async () => {
+          order.push('command');
+          return null;
+        },
+        async () => {
+          order.push('sdk');
+          return 'VERDICT decided ANSWER B REASON sdk says wait';
+        },
+      );
+      expect(order).toEqual(['command', 'sdk']);
+      expect(r.source).toBe('sdk');
+      expect(r.judged).toEqual(['D-0002']);
+      expect(readFileSync(join(home, 'decisions', 'open', 'D-0002.md'), 'utf8')).toMatch(/shadowAnswer: B/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('runJudgePass prefers sdk when judge.sdk and command miss', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-judge-sdk-'));
+    mkdirSync(join(home, 'decisions', 'open'), { recursive: true });
+    mkdirSync(join(home, 'memory'), { recursive: true });
+    writeFileSync(
+      join(home, 'decisions', 'open', 'D-0002.md'),
+      [
+        '# D-0002 · Merge?',
+        '',
+        '- kind: decision',
+        '- created: 2026-11-11T00:00:00.000Z',
+        '- options: A | B',
+        '',
+        'Merge?',
+        '',
+      ].join('\n'),
+    );
+    try {
+      const r = await runJudgePass(
+        { ...defaultFleetConfig(), judge: { enabled: true, sdk: true } },
+        home,
+        async () => null,
+        async () => 'VERDICT decided ANSWER A REASON sdk',
+      );
+      expect(r.source).toBe('sdk');
+      expect(readFileSync(join(home, 'decisions', 'open', 'D-0002.md'), 'utf8')).toMatch(/shadowAnswer: A/);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

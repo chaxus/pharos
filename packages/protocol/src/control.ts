@@ -255,11 +255,16 @@ export interface UsageRow {
   sessions: number;
 }
 
+/**
+ * Optional `token` on log / usage queries is the magpie-style history consent
+ * key minted by `agents history-grant` on the device. Fleet list/read/write stay
+ * ungated — different sensitivity. See notes/implemented/feature/2026-11-28-history-consent-judge-sdk.md.
+ */
 export type DeviceRequest =
-  | { k: 'log.index'; limit?: number }
+  | { k: 'log.index'; limit?: number; token?: string }
   // Transcripts run to megabytes, so they come back in byte ranges
-  | { k: 'log.read'; path: string; cursor?: number }
-  | { k: 'usage.stats'; sinceDays?: number }
+  | { k: 'log.read'; path: string; cursor?: number; token?: string }
+  | { k: 'usage.stats'; sinceDays?: number; token?: string }
   /** List text files under a fleet subdirectory (`memory`, `channels`, …). */
   | { k: 'fleet.list'; dir: string }
   /** Read one fleet file (path relative to ~/.config/agents/fleet). */
