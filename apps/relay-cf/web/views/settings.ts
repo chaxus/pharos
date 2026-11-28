@@ -8,6 +8,7 @@ import { t, type MsgKey } from '../lib/i18n.ts';
 import {
   NOTIFY_KINDS,
   QUIET_PRESETS,
+  systemTimeZone,
   type NotifyKind,
   type NotifyPrefs,
   type QuietHours,
@@ -107,6 +108,17 @@ export function settingsView(store: Store) {
                     .text(() => t(p.labelKey as MsgKey))
                     .on('click', () => patchPrefs(store, { quietHours: p.range })),
               }),
+              Div()
+                .class('field-label')
+                .text(() => t('settings.tzTitle')),
+              Div()
+                .class('hint')
+                .text(() => `${t('settings.tzHint')} (${store.notifyPrefs().tz || 'UTC'})`),
+              View('button')
+                .class('field-check')
+                .attr('type', 'button')
+                .text(() => t('settings.tzUseSystem'))
+                .on('click', () => patchPrefs(store, { tz: systemTimeZone() })),
               View('r-button')
                 .attr('type', 'primary')
                 .text(() => t('settings.enableBrowserNotify'))

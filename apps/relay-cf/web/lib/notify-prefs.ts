@@ -83,23 +83,56 @@ export function notificationFor(
   };
 }
 
+/** Resolve the browser's IANA zone; falls back to UTC when Intl is unavailable. */
+export function systemTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function loadNotifyPrefs(): NotifyPrefs {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_NOTIFY_PREFS, kinds: { ...DEFAULT_NOTIFY_PREFS.kinds } };
+    if (!raw) {
+      return {
+        ...DEFAULT_NOTIFY_PREFS,
+        kinds: { ...DEFAULT_NOTIFY_PREFS.kinds },
+        tz: systemTimeZone(),
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<NotifyPrefs>;
+    const tz = typeof parsed.tz === 'string' && parsed.tz ? parsed.tz : systemTimeZone();
     return {
       kinds: { ...DEFAULT_NOTIFY_PREFS.kinds, ...parsed.kinds },
       quietHours: parsed.quietHours === undefined ? null : parsed.quietHours,
-      tz: typeof parsed.tz === 'string' ? parsed.tz : '',
+      tz,
     };
   } catch {
-    return { ...DEFAULT_NOTIFY_PREFS, kinds: { ...DEFAULT_NOTIFY_PREFS.kinds } };
+    return {
+      ...DEFAULT_NOTIFY_PREFS,
+      kinds: { ...DEFAULT_NOTIFY_PREFS.kinds },
+      tz: systemTimeZone(),
+    };
   }
 }
 
 export function saveNotifyPrefs(prefs: NotifyPrefs): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+}
+
+/** Same quiet/kind rules as in-tab notifications — used by the Worker for Web Push. */
+export function shouldDeliverPush(
+  kind: NotifyKind,
+  prefs: Pick<NotifyPrefs, 'kinds' | 'quietHours' | 'tz'>,
+  opts?: { urgent?: boolean; now?: Date },
+): boolean {
+  if (prefs.kinds[kind] === false) return false;
+  if (inQuiet(prefs.quietHours, prefs.tz, opts?.now) && !(kind === 'decision' && opts?.urgent)) {
+    return false;
+  }
+  return true;
 }
 
 /** Browser Notification when the tab is hidden — first layer before Web Push. */

@@ -1,4 +1,5 @@
 /** Browser helpers for Web Push subscribe against /api/push/*. */
+import { loadNotifyPrefs } from './notify-prefs.ts';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -29,11 +30,12 @@ export async function subscribeWebPush(): Promise<'ok' | 'unsupported' | 'denied
       applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
     });
     const json = sub.toJSON();
+    const prefs = loadNotifyPrefs();
     const res = await fetch('/api/push/subscribe', {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(json),
+      body: JSON.stringify({ ...json, prefs }),
     });
     return res.ok ? 'ok' : 'error';
   } catch {

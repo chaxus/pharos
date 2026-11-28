@@ -31,6 +31,8 @@ export interface Profile {
   env?: Record<string, string>;
   /** Overrides the model for this session only. */
   model?: string;
+  /** Optional model names the phone may pick (secondary picker). */
+  models?: string[];
 }
 
 /** What a resolved profile contributes to the SDK call. */
@@ -43,8 +45,13 @@ export interface ProfileOptions {
 export function profileSummaries(profiles: Record<string, Profile> | undefined): {
   name: string;
   label: string;
+  models?: string[];
 }[] {
-  return Object.entries(profiles ?? {}).map(([name, p]) => ({ name, label: p.label || name }));
+  return Object.entries(profiles ?? {}).map(([name, p]) => ({
+    name,
+    label: p.label || name,
+    ...(p.models?.length ? { models: [...p.models] } : {}),
+  }));
 }
 
 /**
@@ -55,7 +62,11 @@ export function profileSummaries(profiles: Record<string, Profile> | undefined):
  * subscription instead" — or worse, the other way round — is precisely the failure nobody
  * notices until the invoice. A loud error on the phone beats a silent substitution.
  */
-export function resolveProfile(profiles: Record<string, Profile> | undefined, name: string): ProfileOptions {
+export function resolveProfile(
+  profiles: Record<string, Profile> | undefined,
+  name: string,
+  modelOverride?: string,
+): ProfileOptions {
   const profile = profiles?.[name];
   if (!profile) {
     const known = Object.keys(profiles ?? {});
@@ -64,8 +75,19 @@ export function resolveProfile(profiles: Record<string, Profile> | undefined, na
         (known.length ? `Known profiles: ${known.join(', ')}` : 'No profiles are configured on this device'),
     );
   }
+  let model = profile.model;
+  if (modelOverride != null && modelOverride !== '') {
+    const allowed = profile.models?.length ? profile.models : profile.model ? [profile.model] : [];
+    if (allowed.length && !allowed.includes(modelOverride) && modelOverride !== profile.model) {
+      throw new Error(
+        `Unknown model "${modelOverride}" for profile "${name}". ` +
+          (allowed.length ? `Known models: ${allowed.join(', ')}` : 'This profile has no models list'),
+      );
+    }
+    model = modelOverride;
+  }
   return {
     ...(profile.env ? { env: profile.env } : {}),
-    ...(profile.model ? { model: profile.model } : {}),
+    ...(model ? { model } : {}),
   };
 }

@@ -18,6 +18,13 @@ describe('inQuiet', () => {
     expect(inQuiet({ start: '22:00', end: '08:00' }, 'UTC', new Date('2026-11-11T07:00:00Z'))).toBe(true);
     expect(inQuiet({ start: '22:00', end: '08:00' }, 'UTC', new Date('2026-11-11T12:00:00Z'))).toBe(false);
   });
+
+  it('respects Asia/Shanghai vs UTC for the same instant', () => {
+    // 2026-11-11T16:30:00Z = 00:30 next day in Shanghai → inside 22:00–08:00
+    const when = new Date('2026-11-11T16:30:00Z');
+    expect(inQuiet({ start: '22:00', end: '08:00' }, 'Asia/Shanghai', when)).toBe(true);
+    expect(inQuiet({ start: '22:00', end: '08:00' }, 'UTC', when)).toBe(false);
+  });
 });
 
 const titles = { decision: 'Needs your call', approval: 'Needs approval', result: 'Result' };
