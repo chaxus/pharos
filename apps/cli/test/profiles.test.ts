@@ -57,4 +57,20 @@ describe('resolveProfile', () => {
   it('一个 profile 都没配时也报错,而不是当作"用默认"', () => {
     expect(() => resolveProfile(undefined, 'deepseek')).toThrow(/No profiles are configured/);
   });
+
+  it('models 列表上报给手机,密钥仍不出现', () => {
+    const out = profileSummaries({
+      deepseek: { ...PROFILES.deepseek, models: ['claude-sonnet-5', 'claude-haiku-4'] },
+    });
+    expect(out[0]?.models).toEqual(['claude-sonnet-5', 'claude-haiku-4']);
+    expect(JSON.stringify(out)).not.toContain('sk-secret');
+  });
+
+  it('model override 必须在 models 列表内', () => {
+    const profiles = {
+      deepseek: { ...PROFILES.deepseek, models: ['claude-sonnet-5', 'claude-haiku-4'] },
+    };
+    expect(resolveProfile(profiles, 'deepseek', 'claude-haiku-4').model).toBe('claude-haiku-4');
+    expect(() => resolveProfile(profiles, 'deepseek', 'nope')).toThrow(/Unknown model/);
+  });
 });

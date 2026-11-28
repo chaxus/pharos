@@ -49,6 +49,11 @@ export type FleetConfig = {
     args?: string[];
     /** Soft timeout for the judge command (ms). Default 45s. */
     timeoutMs?: number;
+    /**
+     * When true, try a one-shot Agent SDK `query()` (no tools) after `command`
+     * and before the heuristic. Opt-in only — default stays heuristic.
+     */
+    sdk?: boolean;
   };
   /**
    * Which device harness routines may dispatch to (`claude`, `codex`, …).

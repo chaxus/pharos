@@ -67,6 +67,9 @@ self.addEventListener('push', (e) => {
           .match(/^([A-Za-z]|\d+)/)?.[1] || opt.slice(0, 8);
       actions.push({ action: `answer:${key}`, title: String(opt).slice(0, 40) });
     }
+  } else if (data.requestId) {
+    actions.push({ action: 'perm:allow', title: 'Allow' });
+    actions.push({ action: 'perm:deny', title: 'Deny' });
   }
   e.waitUntil(
     self.registration.showNotification(title, {
@@ -94,6 +97,23 @@ self.addEventListener('notificationclick', (e) => {
             sessionId: data.sessionId,
             choiceId: data.choiceId,
             answer,
+          }),
+        });
+      } else if (
+        (action === 'perm:allow' || action === 'perm:deny') &&
+        data.requestId &&
+        data.deviceId &&
+        data.sessionId
+      ) {
+        await fetch('/api/push/answer', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            deviceId: data.deviceId,
+            sessionId: data.sessionId,
+            requestId: data.requestId,
+            allow: action === 'perm:allow',
           }),
         });
       }

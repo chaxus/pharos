@@ -11,6 +11,7 @@ import { signal } from 'ranui/builder';
 import message from 'ranui/message';
 import { t } from './lib/i18n.ts';
 import { createDeviceQueries, readTranscript } from './lib/device-query.ts';
+import { isHistoryAccessError, promptHistoryToken } from './lib/history-token.ts';
 import { transcriptToMarkdown, usageToCsv, download, exportFilename } from './lib/export.ts';
 import type { DeviceSummary, TranscriptEntry, UsageRow, WebToRelayCtl, DeviceResponse } from '@alixex/agents-protocol';
 
@@ -45,7 +46,11 @@ export function createLogsStore(send: (msg: WebToRelayCtl) => void) {
     if (!id) return null;
     setLoading(true);
     try {
-      const res = await queries.ask(id, req);
+      let res = await queries.ask(id, req);
+      // Magpie-style consent: device rejected history access → prompt, store, retry once.
+      if (res.k === 'error' && isHistoryAccessError(res.message) && promptHistoryToken()) {
+        res = await queries.ask(id, req);
+      }
       if (res.k === 'error') {
         message?.error(res.message);
         return null;
@@ -101,7 +106,14 @@ export function createLogsStore(send: (msg: WebToRelayCtl) => void) {
     if (id === null || exporting() !== null) return;
     setExporting(0);
     try {
-      const raw = await readTranscript(queries, id, entry.path, setExporting);
+      let raw: string;
+      try {
+        raw = await readTranscript(queries, id, entry.path, setExporting);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (!isHistoryAccessError(msg) || !promptHistoryToken()) throw e;
+        raw = await readTranscript(queries, id, entry.path, setExporting);
+      }
       if (format === 'jsonl') {
         await download(exportFilename(entry.title, 'jsonl'), raw, 'application/x-ndjson');
       } else {

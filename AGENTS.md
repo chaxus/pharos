@@ -264,6 +264,7 @@ relay's copy instead.
 | `agents doctor [--json]`         | 0 ready · 2 not configured           |
 | `agents fleet-init`              | 0 seeded · 2 templates missing       |
 | `agents tick` / `add` / `decide` | fleet offline · 2 if unseeded        |
+| `agents history-grant [--rotate]`| 0 minted (prints token once)         |
 | `agents install` / `uninstall`   | 0 done                               |
 | anything unrecognised            | 2 (never guessed at)                 |
 

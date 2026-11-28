@@ -118,14 +118,15 @@ export function taskView(store: Store) {
                 View('r-select')
                   .attr('trigger', 'click')
                   .attr('placeholder', () => t('task.profileDefault'))
-                  .on('change', (e) =>
-                    store.setPickedProfile((e as CustomEvent<{ value?: string }>).detail?.value ?? ''),
-                  )
+                  .on('change', (e) => {
+                    store.setPickedProfile((e as CustomEvent<{ value?: string }>).detail?.value ?? '');
+                    store.setPickedModel('');
+                  })
                   .children(
                     View('r-option')
                       .attr('value', '')
                       .text(() => t('task.profileDefault')),
-                    For<{ name: string; label: string }>({
+                    For<{ name: string; label: string; models?: string[] }>({
                       each: () => taskFor()?.profiles ?? [],
                       key: (p) => p.name,
                       render: (p) =>
@@ -134,6 +135,38 @@ export function taskView(store: Store) {
                           .text(truncate(p.label, { length: 34 })),
                     }),
                   ),
+                Show({
+                  when: () => {
+                    const name = store.pickedProfile();
+                    const p = taskFor()?.profiles.find((x) => x.name === name);
+                    return (p?.models?.length ?? 0) > 0;
+                  },
+                  children: () =>
+                    Div().children(
+                      View('label')
+                        .class('field-label')
+                        .text(() => t('task.modelLabel')),
+                      View('r-select')
+                        .attr('trigger', 'click')
+                        .attr('placeholder', () => t('task.modelDefault'))
+                        .on('change', (e) =>
+                          store.setPickedModel((e as CustomEvent<{ value?: string }>).detail?.value ?? ''),
+                        )
+                        .children(
+                          View('r-option')
+                            .attr('value', '')
+                            .text(() => t('task.modelDefault')),
+                          For<string>({
+                            each: () => taskFor()?.profiles.find((x) => x.name === store.pickedProfile())?.models ?? [],
+                            key: (m) => m,
+                            render: (m) =>
+                              View('r-option')
+                                .attr('value', m)
+                                .text(truncate(m, { length: 34 })),
+                          }),
+                        ),
+                    ),
+                }),
               ),
           }),
           View('label')

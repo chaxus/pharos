@@ -114,6 +114,8 @@ export interface AgentProfileSummary {
   name: string;
   /** Human-readable, shown in the picker. Falls back to the name. */
   label: string;
+  /** Optional model names the phone may pick for this profile (Claude host only). */
+  models?: string[];
 }
 
 /**
@@ -253,11 +255,16 @@ export interface UsageRow {
   sessions: number;
 }
 
+/**
+ * Optional `token` on log / usage queries is the magpie-style history consent
+ * key minted by `agents history-grant` on the device. Fleet list/read/write stay
+ * ungated — different sensitivity. See notes/implemented/feature/2026-11-28-history-consent-judge-sdk.md.
+ */
 export type DeviceRequest =
-  | { k: 'log.index'; limit?: number }
+  | { k: 'log.index'; limit?: number; token?: string }
   // Transcripts run to megabytes, so they come back in byte ranges
-  | { k: 'log.read'; path: string; cursor?: number }
-  | { k: 'usage.stats'; sinceDays?: number }
+  | { k: 'log.read'; path: string; cursor?: number; token?: string }
+  | { k: 'usage.stats'; sinceDays?: number; token?: string }
   /** List text files under a fleet subdirectory (`memory`, `channels`, …). */
   | { k: 'fleet.list'; dir: string }
   /** Read one fleet file (path relative to ~/.config/agents/fleet). */
@@ -308,6 +315,8 @@ export type RelayToCli =
        */
       harness: string;
       profile?: string;
+      /** Optional model override when the profile advertises `models`. */
+      model?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
     }
@@ -353,6 +362,8 @@ export type WebToRelayCtl =
        */
       harness: string;
       profile?: string;
+      /** Optional model override when the profile advertises `models`. */
+      model?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
     }
