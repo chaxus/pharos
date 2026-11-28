@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_BUDGET_LIMITS,
-  FREE,
-  TARGET,
-  shouldShed,
-  targetFor,
-  utcDay,
-} from '../src/budget.ts';
+import { DEFAULT_BUDGET_LIMITS, FREE, TARGET, shouldShed, targetFor, utcDay } from '../src/budget.ts';
 
 describe('budget TARGET', () => {
   it('keeps TARGET at one fifth of FREE (noop discipline)', () => {

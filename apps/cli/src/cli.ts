@@ -35,7 +35,8 @@ export type Command =
   | 'doctor'
   | 'tick'
   | 'add'
-  | 'decide';
+  | 'decide'
+  | 'mcp-fleet';
 
 export interface Args {
   command: Command;
@@ -58,6 +59,7 @@ const COMMANDS = new Set<Command>([
   'tick',
   'add',
   'decide',
+  'mcp-fleet',
 ]);
 
 /** Commands that consume leftover positional arguments. */
@@ -148,6 +150,7 @@ Usage:
   agents tick [--json]    Run one fleet tick + medic (offline journal / proposals).
   agents add <title…>     Create an owner task under fleet/tasks/.
   agents decide <ref> <a> Record a local decision (e.g. D-0012 A) under fleet/decisions/.
+  agents mcp-fleet        Stdio MCP server for fleet list/read/write (used by sessions).
   agents help             Show this text.
   agents version          Print the version.
 

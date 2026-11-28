@@ -19,9 +19,9 @@ Status: implemented
 
 ## 刻意未做（下一刀）
 
-- **Web Push + 通知内答题**：Worker 订阅与 `sw.js` action；本次只落到浏览器 Notification + prefs 纯函数，规则与 noop 同形，便于以后共用。
-- **Channel 主题房间 / 主会话替代 session**：仍保留 session 打开路径；主页已不再以矩阵为第一眼。
-- **记忆 / routines 可编辑页**：设置里只解释自治档位；编辑仍在设备 `fleet/`。
+- **Web Push + 通知内答题**：已在后续刀落地（见 [full surface](./2026-11-11-noop-full-surface.md) / [judge-push](./2026-11-11-noop-judge-push-bridge.md)）；本篇只定了 Notification + prefs 形状。
+- **Channel 主题房间 / 主会话替代 session**：刻意不做；Channels 仍是主题 Markdown。
+- **记忆 / routines 可编辑页**：已在 full surface 落地。
 - **巨型 NSH App 整仓**：继续 ranui builder。
 
 ## 被否决

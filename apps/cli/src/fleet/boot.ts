@@ -18,7 +18,7 @@ export type FleetRuntime = {
  * If the fleet home is seeded, start a periodic tick. `dispatch` should create
  * a local session the same way `task.new` does; return false when the socket
  * is down so the tick only journals. `applySpool` drains `agents decide` wire
- * answers written by a separate CLI process.
+ * answers written by a separate CLI process. `claimLease` carries DO CAS claims.
  */
 export function startFleetRuntime(opts: {
   dispatch: (job: {

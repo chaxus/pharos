@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { graduationAccepted, resolveProposalAnswer, type AutonomyLevel } from '@alixex/agents-fleet';
+import { graduationAccepted, isGuest, resolveProposalAnswer, type AutonomyLevel } from '@alixex/agents-fleet';
 import { FLEET_HOME, loadFleetConfig, saveFleetConfig } from './home.ts';
 import { applyProposalResolution, closeOpenDecision, writeDecisionSpool } from './proposals.ts';
 import { wireRefsForDecision } from './mirror-choice.ts';
@@ -119,10 +119,14 @@ export function decideLocal(ref: string, answer: string, home = FLEET_HOME): Dec
     if (graduationAccepted(ans, to)) {
       const cfgPath = join(home, 'config.json');
       const cfg = loadFleetConfig(cfgPath);
-      cfg.autonomy = { ...cfg.autonomy, level: to };
-      saveFleetConfig(cfg, cfgPath);
-      result.graduatedTo = to;
-      journal(home, `graduated autonomy → ${to} (via ${id})`);
+      if (isGuest(cfg)) {
+        journal(home, `guest refused graduation → ${to} (via ${id})`);
+      } else {
+        cfg.autonomy = { ...cfg.autonomy, level: to };
+        saveFleetConfig(cfg, cfgPath);
+        result.graduatedTo = to;
+        journal(home, `graduated autonomy → ${to} (via ${id})`);
+      }
     }
   }
   if (wireMeta.choiceId && wireMeta.sessionId) {
