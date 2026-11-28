@@ -92,6 +92,8 @@ switch (args.command) {
   case 'mcp-fleet':
     await runFleetMcpStdio();
     process.exit(EXIT.OK);
+  case 'history-grant':
+    process.exit((await import('./history-grant.ts')).runHistoryGrant({ rotate: args.rotate }));
   case 'install':
     installDaemon();
     process.exit(EXIT.OK);

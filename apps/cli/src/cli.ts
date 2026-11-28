@@ -36,12 +36,15 @@ export type Command =
   | 'tick'
   | 'add'
   | 'decide'
-  | 'mcp-fleet';
+  | 'mcp-fleet'
+  | 'history-grant';
 
 export interface Args {
   command: Command;
   /** Print machine-readable JSON instead of prose. */
   json: boolean;
+  /** `history-grant --rotate`: mint a new token and invalidate the old one. */
+  rotate: boolean;
   /** Positional args after the command (`add` title, `decide` ref + answer). */
   rest: string[];
 }
@@ -60,6 +63,7 @@ const COMMANDS = new Set<Command>([
   'add',
   'decide',
   'mcp-fleet',
+  'history-grant',
 ]);
 
 /** Commands that consume leftover positional arguments. */
@@ -73,10 +77,12 @@ const REST_COMMANDS = new Set<Command>(['add', 'decide']);
 export function parseArgs(argv: string[]): Args | null {
   let command: Command | null = null;
   let json = false;
+  let rotate = false;
   const rest: string[] = [];
 
   for (const arg of argv) {
     if (arg === '--json') json = true;
+    else if (arg === '--rotate') rotate = true;
     else if (arg === '--help' || arg === '-h') command = command ?? 'help';
     else if (arg === '--version' || arg === '-v') command = command ?? 'version';
     else if (!arg.startsWith('-') && command === null && COMMANDS.has(arg as Command)) {
@@ -85,7 +91,7 @@ export function parseArgs(argv: string[]): Args | null {
       rest.push(arg);
     } else return null;
   }
-  return { command: command ?? 'run', json, rest };
+  return { command: command ?? 'run', json, rotate, rest };
 }
 
 /** The version this CLI was published as, straight from its package.json. */
@@ -151,6 +157,9 @@ Usage:
   agents add <title…>     Create an owner task under fleet/tasks/.
   agents decide <ref> <a> Record a local decision (e.g. D-0012 A) under fleet/decisions/.
   agents mcp-fleet        Stdio MCP server for fleet list/read/write (used by sessions).
+  agents history-grant [--rotate]
+                          Mint a history consent token for Logs / token stats
+                          (printed once). --rotate replaces an existing token.
   agents help             Show this text.
   agents version          Print the version.
 
