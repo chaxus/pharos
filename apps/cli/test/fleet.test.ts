@@ -155,6 +155,50 @@ describe('fleet tick', () => {
     }
   });
 
+  it('claims a lease then dispatches open tasks', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'agents-fleet-open-'));
+    mkdirSync(join(home, 'tasks'), { recursive: true });
+    mkdirSync(join(home, 'journal'), { recursive: true });
+    writeFileSync(
+      join(home, 'tasks', 'T-0009.md'),
+      [
+        '# T-0009 · fix flaky test',
+        '',
+        '- status: open',
+        '- source: owner',
+        '- agent: lead',
+        '- created: 2026-01-01T00:00:00.000Z',
+        '',
+        'fix it',
+        '',
+      ].join('\n'),
+    );
+    try {
+      const claimed: string[] = [];
+      const dispatched: string[] = [];
+      const { opened } = await fleetTick({
+        home,
+        cfg: { autonomy: { level: 'assisted' }, dispatch: { harness: 'claude' } },
+        nowMs: () => 1_000_000,
+        routines: [],
+        claimLease: (id) => {
+          claimed.push(id);
+          return id === 'T-0009';
+        },
+        dispatch: (job) => {
+          dispatched.push(job.source);
+          return true;
+        },
+      });
+      expect(claimed).toEqual(['T-0009']);
+      expect(opened).toEqual(['T-0009']);
+      expect(dispatched).toEqual(['task:T-0009']);
+      expect(readFileSync(join(home, 'tasks', 'T-0009.md'), 'utf8')).toMatch(/status: active/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('medicOnce reports missing seed files and creates the directory skeleton', () => {
     const home = mkdtempSync(join(tmpdir(), 'agents-fleet-medic-'));
     try {
@@ -252,8 +296,7 @@ describe('fleet tick', () => {
       const r = await claimAndDispatchOpenTasks({
         home,
         cfg: { ...defaultFleetConfig(), dispatch: { harness: 'claude' } },
-        send: () => false,
-        claim: async (taskId) => ({ t: 'fleet.lease.res', taskId, ok: true, until: Date.now() + 60_000 }),
+        claimLease: async () => true,
         dispatch: (job) => {
           dispatched.push(job.source);
           return true;
@@ -261,7 +304,7 @@ describe('fleet tick', () => {
       });
       expect(r.claimed).toEqual(['T-0001']);
       expect(dispatched).toEqual(['task:T-0001']);
-      expect(readFileSync(join(home, 'tasks', 'T-0001.md'), 'utf8')).toMatch(/status: running/);
+      expect(readFileSync(join(home, 'tasks', 'T-0001.md'), 'utf8')).toMatch(/status: active/);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -282,8 +325,7 @@ describe('fleet tick', () => {
           host: { role: 'guest', caps: [] },
           dispatch: { harness: 'claude' },
         },
-        send: () => false,
-        claim: async (taskId) => ({ t: 'fleet.lease.res', taskId, ok: true }),
+        claimLease: async () => true,
         dispatch: () => true,
       });
       expect(r.claimed).toEqual([]);

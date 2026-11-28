@@ -101,6 +101,21 @@ You need: Node ≥ 23, pnpm, a Cloudflare account (free plan is fine — see
 [Cost](#what-this-costs)), and [Claude Code](https://claude.com/claude-code) installed and
 signed in on each machine.
 
+**Recommended: one-shot install** (Noop-style primary bootstrap)
+
+```bash
+git clone https://github.com/chaxus/agents.git && cd agents
+./install.sh
+# Or reuse a relay: AGENTS_URL=https://agents.<subdomain>.workers.dev AGENTS_KEY=… ./install.sh
+```
+
+Deploys or reuses the Worker, writes `~/.config/agents/config.json` and a durable
+`vapid.json` (Push keys → Worker secrets), runs `fleet-init`, links `agents` onto
+`~/.local/bin`, and installs a background service (launchd on macOS, systemd --user on
+Linux). Open the relay URL on your phone and paste the key once; enable Push in Settings.
+
+**Manual steps** (if you prefer to drive each piece):
+
 **1. Deploy the relay** (once, about two minutes)
 
 ```bash
@@ -137,7 +152,7 @@ To keep it running across reboots and crashes (your machine has to stay online w
 out):
 
 ```bash
-agents install   # launchd service (macOS)
+agents install   # launchd (macOS) or systemd --user (Linux)
 ```
 
 Install globally rather than through `npx` before doing that — the service points at wherever

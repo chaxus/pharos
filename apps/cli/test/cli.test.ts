@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs, helpText, statusReport, formatStatus, EXIT } from '../src/cli.ts';
-import { plistFor } from '../src/daemon.ts';
+import { plistFor, unitFor } from '../src/daemon.ts';
 
 describe('parseArgs', () => {
   it('defaults to running the agent', () => {
@@ -176,5 +176,22 @@ describe('launchd plist', () => {
     expect(plist).toContain('&amp;&amp;');
     expect(plist).toContain('2&gt;&amp;1');
     expect(plist).not.toMatch(/<string>[^<]*[^&;]&&/);
+  });
+});
+
+describe('systemd unit', () => {
+  const unit = unitFor('/opt/agents-cli', '/usr/local/bin/node', '/tmp/agents.log');
+
+  it('launches bin/agents.js via absolute node, never npx or TypeScript source', () => {
+    expect(unit).toContain('/opt/agents-cli/bin/agents.js');
+    expect(unit).toContain('/usr/local/bin/node');
+    expect(unit).not.toContain('npx');
+    expect(unit).not.toContain('src/index.ts');
+  });
+
+  it('pipes through tee and restarts on failure', () => {
+    expect(unit).toContain('tee -a "/tmp/agents.log"');
+    expect(unit).toContain('Restart=always');
+    expect(unit).toContain('WantedBy=default.target');
   });
 });
