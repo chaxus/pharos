@@ -194,6 +194,24 @@ function siteUrl(env: Env): string | null {
   return raw ? raw.replace(/\/+$/, '') : null;
 }
 
+const DEFAULT_GA_MEASUREMENT_ID = 'G-0MPS5WH1C0';
+
+/** GA4 measurement ID: explicit env var wins; defaults to the official site ID only on agents.chaxus.com. */
+function gaMeasurementId(env: Env, url: URL): string | null {
+  const raw = env.GA_MEASUREMENT_ID?.trim();
+  if (raw) return raw.toLowerCase() === 'off' ? null : raw;
+  return url.hostname === 'agents.chaxus.com' ? DEFAULT_GA_MEASUREMENT_ID : null;
+}
+
+function gaHeadHtml(id: string): string {
+  const safeId = encodeURIComponent(id);
+  return (
+    `<script async src="https://www.googletagmanager.com/gtag/js?id=${safeId}"></script>` +
+    `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}` +
+    `gtag('js',new Date());gtag('config',${JSON.stringify(id)});</script>`
+  );
+}
+
 /**
  * Serve one of the built HTML documents.
  *
@@ -202,8 +220,17 @@ function siteUrl(env: Env): string | null {
  * app.html directly, but answers `/app.html` with a *redirect* to `/app` — and
  * since the Worker runs first, that redirect comes straight back here and loops.
  */
-function page(request: Request, env: Env, url: URL, path: string): Promise<Response> {
-  return env.ASSETS.fetch(new Request(new URL(path, url).toString(), request));
+async function page(request: Request, env: Env, url: URL, path: string): Promise<Response> {
+  const res = await env.ASSETS.fetch(new Request(new URL(path, url).toString(), request));
+  const gaId = gaMeasurementId(env, url);
+  if (!gaId) return res;
+  return new HTMLRewriter()
+    .on('head', {
+      element: (el) => {
+        el.append(gaHeadHtml(gaId), { html: true });
+      },
+    })
+    .transform(res);
 }
 
 /**

@@ -57,6 +57,11 @@ export interface Env {
    */
   PUBLIC_SITE_URL?: string;
   /**
+   * Optional Google Analytics 4 measurement ID (e.g. `G-XXXXXXXXXX`). Unset by
+   * default on forks (no tracking); set to `off` to disable explicitly.
+   */
+  GA_MEASUREMENT_ID?: string;
+  /**
    * Optional Lark / Feishu webhook for sign-in notifications. Unset — the default —
    * disables them entirely. Both are secrets: `wrangler secret put`, never the repo.
    */
