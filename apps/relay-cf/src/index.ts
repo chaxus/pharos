@@ -256,10 +256,9 @@ async function landing(request: Request, env: Env, url: URL): Promise<Response> 
         el.append(`<link rel="alternate" type="text/plain" title="llms.txt" href="${site}/llms.txt">`, {
           html: true,
         });
-        el.append(
-          `<link rel="alternate" type="application/json" title="agents metadata" href="${site}/meta.json">`,
-          { html: true },
-        );
+        el.append(`<link rel="alternate" type="application/json" title="agents metadata" href="${site}/meta.json">`, {
+          html: true,
+        });
       },
     })
     .transform(res);
@@ -277,13 +276,7 @@ async function landing(request: Request, env: Env, url: URL): Promise<Response> 
 
 function robots(env: Env): Response {
   const site = siteUrl(env);
-  const allowBlock = [
-    'Allow: /',
-    'Disallow: /app',
-    'Disallow: /api/',
-    'Disallow: /p/',
-    'Disallow: /ws',
-  ];
+  const allowBlock = ['Allow: /', 'Disallow: /app', 'Disallow: /api/', 'Disallow: /p/', 'Disallow: /ws'];
   const body = site
     ? // Search and AI crawlers alike: being quotable by an assistant is worth
       // more to a developer tool than staying out of training data. Only the
