@@ -153,6 +153,7 @@ export default {
 
     if (url.pathname === '/robots.txt') return robots(env);
     if (url.pathname === '/sitemap.xml') return sitemap(env);
+    if (url.pathname === '/meta.json') return metaJson(env);
     // The console. Its assets are hashed and served from the root, so only the
     // document itself needs the rewrite.
     if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app');
@@ -242,7 +243,7 @@ async function landing(request: Request, env: Env, url: URL): Promise<Response> 
   const res = await page(request, env, url, '/');
   const site = siteUrl(env);
   if (!site) return res;
-  return new HTMLRewriter()
+  const transformed = new HTMLRewriter()
     .on('meta[name="robots"]', {
       element: (el) => {
         el.remove();
@@ -252,24 +253,59 @@ async function landing(request: Request, env: Env, url: URL): Promise<Response> 
       element: (el) => {
         el.append(`<link rel="canonical" href="${site}/">`, { html: true });
         el.append(`<meta property="og:url" content="${site}/">`, { html: true });
+        el.append(`<link rel="alternate" type="text/plain" title="llms.txt" href="${site}/llms.txt">`, {
+          html: true,
+        });
+        el.append(
+          `<link rel="alternate" type="application/json" title="agents metadata" href="${site}/meta.json">`,
+          { html: true },
+        );
       },
     })
     .transform(res);
+  const headers = new Headers(transformed.headers);
+  headers.set(
+    'link',
+    '</llms.txt>; rel="alternate"; type="text/plain", </meta.json>; rel="alternate"; type="application/json"',
+  );
+  return new Response(transformed.body, {
+    status: transformed.status,
+    statusText: transformed.statusText,
+    headers,
+  });
 }
 
 function robots(env: Env): Response {
   const site = siteUrl(env);
+  const allowBlock = [
+    'Allow: /',
+    'Disallow: /app',
+    'Disallow: /api/',
+    'Disallow: /p/',
+    'Disallow: /ws',
+  ];
   const body = site
     ? // Search and AI crawlers alike: being quotable by an assistant is worth
       // more to a developer tool than staying out of training data. Only the
       // authenticated surfaces are closed off.
       [
         'User-agent: *',
-        'Allow: /',
-        'Disallow: /app',
-        'Disallow: /api/',
-        'Disallow: /p/',
-        'Disallow: /ws',
+        ...allowBlock,
+        '',
+        'User-agent: OAI-SearchBot',
+        ...allowBlock,
+        '',
+        'User-agent: GPTBot',
+        ...allowBlock,
+        '',
+        'User-agent: ClaudeBot',
+        ...allowBlock,
+        '',
+        'User-agent: PerplexityBot',
+        ...allowBlock,
+        '',
+        'User-agent: Google-Extended',
+        ...allowBlock,
         '',
         `Sitemap: ${site}/sitemap.xml`,
         '',
@@ -294,6 +330,39 @@ function sitemap(env: Env): Response {
     `  <url><loc>${site}/</loc></url>\n` +
     '</urlset>\n';
   return new Response(body, { headers: { 'content-type': 'application/xml; charset=utf-8' } });
+}
+
+/** Machine-readable manifest for agents and directories; public deployments only. */
+function metaJson(env: Env): Response {
+  const site = siteUrl(env);
+  if (!site) return new Response('not found', { status: 404 });
+  const payload = {
+    schema: `${site}/meta.json`,
+    name: 'agents',
+    tagline: 'Run coding agents on your own machines, from your phone',
+    description:
+      'Self-hosted open-source console for coding agents running on your own computers: watch sessions, approve tool calls, dispatch tasks, and proxy local dev servers with no VPN or public IP.',
+    url: `${site}/`,
+    repository: 'https://github.com/chaxus/agents',
+    license: 'MIT',
+    author: {
+      name: 'chaxus',
+      url: 'https://chaxus.com/',
+      github: 'https://github.com/chaxus',
+    },
+    links: {
+      llms: `${site}/llms.txt`,
+      sitemap: `${site}/sitemap.xml`,
+      manifest: `${site}/manifest.webmanifest`,
+    },
+  };
+  return new Response(`${JSON.stringify(payload, null, 2)}\n`, {
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'public, max-age=3600',
+      'access-control-allow-origin': '*',
+    },
+  });
 }
 
 async function login(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
