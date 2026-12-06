@@ -136,15 +136,21 @@ function cookieValue(request: Request, name: string): string | null {
   return m ? decodeURIComponent(m[1]!) : null;
 }
 
+function bearerValue(request: Request): string | null {
+  const auth = request.headers.get('Authorization');
+  if (!auth) return null;
+  const m = auth.match(/^Bearer\s+(\S+)$/i);
+  return m ? m[1]! : null;
+}
+
 /**
  * The signed-in user, or null. The only way the Worker learns who is asking.
  *
  * Checks the owner cookie first: it is host-only and cheaper to verify (HMAC vs Ed25519), and
- * a deployment with AUTH_PUBLIC_KEY unset never has a shared cookie to find anyway. A browser
- * could in principle carry both (owner login on one tab, GitHub sign-in on another, same
- * profile) — owner wins arbitrarily in that case, which is fine: neither session can act as
- * the other, so nothing is gained or lost by the order beyond which one a rare double-login
- * happens to hit.
+ * a deployment with AUTH_PUBLIC_KEY unset never has a shared cookie to find anyway. Native
+ * multi-platform clients (nsh on iOS/Android/desktop) cannot rely on browser cookie jars across
+ * WebSocket handshakes, so `Authorization: Bearer <v1.session>` is accepted through the exact
+ * same signed-session verifiers — never raw AGENTS_KEY.
  */
 export async function currentUser(
   request: Request,
@@ -157,7 +163,16 @@ export async function currentUser(
   }
   if (env.AUTH_PUBLIC_KEY) {
     const shared = cookieValue(request, SHARED_COOKIE);
-    if (shared) return readSharedSession(env.AUTH_PUBLIC_KEY, shared);
+    if (shared) {
+      const userId = await readSharedSession(env.AUTH_PUBLIC_KEY, shared);
+      if (userId) return userId;
+    }
+  }
+  const bearer = bearerValue(request);
+  if (bearer) {
+    const userId = await readSession(env.AGENTS_KEY, bearer);
+    if (userId) return userId;
+    if (env.AUTH_PUBLIC_KEY) return readSharedSession(env.AUTH_PUBLIC_KEY, bearer);
   }
   return null;
 }

@@ -1,0 +1,203 @@
+/**
+ * HTTP client helpers for Pharos Relay account, SSO config, device pairing,
+ * and built-in sub-account management APIs.
+ *
+ * Works across both Web (HttpOnly cookie via `credentials: 'include'`) and
+ * native nsh targets (`Authorization: Bearer <v1.session>`).
+ */
+
+export interface RelayAuthConfig {
+  githubAuthUrl: string | null;
+  googleAuthUrl: string | null;
+}
+
+export interface MeInfo {
+  userId: string;
+  isOwner: boolean;
+}
+
+export interface PairedDeviceInfo {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastSeen: number | null;
+}
+
+export interface PairingCodeInfo {
+  userCode: string;
+  deviceName: string;
+  originIp: string | null;
+  status: 'pending' | 'approved' | 'denied' | 'claimed';
+  expiresAt: number;
+}
+
+export interface SubAccountInfo {
+  id: string;
+  userId: string;
+  handle: string;
+  createdAt: number;
+  deviceCount: number;
+}
+
+export interface CreatedSubAccountInfo extends SubAccountInfo {
+  key: string;
+}
+
+function cleanOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+export interface BrowserLocation {
+  origin?: string;
+  hostname?: string;
+  port?: string;
+  href?: string;
+}
+
+export function browserLocation(): BrowserLocation | null {
+  const loc = (globalThis as { location?: BrowserLocation }).location;
+  return loc && typeof loc === 'object' ? loc : null;
+}
+
+/**
+ * Default relay origin:
+ * - On deployed Web (same-origin HTTPS or non-dev port), use `location.origin`
+ *   so zero configuration is required.
+ * - On local `nsh run --target web` dev server (`:8790`) or native targets, fall
+ *   back to `http://127.0.0.1:8787`.
+ */
+export function defaultRelayOrigin(loc?: BrowserLocation | null): string {
+  const source = loc !== undefined ? loc : browserLocation();
+  const origin = source?.origin;
+  if (origin && /^https?:\/\//.test(origin)) {
+    const isLocalDevWeb =
+      (source?.hostname === '127.0.0.1' || source?.hostname === 'localhost') && source?.port === '8790';
+    if (!isLocalDevWeb) return cleanOrigin(origin);
+  }
+  return 'http://127.0.0.1:8787';
+}
+
+export function authHeaders(sessionToken: string, extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
+  return headers;
+}
+
+export async function fetchRelayConfig(origin: string): Promise<RelayAuthConfig> {
+  try {
+    const res = await fetch(`${cleanOrigin(origin)}/api/config`);
+    if (!res.ok) return { githubAuthUrl: null, googleAuthUrl: null };
+    const data = (await res.json()) as Partial<RelayAuthConfig>;
+    return {
+      githubAuthUrl: typeof data.githubAuthUrl === 'string' ? data.githubAuthUrl : null,
+      googleAuthUrl: typeof data.googleAuthUrl === 'string' ? data.googleAuthUrl : null,
+    };
+  } catch {
+    return { githubAuthUrl: null, googleAuthUrl: null };
+  }
+}
+
+export async function fetchMeInfo(origin: string, sessionToken = ''): Promise<MeInfo | null> {
+  try {
+    const res = await fetch(`${cleanOrigin(origin)}/api/me?info=1`, {
+      credentials: 'include',
+      headers: authHeaders(sessionToken),
+    });
+    if (res.status === 200) {
+      const data = (await res.json()) as Partial<MeInfo>;
+      if (typeof data.userId === 'string') {
+        return { userId: data.userId, isOwner: data.isOwner === true };
+      }
+    }
+    if (res.status === 204) return { userId: 'owner', isOwner: true };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function listPairedDevices(origin: string, sessionToken: string): Promise<PairedDeviceInfo[]> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/devices`, {
+    credentials: 'include',
+    headers: authHeaders(sessionToken),
+  });
+  if (!res.ok) throw new Error(`Failed to load devices (${res.status})`);
+  const data = (await res.json()) as { devices?: PairedDeviceInfo[] };
+  return data.devices ?? [];
+}
+
+export async function revokePairedDevice(origin: string, sessionToken: string, deviceId: string): Promise<void> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/devices/${encodeURIComponent(deviceId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(sessionToken),
+  });
+  if (!res.ok) throw new Error(`Failed to revoke device (${res.status})`);
+}
+
+export async function lookupPairingCode(origin: string, sessionToken: string, code: string): Promise<PairingCodeInfo> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/pairing?code=${encodeURIComponent(code.trim())}`, {
+    credentials: 'include',
+    headers: authHeaders(sessionToken),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(err?.error || `Pairing code lookup failed (${res.status})`);
+  }
+  return (await res.json()) as PairingCodeInfo;
+}
+
+export async function decidePairingCode(
+  origin: string,
+  sessionToken: string,
+  code: string,
+  approve: boolean,
+): Promise<void> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/pairing/decide`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(sessionToken, { 'content-type': 'application/json' }),
+    body: JSON.stringify({ code: code.trim(), approve }),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(err?.error || `Pairing decision failed (${res.status})`);
+  }
+}
+
+export async function listSubAccounts(origin: string, sessionToken: string): Promise<SubAccountInfo[]> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/accounts`, {
+    credentials: 'include',
+    headers: authHeaders(sessionToken),
+  });
+  if (!res.ok) throw new Error(`Failed to load sub-accounts (${res.status})`);
+  const data = (await res.json()) as { accounts?: SubAccountInfo[] };
+  return data.accounts ?? [];
+}
+
+export async function createSubAccountApi(
+  origin: string,
+  sessionToken: string,
+  handle: string,
+): Promise<CreatedSubAccountInfo> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/accounts`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(sessionToken, { 'content-type': 'application/json' }),
+    body: JSON.stringify({ handle: handle.trim() }),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(err?.error || `Failed to create sub-account (${res.status})`);
+  }
+  return (await res.json()) as CreatedSubAccountInfo;
+}
+
+export async function deleteSubAccountApi(origin: string, sessionToken: string, userId: string): Promise<void> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/accounts/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: authHeaders(sessionToken),
+  });
+  if (!res.ok) throw new Error(`Failed to delete sub-account (${res.status})`);
+}

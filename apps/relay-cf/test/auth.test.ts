@@ -352,3 +352,44 @@ describe('共享身份服务的 session(GitHub 登录,§2026-08-09 设计)', () 
     });
   });
 });
+
+describe('Bearer session auth (native multi-platform clients)', () => {
+  it('POST /api/login with token:true returns a signed v1 session without leaking AGENTS_KEY', async () => {
+    const r = await SELF.fetch(`${ORIGIN}/api/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ key: KEY, token: true }),
+    });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    expect(r.headers.get('set-cookie')).toContain('HttpOnly');
+    const body = (await r.json()) as { session: string };
+    expect(body.session.startsWith('v1.')).toBe(true);
+    expect(body.session).not.toContain(KEY);
+
+    const me = await SELF.fetch(`${ORIGIN}/api/me`, {
+      headers: { Authorization: `Bearer ${body.session}` },
+    });
+    expect(me.status).toBe(204);
+
+    const wsRes = await SELF.fetch(`${ORIGIN}/ws?role=web`, {
+      headers: { Upgrade: 'websocket', Authorization: `Bearer ${body.session}` },
+    });
+    expect(wsRes.status).toBe(101);
+    wsRes.webSocket!.accept();
+    wsRes.webSocket!.close();
+  });
+
+  it('rejects raw AGENTS_KEY and forged values in Authorization Bearer', async () => {
+    for (const bad of [KEY, 'v1.abc.def', 'not-a-session']) {
+      const me = await SELF.fetch(`${ORIGIN}/api/me`, {
+        headers: { Authorization: `Bearer ${bad}` },
+      });
+      expect(me.status).toBe(401);
+      const wsRes = await SELF.fetch(`${ORIGIN}/ws?role=web`, {
+        headers: { Upgrade: 'websocket', Authorization: `Bearer ${bad}` },
+      });
+      expect(wsRes.status).toBe(401);
+    }
+  });
+});

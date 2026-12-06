@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BASELINE = join(ROOT, 'scripts/file-size-baseline.json');
 const LIMIT = 500;
-const SKIP = new Set(['node_modules', '.git', 'dist', 'public', 'target', '.wrangler', 'test']);
+const SKIP = new Set(['node_modules', '.git', 'dist', 'public', 'target', '.wrangler', '.nsh', 'test']);
 const write = process.argv.includes('--write');
 
 const baseline = (() => {
@@ -46,7 +46,7 @@ function walk(dir) {
       walk(full);
       continue;
     }
-    if (!/\.(ts|tsx|mjs|js)$/.test(entry) || entry.endsWith('.test.ts')) continue;
+    if (!/\.(ts|tsx|mjs|js)$/.test(entry) || entry.endsWith('.test.ts') || entry.endsWith('.test.tsx')) continue;
     const lines = readFileSync(full, 'utf8').split('\n').length;
     if (lines > LIMIT) over[relative(ROOT, full)] = lines;
   }

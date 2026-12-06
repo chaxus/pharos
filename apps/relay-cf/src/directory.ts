@@ -58,6 +58,19 @@ export interface PairingView {
   expiresAt: number;
 }
 
+export interface SubAccountSummary {
+  id: string;
+  userId: string;
+  handle: string;
+  createdAt: number;
+  deviceCount: number;
+}
+
+export interface AccountKeyIdentity {
+  userId: string;
+  handle: string;
+}
+
 /** Result of exchanging a device code, or why it failed. */
 export type ClaimResult =
   | { ok: true; deviceId: string; token: string; userId: string }
@@ -96,6 +109,15 @@ export class Directory extends DurableObject {
           expires_at INTEGER NOT NULL,
           created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS account_keys (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          handle TEXT NOT NULL,
+          key_hash TEXT NOT NULL UNIQUE,
+          created_at INTEGER NOT NULL,
+          revoked_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS account_keys_by_user ON account_keys(user_id);
       `);
     });
   }
@@ -142,8 +164,73 @@ export class Directory extends DurableObject {
    */
   async deleteUser(id: string): Promise<void> {
     const sql = this.ctx.storage.sql;
+    sql.exec(`UPDATE account_keys SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`, Date.now(), id);
     sql.exec(`DELETE FROM devices WHERE user_id = ?`, id);
     sql.exec(`DELETE FROM users WHERE id = ?`, id);
+  }
+
+  // ── Built-in sub-accounts (key-authenticated, no external SSO required) ─
+  async createAccount(
+    userId: string,
+    handle: string,
+    keyId: string,
+    keyHash: string,
+    maxUsers: number,
+  ): Promise<SubAccountSummary | null> {
+    const sql = this.ctx.storage.sql;
+    const count = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM users`).one().n;
+    if (count >= maxUsers) return null;
+    const now = Date.now();
+    sql.exec(`INSERT INTO users (id, handle, created_at) VALUES (?, ?, ?)`, userId, handle, now);
+    sql.exec(
+      `INSERT INTO account_keys (id, user_id, handle, key_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
+      keyId,
+      userId,
+      handle,
+      keyHash,
+      now,
+    );
+    return { id: keyId, userId, handle, createdAt: now, deviceCount: 0 };
+  }
+
+  async listAccounts(): Promise<SubAccountSummary[]> {
+    return this.ctx.storage.sql
+      .exec<{
+        id: string;
+        user_id: string;
+        handle: string;
+        created_at: number;
+        device_count: number;
+      }>(
+        `SELECT ak.id, ak.user_id, ak.handle, ak.created_at,
+                (SELECT COUNT(*) FROM devices d WHERE d.user_id = ak.user_id AND d.revoked_at IS NULL) AS device_count
+         FROM account_keys ak
+         INNER JOIN users u ON u.id = ak.user_id
+         WHERE ak.revoked_at IS NULL AND u.status = 'active'
+         ORDER BY ak.created_at DESC`,
+      )
+      .toArray()
+      .map((r) => ({
+        id: r.id,
+        userId: r.user_id,
+        handle: r.handle,
+        createdAt: r.created_at,
+        deviceCount: r.device_count,
+      }));
+  }
+
+  async identifyAccountKey(keyHash: string): Promise<AccountKeyIdentity | null> {
+    const rows = this.ctx.storage.sql
+      .exec<{ user_id: string; handle: string }>(
+        `SELECT ak.user_id, ak.handle
+         FROM account_keys ak
+         INNER JOIN users u ON u.id = ak.user_id
+         WHERE ak.key_hash = ? AND ak.revoked_at IS NULL AND u.status = 'active'`,
+        keyHash,
+      )
+      .toArray();
+    const r = rows[0];
+    return r ? { userId: r.user_id, handle: r.handle } : null;
   }
 
   async user(id: string): Promise<UserRow | null> {

@@ -1,6 +1,7 @@
 {
-  "name": "agents-client",
-  "id": "com.chaxus.agents.client",
+  "name": "Pharos",
+  "id": "com.chaxus.pharos",
   "version": "1.0.0",
-  "build": 1
+  "build": 1,
+  "schemes": ["pharos"]
 }

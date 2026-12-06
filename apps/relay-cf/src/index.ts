@@ -60,8 +60,11 @@ import {
   devicesList,
   deviceRevoke,
   deleteAccount,
+  accountsList,
+  accountCreate,
+  accountDelete,
 } from './api.ts';
-import { identifyDevice, upsertUser } from './accounts.ts';
+import { getUser, identifyAccountKey, identifyDevice, upsertUser } from './accounts.ts';
 import {
   OWNER,
   safeEqual,
@@ -74,121 +77,165 @@ import {
 export { Hub, Limiter, Directory, VNextEcho };
 
 const PREVIEW_RE = /^\/p\/([^/]+)\/(\d{2,5})(\/.*)?$/;
+const LOOPBACK_ORIGIN_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
+
+function loopbackCorsOrigin(request: Request, url: URL): string | null {
+  if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') return null;
+  const origin = request.headers.get('Origin');
+  return origin && LOOPBACK_ORIGIN_RE.test(origin) ? origin : null;
+}
+
+function withCors(res: Response, origin: string | null): Response {
+  if (!origin || res.status === 101) return res;
+  const headers = new Headers(res.headers);
+  headers.set('Access-Control-Allow-Origin', origin);
+  headers.set('Access-Control-Allow-Credentials', 'true');
+  headers.set('Vary', 'Origin');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (!env.AGENTS_KEY) return new Response('AGENTS_KEY is not configured', { status: 500 });
     const url = new URL(request.url);
-
-    if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
-    if (url.pathname === '/api/config') {
-      // Unauthenticated on purpose — the login page needs this before anyone has signed in,
-      // and none of these values are sensitive: a service origin and whether it's wired up
-      // are not secrets. A button that leads nowhere useful is worse than not showing one, so
-      // each provider's URL is null unless everything it needs is actually configured.
-      const identityConfigured = env.AUTH_PUBLIC_KEY && env.AUTH_SERVICE_URL;
-      const github = identityConfigured ? env.AUTH_SERVICE_URL : null;
-      const google = identityConfigured && env.GOOGLE_LOGIN_ENABLED ? env.AUTH_SERVICE_URL : null;
-      return new Response(JSON.stringify({ githubAuthUrl: github, googleAuthUrl: google }), {
-        headers: { 'content-type': 'application/json' },
+    const corsOrigin = loopbackCorsOrigin(request, url);
+    if (corsOrigin && request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': corsOrigin,
+          'Access-Control-Allow-Credentials': 'true',
+          'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+          'Access-Control-Allow-Headers': 'content-type, authorization',
+          Vary: 'Origin',
+        },
       });
     }
-    if (url.pathname === '/api/me') {
-      const userId = await currentUser(request, env);
-      if (!userId) return deny();
-      // Owner has no registration concept — it's the one identity that exists without
-      // accounts at all. A gh:<id> identity registers itself here, on its first authenticated
-      // call after signing in: this is the earliest point the Worker can react to "this is a
-      // GitHub account we've never seen", and it's cheap — every later call for the same
-      // account is a no-op update, not a fresh registration.
-      if (userId !== OWNER) {
-        // Handle is a placeholder (userId itself) until the shared session carries a real
-        // GitHub login name — see notes/implemented/feature/2026-08-09-github-login-cli-pairing.md. The cap
-        // only cares about distinct accounts, not display names, so this doesn't block it.
-        const user = await upsertUser(env, userId, userId);
-        if (!user) return new Response('this deployment is not accepting new accounts', { status: 403 });
-      }
-      return new Response(null, { status: 204 });
-    }
-
-    // Pairing. The first two carry no credential by necessity — the device has none yet.
-    if (url.pathname === '/api/device/code' && request.method === 'POST') return deviceCode(request, env, url.origin);
-    if (url.pathname === '/api/device/token' && request.method === 'POST') return deviceToken(request, env);
-
-    // Everything below needs a session.
-    if (url.pathname.startsWith('/api/pairing') || url.pathname.startsWith('/api/devices')) {
-      const user = await currentUser(request, env);
-      if (!user) return deny();
-      if (url.pathname === '/api/pairing' && request.method === 'GET') return pairingLookup(request, env, url);
-      if (url.pathname === '/api/pairing/decide' && request.method === 'POST') {
-        return pairingDecide(request, env, user);
-      }
-      if (url.pathname === '/api/devices' && request.method === 'GET') return devicesList(env, user);
-      const revoke = url.pathname.match(/^\/api\/devices\/([^/]+)$/);
-      if (revoke && request.method === 'DELETE') return deviceRevoke(env, user, revoke[1]!);
-      return new Response('not found', { status: 404 });
-    }
-
-    if (url.pathname === '/api/account' && request.method === 'DELETE') {
-      const user = await currentUser(request, env);
-      if (!user) return deny();
-      // Owner isn't a Directory account — it's the identity AGENTS_KEY proves, with no row
-      // to delete and a Hub named 'hub' that every other owner-mode feature depends on.
-      // "Delete the owner account" from a web button would either no-op confusingly or wipe
-      // the one Hub a key-only deployment actually uses; neither is what a fork's only user
-      // meant by clicking it. Real accounts don't have this ambiguity, so they're the only
-      // ones this route serves.
-      if (user === OWNER) return new Response('owner is not a deletable account', { status: 400 });
-      return deleteAccount(env, user);
-    }
-
-    // Web Push: subscribe / vapid / answer-from-notification — Hub owns the rows.
-    if (url.pathname.startsWith('/api/push')) {
-      const user = await currentUser(request, env);
-      if (!user) return deny();
-      return hub(env, user).fetch(request);
-    }
-
-    if (url.pathname === '/ws') return ws(request, env, url);
-    if (url.pathname === '/vnext/ws') return vnextWs(request, env, url);
-
-    if (url.pathname === '/robots.txt') return robots(env);
-    if (url.pathname === '/sitemap.xml') return sitemap(env);
-    if (url.pathname === '/meta.json') return metaJson(env);
-    // The console. Its assets are hashed and served from the root, so only the
-    // document itself needs the rewrite.
-    if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app');
-    // The device pairing approval screen — same document as the console (see web/app.ts,
-    // which switches on location.pathname), so it gets the console's auth gate and consent
-    // gate for free instead of a second, thinner copy of both.
-    if (url.pathname === '/link') return page(request, env, url, '/app');
-    // The landing page — except for the owner, whose bookmark and installed PWA
-    // both point at `/` and should still land in the console.
-    if (url.pathname === '/') {
-      if (await currentUser(request, env)) return Response.redirect(new URL('/app', url).toString(), 302);
-      return landing(request, env, url);
-    }
-
-    const preview = url.pathname.match(PREVIEW_RE);
-    if (preview) {
-      const user = await currentUser(request, env);
-      if (!user) return deny();
-      return tunnel(request, env, user, preview[1]!, Number(preview[2]!), (preview[3] ?? '/') + url.search);
-    }
-
-    // Absolute-path requests from a previewed page (/assets/x.js, /@vite/client…)
-    const ref = request.headers.get('Referer');
-    if (ref) {
-      const refMatch = new URL(ref).pathname.match(PREVIEW_RE);
-      if (refMatch) {
-        const user = await currentUser(request, env);
-        if (user) return tunnel(request, env, user, refMatch[1]!, Number(refMatch[2]!), url.pathname + url.search);
-      }
-    }
-
-    return env.ASSETS.fetch(request);
+    const res = await handleRequest(request, env, ctx, url);
+    return withCors(res, corsOrigin);
   },
 } satisfies ExportedHandler<Env>;
+
+async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+  if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
+  if (url.pathname === '/api/config') {
+    // Unauthenticated on purpose — the login page needs this before anyone has signed in,
+    // and none of these values are sensitive: a service origin and whether it's wired up
+    // are not secrets. A button that leads nowhere useful is worse than not showing one, so
+    // each provider's URL is null unless everything it needs is actually configured.
+    const identityConfigured = env.AUTH_PUBLIC_KEY && env.AUTH_SERVICE_URL;
+    const github = identityConfigured ? env.AUTH_SERVICE_URL : null;
+    const google = identityConfigured && env.GOOGLE_LOGIN_ENABLED ? env.AUTH_SERVICE_URL : null;
+    return new Response(JSON.stringify({ githubAuthUrl: github, googleAuthUrl: google }), {
+      headers: { 'content-type': 'application/json' },
+    });
+  }
+  if (url.pathname === '/api/me') {
+    const userId = await currentUser(request, env);
+    if (!userId) return deny();
+    if (userId.startsWith('acct:')) {
+      if (!(await getUser(env, userId))) return deny();
+    } else if (userId !== OWNER) {
+      const user = await upsertUser(env, userId, userId);
+      if (!user) return new Response('this deployment is not accepting new accounts', { status: 403 });
+    }
+    if (url.searchParams.get('info') === '1') {
+      return new Response(JSON.stringify({ userId, isOwner: userId === OWNER }), {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+    return new Response(null, { status: 204 });
+  }
+
+  // Pairing. The first two carry no credential by necessity — the device has none yet.
+  if (url.pathname === '/api/device/code' && request.method === 'POST') return deviceCode(request, env, url.origin);
+  if (url.pathname === '/api/device/token' && request.method === 'POST') return deviceToken(request, env);
+
+  // Everything below needs a session.
+  if (url.pathname.startsWith('/api/pairing') || url.pathname.startsWith('/api/devices')) {
+    const user = await currentUser(request, env);
+    if (!user) return deny();
+    if (url.pathname === '/api/pairing' && request.method === 'GET') return pairingLookup(request, env, url);
+    if (url.pathname === '/api/pairing/decide' && request.method === 'POST') {
+      return pairingDecide(request, env, user);
+    }
+    if (url.pathname === '/api/devices' && request.method === 'GET') return devicesList(env, user);
+    const revoke = url.pathname.match(/^\/api\/devices\/([^/]+)$/);
+    if (revoke && request.method === 'DELETE') return deviceRevoke(env, user, revoke[1]!);
+    return new Response('not found', { status: 404 });
+  }
+
+  if (url.pathname === '/api/accounts' || url.pathname.startsWith('/api/accounts/')) {
+    const user = await currentUser(request, env);
+    if (!user) return deny();
+    if (user !== OWNER) return new Response('owner only', { status: 403 });
+    if (url.pathname === '/api/accounts' && request.method === 'GET') return accountsList(env);
+    if (url.pathname === '/api/accounts' && request.method === 'POST') return accountCreate(request, env);
+    const del = url.pathname.match(/^\/api\/accounts\/([^/]+)$/);
+    if (del && request.method === 'DELETE') return accountDelete(env, decodeURIComponent(del[1]!));
+    return new Response('not found', { status: 404 });
+  }
+
+  if (url.pathname === '/api/account' && request.method === 'DELETE') {
+    const user = await currentUser(request, env);
+    if (!user) return deny();
+    // Owner isn't a Directory account — it's the identity AGENTS_KEY proves, with no row
+    // to delete and a Hub named 'hub' that every other owner-mode feature depends on.
+    // "Delete the owner account" from a web button would either no-op confusingly or wipe
+    // the one Hub a key-only deployment actually uses; neither is what a fork's only user
+    // meant by clicking it. Real accounts don't have this ambiguity, so they're the only
+    // ones this route serves.
+    if (user === OWNER) return new Response('owner is not a deletable account', { status: 400 });
+    return deleteAccount(env, user);
+  }
+
+  // Web Push: subscribe / vapid / answer-from-notification — Hub owns the rows.
+  if (url.pathname.startsWith('/api/push')) {
+    const user = await currentUser(request, env);
+    if (!user) return deny();
+    return hub(env, user).fetch(request);
+  }
+
+  if (url.pathname === '/ws') return ws(request, env, url);
+  if (url.pathname === '/vnext/ws') return vnextWs(request, env, url);
+
+  if (url.pathname === '/robots.txt') return robots(env);
+  if (url.pathname === '/sitemap.xml') return sitemap(env);
+  if (url.pathname === '/meta.json') return metaJson(env);
+  // The console. Its assets are hashed and served from the root, so only the
+  // document itself needs the rewrite.
+  if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app');
+  // The device pairing approval screen — same document as the console (see web/app.ts,
+  // which switches on location.pathname), so it gets the console's auth gate and consent
+  // gate for free instead of a second, thinner copy of both.
+  if (url.pathname === '/link') return page(request, env, url, '/app');
+  // The landing page — except for the owner, whose bookmark and installed PWA
+  // both point at `/` and should still land in the console.
+  if (url.pathname === '/') {
+    if (await currentUser(request, env)) return Response.redirect(new URL('/app', url).toString(), 302);
+    return landing(request, env, url);
+  }
+
+  const preview = url.pathname.match(PREVIEW_RE);
+  if (preview) {
+    const user = await currentUser(request, env);
+    if (!user) return deny();
+    return tunnel(request, env, user, preview[1]!, Number(preview[2]!), (preview[3] ?? '/') + url.search);
+  }
+
+  // Absolute-path requests from a previewed page (/assets/x.js, /@vite/client…)
+  const ref = request.headers.get('Referer');
+  if (ref) {
+    const refMatch = new URL(ref).pathname.match(PREVIEW_RE);
+    if (refMatch) {
+      const user = await currentUser(request, env);
+      if (user) return tunnel(request, env, user, refMatch[1]!, Number(refMatch[2]!), url.pathname + url.search);
+    }
+  }
+
+  return env.ASSETS.fetch(request);
+}
 
 const DEFAULT_GA_MEASUREMENT_ID = 'G-XXXXXXXXXX';
 
@@ -269,29 +316,32 @@ async function landing(request: Request, env: Env, url: URL): Promise<Response> 
   });
 }
 
+async function resolveAccessKey(env: Env, key: string): Promise<string | null> {
+  if (safeEqual(key, env.AGENTS_KEY)) return OWNER;
+  const acct = await identifyAccountKey(env, key);
+  return acct ? acct.userId : null;
+}
+
 async function login(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { key?: string } | null;
-  // A correct key always gets in. Rate limiting must not lock the owner out:
-  // the first version checked the limit first and locked me out for ten minutes.
-  if (!body?.key || !safeEqual(body.key, env.AGENTS_KEY)) {
-    // One round trip, not two: this path is unauthenticated, so it is the one a flood
-    // would target, and it should not cost more than it has to. Past the threshold,
-    // answer 429 so automated guessing backs off.
+  const body = (await request.json().catch(() => null)) as { key?: string; token?: boolean } | null;
+  const userId = body?.key ? await resolveAccessKey(env, body.key) : null;
+  if (!userId) {
     const outcome = await limiter(env, request).note();
-    // Only the moment the limit is crossed is worth a message. Alerting on every attempt
-    // past it would turn an unauthenticated endpoint into a chat-flooding amplifier.
     if (outcome === 'justBlocked') ctx.waitUntil(notifyBlocked(env, request));
     if (outcome !== 'ok') return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
     return deny();
   }
-  // waitUntil, not await: the webhook is a side channel and must not sit between the
-  // user and their session, nor fail the sign-in when Lark is having a bad day.
   ctx.waitUntil(notifySignIn(env, request));
   const secure = new URL(request.url).protocol === 'https:';
-  // The browser gets a signed session, never the key itself — see auth.ts.
+  const session = await mintSession(env.AGENTS_KEY, userId);
   const headers = new Headers();
-  headers.append('Set-Cookie', sessionCookie(await mintSession(env.AGENTS_KEY, OWNER), secure));
+  headers.append('Set-Cookie', sessionCookie(session, secure));
   if (hasLegacyCookie(request)) headers.append('Set-Cookie', clearLegacyCookie(secure));
+  if (body?.token === true) {
+    headers.set('content-type', 'application/json');
+    headers.set('cache-control', 'no-store');
+    return new Response(JSON.stringify({ session, userId, isOwner: userId === OWNER }), { status: 200, headers });
+  }
   return new Response(null, { status: 204, headers });
 }
 
@@ -328,17 +378,18 @@ async function ws(request: Request, env: Env, url: URL): Promise<Response> {
       headers.set('x-agents-name', url.searchParams.get('name') || device.name);
       userId = device.userId;
     } else {
-      // Shared-key device, as before. The id is self-reported and stays that way: there is
-      // no record to derive it from. Safe only because with one shared key there is exactly
-      // one tenant, so the only machine it could impersonate is your own.
-      if (!safeEqual(request.headers.get('x-agents-key') ?? '', env.AGENTS_KEY)) return deny();
+      const rawKey = request.headers.get('x-agents-key') ?? '';
+      const resolved = rawKey ? await resolveAccessKey(env, rawKey) : null;
+      if (!resolved) return deny();
       headers.set('x-agents-device', url.searchParams.get('device') ?? 'unknown');
       headers.set('x-agents-name', url.searchParams.get('name') ?? '');
-      userId = OWNER;
+      userId = resolved;
     }
   } else {
     const user = await currentUser(request, env);
     if (!user) return deny();
+    if (user.startsWith('acct:') && !(await getUser(env, user))) return deny();
+    headers.delete('authorization');
     headers.set('x-agents-role', 'web');
     userId = user;
   }
@@ -355,8 +406,8 @@ async function tunnel(
 ): Promise<Response> {
   const headers: Record<string, string> = {};
   for (const [k, v] of request.headers) {
-    // Host and Cookie are not forwarded: the target is a local dev server
-    if (!/^(host|cookie|cf-|x-forwarded-)/i.test(k)) headers[k] = v;
+    // Host, Cookie and Authorization are not forwarded: the target is a local dev server
+    if (!/^(host|cookie|authorization|cf-|x-forwarded-)/i.test(k)) headers[k] = v;
   }
   let bodyB64: string | undefined;
   if (request.method !== 'GET' && request.method !== 'HEAD') {

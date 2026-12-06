@@ -270,9 +270,15 @@ export type DeviceRequest =
   /** Read one fleet file (path relative to ~/.config/agents/fleet). */
   | { k: 'fleet.read'; path: string }
   /** Write one fleet file (same path rules as read). */
-  | { k: 'fleet.write'; path: string; content: string };
+  | { k: 'fleet.write'; path: string; content: string }
+  /** List files inside an allowed workspace directory (for desktop sidebar & `@` completion). */
+  | { k: 'fs.list'; root: string; rel?: string }
+  /** Read a text file inside an allowed workspace or spill directory (truncated to a safe cap). */
+  | { k: 'fs.read'; path: string; maxBytes?: number };
 
 export type FleetListEntry = { path: string; bytes: number; updatedAt: number };
+
+export type FsEntry = { name: string; path: string; isDir: boolean; bytes: number };
 
 export type DeviceResponse =
   | { k: 'log.index'; entries: TranscriptEntry[] }
@@ -282,6 +288,8 @@ export type DeviceResponse =
   | { k: 'fleet.list'; entries: FleetListEntry[] }
   | { k: 'fleet.read'; path: string; content: string }
   | { k: 'fleet.write'; path: string; bytes: number }
+  | { k: 'fs.list'; root: string; rel: string; entries: FsEntry[] }
+  | { k: 'fs.read'; path: string; content: string; truncated: boolean; bytes: number }
   | { k: 'error'; message: string };
 
 // ── Device CLI → relay ──────────────────────────────────────────────────────

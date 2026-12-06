@@ -52,7 +52,10 @@ export function writeConfigFile(path: string, value: unknown): void {
 /** Apply the environment overrides in place. Shared with `agents login`, which needs only the URL. */
 export function applyEnvOverrides(cfg: Partial<Config>): Partial<Config> {
   if (process.env.AGENTS_URL) cfg.url = process.env.AGENTS_URL;
-  if (process.env.AGENTS_KEY) cfg.key = process.env.AGENTS_KEY;
+  if (process.env.AGENTS_KEY) {
+    cfg.key = process.env.AGENTS_KEY;
+    if (!process.env.AGENTS_TOKEN) delete cfg.deviceToken;
+  }
   if (process.env.AGENTS_TOKEN) cfg.deviceToken = process.env.AGENTS_TOKEN;
   return cfg;
 }

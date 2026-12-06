@@ -1,0 +1,167 @@
+name: Release Clients (6 Platforms)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: curl -fsSL https://nsh.dev/install.sh | sh
+      - name: Check & test
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          nsh check apps/client-nsh
+          nsh test apps/client-nsh
+      - name: Package Web
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          nsh package --target web --icon apps/client-nsh/assets/icon.png -o dist-web apps/client-nsh
+          (cd dist-web && zip -r ../pharos-web.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-web
+          path: pharos-web.zip
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: curl -fsSL https://nsh.dev/install.sh | sh
+      - name: Package Linux
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          nsh package --target linux --icon apps/client-nsh/assets/icon.png -o dist-linux apps/client-nsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-linux
+          path: dist-linux/*.tar.gz
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: curl -fsSL https://nsh.dev/install.sh | sh
+      - name: Package Android APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > release.keystore
+            nsh package --target android \
+              --icon apps/client-nsh/assets/icon.png \
+              --keystore release.keystore \
+              --key-alias "$ANDROID_KEY_ALIAS" \
+              -o dist-android apps/client-nsh
+            rm -f release.keystore
+          else
+            nsh package --target android \
+              --icon apps/client-nsh/assets/icon.png \
+              -o dist-android apps/client-nsh
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-android
+          path: dist-android/*.apk
+
+  macos-ios:
+    name: macOS & iOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: curl -fsSL https://nsh.dev/install.sh | sh
+      - name: Package macOS
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          nsh package --target macos --icon apps/client-nsh/assets/icon.png -o dist-macos apps/client-nsh
+          (cd dist-macos && zip -r ../pharos-macos.zip Pharos.app)
+      - name: Package iOS (signed .ipa when secrets configured, else Simulator .app)
+        env:
+          APPLE_CERT_P12_B64: ${{ secrets.APPLE_CERT_P12_B64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_B64 }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          if [ -n "$APPLE_CERT_P12_B64" ] && [ -n "$APPLE_SIGN_IDENTITY" ] && [ -n "$APPLE_PROVISIONING_PROFILE_B64" ]; then
+            echo "$APPLE_CERT_P12_B64" | base64 -d > cert.p12
+            echo "$APPLE_PROVISIONING_PROFILE_B64" | base64 -d > profile.mobileprovision
+            security create-keychain -p build build.keychain
+            security default-keychain -s build.keychain
+            security unlock-keychain -p build build.keychain
+            security import cert.p12 -k build.keychain -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k build build.keychain
+            nsh package --target ios \
+              --icon apps/client-nsh/assets/icon.png \
+              --sign "$APPLE_SIGN_IDENTITY" \
+              --profile profile.mobileprovision \
+              -o dist-ios apps/client-nsh
+            cp dist-ios/*.ipa pharos-ios.ipa
+            rm -f cert.p12 profile.mobileprovision
+          else
+            nsh package --target ios-simulator --icon apps/client-nsh/assets/icon.png -o dist-ios apps/client-nsh
+            (cd dist-ios && zip -r ../pharos-ios-simulator.zip Pharos.app)
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-macos
+          path: pharos-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-ios
+          path: |
+            pharos-ios.ipa
+            pharos-ios-simulator.zip
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        shell: pwsh
+        run: irm https://nsh.dev/install.ps1 | iex
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          $env:PATH = "$HOME\.local\bin;$HOME\.nsh\bin;$env:PATH"
+          nsh package --target windows --icon apps/client-nsh/assets/icon.png -o dist-windows apps/client-nsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pharos-windows
+          path: dist-windows/*.zip
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, linux, android, macos-ios, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-artifacts/* \
+            --title "Pharos ${GITHUB_REF_NAME}" \
+            --generate-notes

@@ -6,7 +6,7 @@
  * behind it is a Durable Object today (see directory.ts) and could become D1 without any
  * caller noticing.
  */
-import type { Directory, ClaimResult, DeviceRow, PairingView } from './directory.ts';
+import type { Directory, ClaimResult, DeviceRow, PairingView, SubAccountSummary } from './directory.ts';
 import { secureRandomString } from 'ranuts/utils';
 
 /**
@@ -21,6 +21,8 @@ const USER_CODE_LEN = 8;
 
 /** Greppable by secret scanners, and obvious in a config file. */
 const TOKEN_PREFIX = 'agt_';
+/** Built-in sub-account access key prefix (distinct from device tokens & owner key). */
+export const ACCOUNT_KEY_PREFIX = 'phk_';
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace<Directory>;
@@ -54,6 +56,10 @@ export function newDeviceToken(): string {
   return TOKEN_PREFIX + secureRandomString(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
 }
 
+export function newAccountKey(): string {
+  return ACCOUNT_KEY_PREFIX + secureRandomString(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+}
+
 /** Only hashes are stored. Random 43-char secrets need no KDF — there is nothing to guess. */
 export async function hash(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
@@ -78,6 +84,30 @@ export function getUser(env: Env, id: string) {
 /** Directory half of account deletion. The Hub half (session/event storage) is a separate RPC — see index.ts. */
 export function deleteUser(env: Env, id: string) {
   return directory(env).deleteUser(id);
+}
+
+// ── Built-in sub-accounts (no external SSO required) ────────────────────
+export interface CreatedSubAccount extends SubAccountSummary {
+  key: string;
+}
+
+export async function createSubAccount(env: Env, handle: string): Promise<CreatedSubAccount | null> {
+  const maxUsers = Number(env.MAX_USERS ?? DEFAULT_MAX_USERS);
+  const cap = Number.isFinite(maxUsers) && maxUsers > 0 ? maxUsers : DEFAULT_MAX_USERS;
+  const userId = `acct:${crypto.randomUUID()}`;
+  const keyId = crypto.randomUUID();
+  const key = newAccountKey();
+  const created = await directory(env).createAccount(userId, handle.slice(0, 60), keyId, await hash(key), cap);
+  return created ? { ...created, key } : null;
+}
+
+export function listSubAccounts(env: Env): Promise<SubAccountSummary[]> {
+  return directory(env).listAccounts();
+}
+
+export async function identifyAccountKey(env: Env, key: string) {
+  if (!key.startsWith(ACCOUNT_KEY_PREFIX)) return null;
+  return directory(env).identifyAccountKey(await hash(key));
 }
 
 // ── Devices ─────────────────────────────────────────────────────────────

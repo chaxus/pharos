@@ -34,6 +34,8 @@ import {
   listDevices,
   revokeDevice,
   deleteUser,
+  createSubAccount,
+  listSubAccounts,
 } from './accounts.ts';
 
 /** Shard prefix, kept apart from login so a device poll cannot lock out sign-in. */
@@ -170,4 +172,34 @@ export async function devicesList(env: Env, userId: string): Promise<Response> {
 export async function deviceRevoke(env: Env, userId: string, deviceId: string): Promise<Response> {
   const ok = await revokeDevice(env, userId, deviceId);
   return ok ? json({ status: 'ok' }) : json({ error: 'no such device' }, 404);
+}
+
+/** `GET /api/accounts` — Owner-only list of built-in sub-accounts (never returns keys). */
+export async function accountsList(env: Env): Promise<Response> {
+  const accounts = await listSubAccounts(env);
+  return new Response(JSON.stringify({ accounts }), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+/** `POST /api/accounts` — Owner-only sub-account creation; returns plaintext `phk_...` key once. */
+export async function accountCreate(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { handle?: string } | null;
+  const handle = (body?.handle ?? '').trim();
+  if (!handle) return json({ error: 'handle is required' }, 400);
+  const created = await createSubAccount(env, handle);
+  if (!created) return json({ error: 'this deployment is not accepting new accounts' }, 403);
+  return new Response(JSON.stringify(created), {
+    status: 201,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+/** `DELETE /api/accounts/:userId` — Owner-only revocation + wipe of a built-in sub-account. */
+export async function accountDelete(env: Env, userId: string): Promise<Response> {
+  if (!userId.startsWith('acct:')) return json({ error: 'invalid sub-account id' }, 400);
+  await deleteUser(env, userId);
+  await env.HUB.getByName(`u:${userId}`).wipe();
+  return json({ status: 'ok' });
 }

@@ -29,7 +29,7 @@ export function roomIdFromToken(token: string): string {
   return hash.slice(0, 32);
 }
 
-async function deriveAesKey(secret: string): Promise<CryptoKey> {
+async function deriveAesKey(secret: string): Promise<Awaited<ReturnType<typeof crypto.subtle.deriveKey>>> {
   const ikm = new TextEncoder().encode(secret);
   const baseKey = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(

@@ -11,6 +11,7 @@
 import type { CliToRelay, RelayToCli } from '@alixex/agents-protocol';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
 import { assertHistoryAccess } from './history-token.ts';
+import { defaultSpillDir, workspaceList, workspaceRead } from './spill.ts';
 
 const HISTORY_KINDS = new Set(['log.index', 'log.read', 'usage.stats']);
 
@@ -18,6 +19,7 @@ export async function handleDeviceQuery(
   msg: Extract<RelayToCli, { t: 'dev.req' }>,
   opts: {
     knownSdkSessionIds: () => Set<string>;
+    allowedRoots?: () => string[];
     reply: (msg: CliToRelay) => void;
   },
 ): Promise<void> {
@@ -52,6 +54,18 @@ export async function handleDeviceQuery(
         const { fleetWrite } = await import('./fleet/files.ts');
         const written = fleetWrite(msg.req.path, msg.req.content);
         res = { k: 'fleet.write' as const, path: written.path, bytes: written.bytes };
+        break;
+      }
+      case 'fs.list': {
+        const roots = opts.allowedRoots?.() ?? [process.cwd()];
+        const listed = workspaceList(msg.req.root, msg.req.rel, roots);
+        res = { k: 'fs.list' as const, ...listed };
+        break;
+      }
+      case 'fs.read': {
+        const roots = [...(opts.allowedRoots?.() ?? [process.cwd()]), defaultSpillDir()];
+        const read = workspaceRead(msg.req.path, roots, msg.req.maxBytes);
+        res = { k: 'fs.read' as const, ...read };
         break;
       }
     }

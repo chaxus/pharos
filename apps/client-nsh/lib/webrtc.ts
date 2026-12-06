@@ -42,6 +42,7 @@ type PeerConnectionLike = {
   onicecandidate: ((ev: { candidate: IceCandidateLike | null }) => void) | null;
   onconnectionstatechange: (() => void) | null;
   ondatachannel: ((ev: { channel: DataChannelLike }) => void) | null;
+  addEventListener: (type: 'datachannel', listener: (ev: { channel: DataChannelLike }) => void) => void;
   setRemoteDescription: (desc: { type: string; sdp: string }) => Promise<void>;
   createAnswer: () => Promise<{ sdp?: string }>;
   setLocalDescription: (desc: { sdp?: string }) => Promise<void>;
@@ -61,6 +62,10 @@ type DataChannelLike = {
   onmessage: ((msg: { data: unknown }) => void) | null;
   onopen: (() => void) | null;
   onclose: (() => void) | null;
+  addEventListener: {
+    (type: 'message', listener: (msg: { data: unknown }) => void): void;
+    (type: 'open' | 'close', listener: () => void): void;
+  };
 };
 
 type PeerConnectionCtor = new (config: { iceServers: { urls: string }[] }) => PeerConnectionLike;

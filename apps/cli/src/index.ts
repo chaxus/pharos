@@ -1,29 +1,12 @@
 /**
- * The agents device CLI — the only thing you install on a machine.
- *
- * It:
- *   1. dials out to the relay over WSS and reconnects with exponential backoff
- *   2. runs dispatched tasks through SessionHost (Agent SDK), streaming events back
- *   3. applies approval decisions to parked tool calls
- *   4. serves preview requests by fetching 127.0.0.1:<port> locally
- *
- * This file owns the connection and the dispatch of relay messages. Configuration lives in
- * config.ts, the launchd service in daemon.ts, device pairing in login.ts, and the preview
- * tunnel in tunnel.ts — each reachable without opening a socket.
+ * Pharos device CLI: outbound WSS to the relay, local SessionHost / Cursor / ACP dispatch,
+ * permission forwarding, and localhost preview tunnel.
  */
 import { hostname, homedir } from 'node:os';
-import { join } from 'node:path';
 import { WebSocket } from 'ws';
-import {
-  CONTROL_VERSION,
-  parseMessage,
-  type CliToRelay,
-  type HarnessSummary,
-  type RelayToCli,
-} from '@alixex/agents-protocol';
-import { SessionHost } from './session.ts';
-import { AcpSessionHost, acpCapabilities, type AcpHarness } from './acp.ts';
-import { resolveProfile, profileSummaries } from './profiles.ts';
+import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
+import { HarnessRegistry, expandHome, type Host } from './harness-registry.ts';
+import { profileSummaries } from './profiles.ts';
 import { loadConfig, readJsonFile, writeConfigFile } from './config.ts';
 import { installDaemon, uninstallDaemon } from './daemon.ts';
 import { loginCommand } from './login.ts';
@@ -110,13 +93,7 @@ switch (args.command) {
 const config = await loadConfig();
 const DEVICE_ID = hostname();
 const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
-/**
- * Both host kinds answer the same three calls, so the device never branches on harness after
- * dispatch. Only AcpSessionHost owns a subprocess, hence the optional disposer.
- */
-type Host = Pick<SessionHost, 'enqueue' | 'decide' | 'answerChoice' | 'ignoreChoice' | 'stop'> & {
-  dispose?: () => Promise<void>;
-};
+const registry = new HarnessRegistry();
 const sessions = new Map<string, Host>();
 
 // ── Session map on disk: agents session → SDK session, so a restart can resume ──
@@ -155,63 +132,7 @@ function saveSessStore(): void {
   }
 }
 
-/**
- * Advertise what this device can dispatch to: the built-in Claude host, then each configured
- * ACP harness (magpie-style: codex-acp, claude-agent-acp, …). Names and labels only —
- * launch commands and credentials stay here. The console must pick one; there is no silent default.
- */
-function harnessSummaries(harnesses: Record<string, AcpHarness> | undefined): HarnessSummary[] {
-  return [
-    {
-      name: 'claude',
-      label: 'Claude Code',
-      kind: 'claude' as const,
-      capabilities: { resume: true, approvals: true, toolActivity: true, usage: true, thinking: true, plan: true },
-    },
-    ...Object.entries(harnesses ?? {}).map(([name, h]) => ({
-      name,
-      label: h.label || name,
-      kind: 'acp' as const,
-      capabilities: acpCapabilities(h),
-    })),
-  ];
-}
-
-/**
- * Resolve a dispatched harness name to its ACP config, or null for the built-in Claude host.
- *
- * A missing name is an error — never fall back to Claude. Unknown names throw for the same
- * reason an unknown profile does: silently running on a different harness is noticed too late.
- */
-function resolveHarness(name: string | undefined): AcpHarness | null {
-  if (!name?.trim()) {
-    throw new Error('No agent selected. Pick a harness on the phone (Claude Code, Codex, …) before dispatching.');
-  }
-  if (name === 'claude') return null;
-  const harness = config.harnesses?.[name];
-  if (!harness) {
-    const known = ['claude', ...Object.keys(config.harnesses ?? {})];
-    throw new Error(`Unknown harness "${name}" on this device. Known: ${known.join(', ')}`);
-  }
-  return harness;
-}
-
-/**
- * Expand a leading `~` to this device's home directory.
- *
- * The dispatch cwd is free-typed on the phone, and `~/Desktop/agents` is the obvious thing
- * to type. `spawn()` does no shell expansion, so a literal `~` reaches the OS as a directory
- * named "~" and the SDK subprocess dies with ENOENT. Only the device knows its own HOME, so
- * the expansion belongs here, not in the browser. Idempotent: an already-absolute path is
- * returned unchanged, so this is safe to run again on a revived session's stored cwd.
- */
-function expandHome(p: string): string {
-  if (p === '~') return homedir();
-  if (p.startsWith('~/')) return join(homedir(), p.slice(2));
-  return p;
-}
-
-/** Build a session host — used both for new sessions and for reviving old ones. */
+/** Build a session host via HarnessRegistry — used both for new sessions and for reviving old ones. */
 function makeHost(
   sessionId: string,
   cwdInput: string,
@@ -222,34 +143,25 @@ function makeHost(
   model?: string,
 ): Host {
   const cwd = expandHome(cwdInput);
-  const harness = resolveHarness(harnessName);
-  if (harness) {
-    const acp = new AcpSessionHost({
-      sessionId,
-      cwd,
-      harness,
-      revived,
-      fleet: loadFleetConfig(),
-      emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
-    });
-    sessions.set(sessionId, acp);
-    return acp;
-  }
-  const host = new SessionHost({
+  const host = registry.createHost({
     sessionId,
-    cwd,
+    cwdInput,
+    config,
     initialSdkSessionId,
-    // Resolved once, here, so a profile deleted from the config mid-session fails loudly
-    // at dispatch rather than silently changing provider on the next turn.
-    ...(profile ? resolveProfile(config.profiles, profile, model) : {}),
-    // Fleet gates + graduated auto-choice. Re-read so a mid-run config edit applies.
-    fleet: loadFleetConfig(),
-    emit: (event) => {
-      mirrorChoiceEvent(sessionId, event);
-      up({ t: 'sess.event', sessionId, cwd, event });
-    },
-    onSdkSession: (sdkSessionId) => {
-      sessStore[sessionId] = { cwd, sdkSessionId, updatedAt: Date.now(), profile, harness: harnessName };
+    profile,
+    harnessName,
+    revived,
+    model,
+    emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
+    onClaudeEvent: (event) => mirrorChoiceEvent(sessionId, event),
+    onPersistSession: (sdkSessionId, resolvedCwd, resolvedHarness) => {
+      sessStore[sessionId] = {
+        cwd: resolvedCwd,
+        sdkSessionId,
+        updatedAt: Date.now(),
+        profile,
+        harness: resolvedHarness,
+      };
       saveSessStore();
     },
   });
@@ -292,9 +204,9 @@ function connect(): void {
     up({
       t: 'cli.hello',
       name: DEVICE_NAME,
-      projects: config.projects ?? [],
+      projects: config.projects?.length ? config.projects : [process.cwd()],
       profiles: profileSummaries(config.profiles),
-      harnesses: harnessSummaries(config.harnesses),
+      harnesses: registry.summaries(config.harnesses),
       v: CONTROL_VERSION,
     });
     // NATs and proxies drop idle sockets; protocol-level pings keep it alive (Cloudflare
@@ -435,6 +347,7 @@ async function handle(msg: RelayToCli): Promise<void> {
               .map((s) => s.sdkSessionId)
               .filter((id): id is string => Boolean(id)),
           ),
+        allowedRoots: () => (config.projects?.length ? config.projects : [process.cwd()]).map((p) => expandHome(p)),
         reply: up,
       });
       break;
