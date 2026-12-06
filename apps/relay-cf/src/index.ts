@@ -51,7 +51,7 @@ import { Directory } from './directory.ts';
 import { VNextEcho } from './vnext/echo.ts';
 import { vnextWs } from './vnext/routes.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
-import { metaJson, robots, sitemap, siteUrl } from './site-meta.ts';
+import { metaJson, robots, sitemap } from './site-meta.ts';
 import {
   deviceCode,
   deviceToken,
@@ -203,18 +203,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   if (url.pathname === '/robots.txt') return robots(env);
   if (url.pathname === '/sitemap.xml') return sitemap(env);
   if (url.pathname === '/meta.json') return metaJson(env);
-  // The console. Its assets are hashed and served from the root, so only the
-  // document itself needs the rewrite.
-  if (url.pathname === '/app' || url.pathname === '/app/') return page(request, env, url, '/app');
-  // The device pairing approval screen — same document as the console (see web/app.ts,
-  // which switches on location.pathname), so it gets the console's auth gate and consent
-  // gate for free instead of a second, thinner copy of both.
-  if (url.pathname === '/link') return page(request, env, url, '/app');
-  // The landing page — except for the owner, whose bookmark and installed PWA
-  // both point at `/` and should still land in the console.
-  if (url.pathname === '/') {
-    if (await currentUser(request, env)) return Response.redirect(new URL('/app', url).toString(), 302);
-    return landing(request, env, url);
+  // Console-first root (noop-style): `/`, `/app`, `/app/`, and `/link` all serve
+  // the noindex Pharos client directly — no separate marketing landing page.
+  if (url.pathname === '/' || url.pathname === '/app' || url.pathname === '/app/' || url.pathname === '/link') {
+    return page(request, env, url, '/app');
   }
 
   const preview = url.pathname.match(PREVIEW_RE);
@@ -264,7 +256,11 @@ function gaHeadHtml(id: string): string {
  * since the Worker runs first, that redirect comes straight back here and loops.
  */
 async function page(request: Request, env: Env, url: URL, path: string): Promise<Response> {
-  const res = await env.ASSETS.fetch(new Request(new URL(path, url).toString(), request));
+  let res = await env.ASSETS.fetch(new Request(new URL(path, url).toString(), request));
+  if (res.status >= 300 && res.status < 400) {
+    const loc = res.headers.get('location');
+    if (loc) res = await env.ASSETS.fetch(new Request(new URL(loc, url).toString(), request));
+  }
   const gaId = gaMeasurementId(env, url);
   if (!gaId) return res;
   return new HTMLRewriter()
@@ -274,46 +270,6 @@ async function page(request: Request, env: Env, url: URL, path: string): Promise
       },
     })
     .transform(res);
-}
-
-/**
- * The landing page. Private deployments get it exactly as built (it carries a
- * `noindex` meta tag); public ones get that tag swapped for a canonical link,
- * so every fork points search engines at the one site that should rank.
- */
-async function landing(request: Request, env: Env, url: URL): Promise<Response> {
-  const res = await page(request, env, url, '/');
-  const site = siteUrl(env);
-  if (!site) return res;
-  const transformed = new HTMLRewriter()
-    .on('meta[name="robots"]', {
-      element: (el) => {
-        el.remove();
-      },
-    })
-    .on('head', {
-      element: (el) => {
-        el.append(`<link rel="canonical" href="${site}/">`, { html: true });
-        el.append(`<meta property="og:url" content="${site}/">`, { html: true });
-        el.append(`<link rel="alternate" type="text/plain" title="llms.txt" href="${site}/llms.txt">`, {
-          html: true,
-        });
-        el.append(`<link rel="alternate" type="application/json" title="agents metadata" href="${site}/meta.json">`, {
-          html: true,
-        });
-      },
-    })
-    .transform(res);
-  const headers = new Headers(transformed.headers);
-  headers.set(
-    'link',
-    '</llms.txt>; rel="alternate"; type="text/plain", </meta.json>; rel="alternate"; type="application/json"',
-  );
-  return new Response(transformed.body, {
-    status: transformed.status,
-    statusText: transformed.statusText,
-    headers,
-  });
 }
 
 async function resolveAccessKey(env: Env, key: string): Promise<string | null> {
