@@ -319,3 +319,9 @@ depend on a private workspace package — that is why fleet is `@alixex/agents-f
   installed service runs `bin/agents.js`, so `pkill -f "agents/src/index.ts"` catches the
   first and `pkill -f "bin/agents.js"` the second; the installed service is
   `launchctl bootout gui/$(id -u)/com.chaxus.agents`; its log is `~/Library/Logs/agents.log`.
+
+## Repository visibility & privacy boundary
+
+- **`chaxus/agents` is Public (MIT)**: keep `apps/relay-cf/wrangler.jsonc` 100% generic (zero personal domains, account/resource IDs, or keys); isolate personal deployment overrides in gitignored `wrangler.local.jsonc` and `.dev.vars`.
+- **Ecosystem boundary**: static flagship `chaxus/atlas` is Public; central SSO issuer `chaxus/auth` and dynamic community backend `chaxus/space` stay **Private** so live auth/write/quota surfaces are not exposed white-box.
+- **Public-repo hygiene**: never commit secrets, tokens, or local machine absolute paths (`/Users/<name>/...`) in code, docs, or changelogs — use generic placeholders (`/Users/me/...`).
