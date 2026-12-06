@@ -1,8 +1,8 @@
-# agents
+# Pharos
 
-[简体中文](./README.zh-CN.md)
+[简体中文](./README.zh-CN.md) · *formerly `agents`*
 
-**See, steer and approve the coding agents running on your own machines — from your phone.**
+**A quiet lighthouse over the coding agents running on your own machines — watch, steer, and approve from your phone.**
 
 One web page (installable as a PWA) shows every session on every machine you own. Tap into a
 session to answer the agent, approve or reject the commands it wants to run, answer a
