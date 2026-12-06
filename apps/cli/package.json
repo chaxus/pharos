@@ -23,6 +23,7 @@
     "@alixex/agents-protocol": "workspace:*",
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "ranuts": "catalog:",
+    "uqr": "^0.1.3",
     "ws": "catalog:"
   },
   "devDependencies": {

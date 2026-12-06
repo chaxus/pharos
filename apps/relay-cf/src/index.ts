@@ -64,7 +64,14 @@ import {
   accountCreate,
   accountDelete,
 } from './api.ts';
-import { getUser, identifyAccountKey, identifyDevice, upsertUser } from './accounts.ts';
+import {
+  createMagicLogin,
+  getUser,
+  identifyAccountKey,
+  identifyDevice,
+  redeemMagicLogin,
+  upsertUser,
+} from './accounts.ts';
 import {
   OWNER,
   safeEqual,
@@ -118,6 +125,8 @@ export default {
 
 async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env, ctx);
+  if (url.pathname === '/api/login/magic' && request.method === 'POST') return mintMagic(request, env, url);
+  if (url.pathname === '/api/login/redeem' && request.method === 'POST') return redeemMagic(request, env, ctx);
   if (url.pathname === '/api/config') {
     // Unauthenticated on purpose — the login page needs this before anyone has signed in,
     // and none of these values are sensitive: a service origin and whether it's wired up
@@ -278,6 +287,27 @@ async function resolveAccessKey(env: Env, key: string): Promise<string | null> {
   return acct ? acct.userId : null;
 }
 
+async function issueSessionResponse(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  userId: string,
+  wantToken: boolean,
+): Promise<Response> {
+  ctx.waitUntil(notifySignIn(env, request));
+  const secure = new URL(request.url).protocol === 'https:';
+  const session = await mintSession(env.AGENTS_KEY, userId);
+  const headers = new Headers();
+  headers.append('Set-Cookie', sessionCookie(session, secure));
+  if (hasLegacyCookie(request)) headers.append('Set-Cookie', clearLegacyCookie(secure));
+  if (wantToken) {
+    headers.set('content-type', 'application/json');
+    headers.set('cache-control', 'no-store');
+    return new Response(JSON.stringify({ session, userId, isOwner: userId === OWNER }), { status: 200, headers });
+  }
+  return new Response(null, { status: 204, headers });
+}
+
 async function login(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { key?: string; token?: boolean } | null;
   const userId = body?.key ? await resolveAccessKey(env, body.key) : null;
@@ -287,18 +317,44 @@ async function login(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (outcome !== 'ok') return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
     return deny();
   }
-  ctx.waitUntil(notifySignIn(env, request));
-  const secure = new URL(request.url).protocol === 'https:';
-  const session = await mintSession(env.AGENTS_KEY, userId);
-  const headers = new Headers();
-  headers.append('Set-Cookie', sessionCookie(session, secure));
-  if (hasLegacyCookie(request)) headers.append('Set-Cookie', clearLegacyCookie(secure));
-  if (body?.token === true) {
-    headers.set('content-type', 'application/json');
-    headers.set('cache-control', 'no-store');
-    return new Response(JSON.stringify({ session, userId, isOwner: userId === OWNER }), { status: 200, headers });
+  return issueSessionResponse(request, env, ctx, userId, body?.token === true);
+}
+
+/**
+ * `POST /api/login/magic` — mint a 60-second single-use login URL (`agents open`).
+ * Accepts device credentials (`x-agents-key` / `x-agents-token`) or an active session.
+ */
+async function mintMagic(request: Request, env: Env, url: URL): Promise<Response> {
+  let userId: string | null = null;
+  const devToken = request.headers.get('x-agents-token');
+  if (devToken) {
+    const dev = await identifyDevice(env, devToken);
+    if (dev) userId = dev.userId;
+  } else {
+    const rawKey = request.headers.get('x-agents-key');
+    if (rawKey) userId = await resolveAccessKey(env, rawKey);
   }
-  return new Response(null, { status: 204, headers });
+  if (!userId) userId = await currentUser(request, env);
+  if (!userId) return deny();
+  if (userId.startsWith('acct:') && !(await getUser(env, userId))) return deny();
+  const { code, expiresIn } = await createMagicLogin(env, userId);
+  return new Response(JSON.stringify({ code, url: `${url.origin}/?magic=${encodeURIComponent(code)}`, expiresIn }), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+/** `POST /api/login/redeem` — consume a single-use magic code and mint a signed session. */
+async function redeemMagic(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { code?: string; token?: boolean } | null;
+  const userId = body?.code ? await redeemMagicLogin(env, body.code.trim()) : null;
+  if (!userId || (userId.startsWith('acct:') && !(await getUser(env, userId)))) {
+    const outcome = await limiter(env, request).note();
+    if (outcome === 'justBlocked') ctx.waitUntil(notifyBlocked(env, request));
+    if (outcome !== 'ok') return new Response('too many attempts', { status: 429, headers: { 'retry-after': '600' } });
+    return deny();
+  }
+  return issueSessionResponse(request, env, ctx, userId, body?.token === true);
 }
 
 /**

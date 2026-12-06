@@ -94,6 +94,57 @@ export function authHeaders(sessionToken: string, extra?: Record<string, string>
   return headers;
 }
 
+export interface MagicLinkParams {
+  code: string;
+  origin?: string;
+}
+
+/** Extract a one-time magic login code from `https://…/?magic=phm_…` or `pharos://magic?origin=…&code=phm_…`. */
+export function extractMagicLink(rawUrl: string | null | undefined): MagicLinkParams | null {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol === 'pharos:' && u.hostname === 'magic') {
+      const code = u.searchParams.get('code')?.trim() ?? '';
+      const targetOrigin = u.searchParams.get('origin')?.trim() ?? '';
+      if (code.startsWith('phm_')) {
+        return { code, ...(targetOrigin ? { origin: cleanOrigin(targetOrigin) } : {}) };
+      }
+      return null;
+    }
+    const magic = u.searchParams.get('magic')?.trim() ?? '';
+    if (magic.startsWith('phm_')) {
+      return { code: magic, origin: cleanOrigin(u.origin) };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export interface RedeemedSession {
+  session: string;
+  userId: string;
+  isOwner: boolean;
+}
+
+export async function redeemMagicCode(origin: string, code: string): Promise<RedeemedSession> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/login/redeem`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: code.trim(), token: true }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      res.status === 429 ? 'Too many attempts — try again later.' : 'Sign-in link expired or already used.',
+    );
+  }
+  const data = (await res.json()) as Partial<RedeemedSession>;
+  if (!data.session) throw new Error('Relay returned an empty session.');
+  return { session: data.session, userId: data.userId ?? 'owner', isOwner: data.isOwner === true };
+}
+
 export async function fetchRelayConfig(origin: string): Promise<RelayAuthConfig> {
   try {
     const res = await fetch(`${cleanOrigin(origin)}/api/config`);

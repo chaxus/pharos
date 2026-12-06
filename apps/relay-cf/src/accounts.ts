@@ -23,6 +23,8 @@ const USER_CODE_LEN = 8;
 const TOKEN_PREFIX = 'agt_';
 /** Built-in sub-account access key prefix (distinct from device tokens & owner key). */
 export const ACCOUNT_KEY_PREFIX = 'phk_';
+/** One-time 60-second magic login code prefix (`agents open`). */
+export const MAGIC_CODE_PREFIX = 'phm_';
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace<Directory>;
@@ -108,6 +110,24 @@ export function listSubAccounts(env: Env): Promise<SubAccountSummary[]> {
 export async function identifyAccountKey(env: Env, key: string) {
   if (!key.startsWith(ACCOUNT_KEY_PREFIX)) return null;
   return directory(env).identifyAccountKey(await hash(key));
+}
+
+// ── One-time magic login codes (`agents open`) ──────────────────────────
+const MAGIC_TTL_MS = 60_000;
+
+export function newMagicCode(): string {
+  return MAGIC_CODE_PREFIX + secureRandomString(43, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+}
+
+export async function createMagicLogin(env: Env, userId: string): Promise<{ code: string; expiresIn: number }> {
+  const code = newMagicCode();
+  await directory(env).createMagicLogin(await hash(code), userId, MAGIC_TTL_MS);
+  return { code, expiresIn: Math.floor(MAGIC_TTL_MS / 1000) };
+}
+
+export async function redeemMagicLogin(env: Env, code: string): Promise<string | null> {
+  if (!code.startsWith(MAGIC_CODE_PREFIX)) return null;
+  return directory(env).redeemMagicLogin(await hash(code));
 }
 
 // ── Devices ─────────────────────────────────────────────────────────────

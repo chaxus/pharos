@@ -1,0 +1,25 @@
+# Changelogs — process notes
+
+Process log for Pharos engineering work: why, options considered, what changed, what broke, how we verified, and what remains.
+Code and git history hold the result; this folder holds the path. Architectural decisions and long-lived RFCs remain in [`notes/`](../notes/README.md).
+
+## Naming
+
+`YYYY-MM-DD-<english-kebab-summary>.md` — date is when the work landed (or was finished on the branch).
+
+## Structure per entry (exhaustive)
+
+1. **Background** — why; starting state; prior related notes
+2. **Thinking** — options table; Chosen / Rejected / Deferred with reasons
+3. **What we did** — files and design at path level
+4. **Problems** — every pitfall encountered, root cause, and fix
+5. **Verification** — commands and outcomes; what was not tested
+6. **Leftovers** — unfinished work, known gaps, next steps
+
+**Never put secrets or personal identifiers in changelogs:** no API tokens, `AGENTS_KEY` values, private deployment domains, personal emails, or local absolute paths (`/Users/<name>/...`).
+
+## Index
+
+| Date       | File                                                                                                                       | One line                                                                                                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-06 | [pharos-nsh-multiplatform-subaccounts-and-magic-login](2026-12-06-pharos-nsh-multiplatform-subaccounts-and-magic-login.md) | 6-platform `nsh` client, native `cursor-agent` + `HarnessRegistry`, `deepseek-harness` UX, built-in `phk_…` sub-accounts, `noop`-style root console, and `agents open` one-time magic login + QR |

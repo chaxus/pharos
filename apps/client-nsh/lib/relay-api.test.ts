@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'nsh/test';
-import { authHeaders, defaultRelayOrigin } from './relay-api';
+import { authHeaders, defaultRelayOrigin, extractMagicLink } from './relay-api';
 
 describe('relay-api helpers', () => {
   test('defaultRelayOrigin uses same-origin on deployed web', () => {
@@ -21,5 +21,17 @@ describe('relay-api helpers', () => {
       'content-type': 'application/json',
       Authorization: 'Bearer v1.abc.def',
     });
+  });
+
+  test('extractMagicLink parses https ?magic= and pharos://magic links', () => {
+    expect(extractMagicLink('https://pharos.example.com/?magic=phm_abc123')).toEqual({
+      code: 'phm_abc123',
+      origin: 'https://pharos.example.com',
+    });
+    expect(extractMagicLink('pharos://magic?origin=https://pharos.example.com/&code=phm_xyz')).toEqual({
+      code: 'phm_xyz',
+      origin: 'https://pharos.example.com',
+    });
+    expect(extractMagicLink('https://pharos.example.com/?magic=not_a_magic')).toBeNull();
   });
 });

@@ -86,6 +86,9 @@ switch (args.command) {
   case 'login':
     await loginCommand();
     process.exit(EXIT.ERROR); // unreachable in practice; here so a future bug fails loud, not by falling into loadConfig()
+  case 'open':
+    await (await import('./open.ts')).openCommand({ noBrowser: args.noBrowser, json: args.json });
+    process.exit(EXIT.OK);
   case 'run':
     break; // fall through to the agent loop below
 }

@@ -118,6 +118,12 @@ export class Directory extends DurableObject {
           revoked_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS account_keys_by_user ON account_keys(user_id);
+        CREATE TABLE IF NOT EXISTS magic_logins (
+          code_hash TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          expires_at INTEGER NOT NULL,
+          used_at INTEGER
+        );
       `);
     });
   }
@@ -231,6 +237,39 @@ export class Directory extends DurableObject {
       .toArray();
     const r = rows[0];
     return r ? { userId: r.user_id, handle: r.handle } : null;
+  }
+
+  // ── One-time magic login codes (`agents open`) ────────────────────────
+  async createMagicLogin(codeHash: string, userId: string, ttlMs = 60_000): Promise<void> {
+    const now = Date.now();
+    this.ctx.storage.sql.exec(`DELETE FROM magic_logins WHERE expires_at < ? OR used_at IS NOT NULL`, now);
+    this.ctx.storage.sql.exec(
+      `INSERT INTO magic_logins (code_hash, user_id, expires_at) VALUES (?, ?, ?)`,
+      codeHash,
+      userId,
+      now + ttlMs,
+    );
+  }
+
+  /** Atomically consume a one-time magic code. Returns userId once, then null forever. */
+  async redeemMagicLogin(codeHash: string): Promise<string | null> {
+    const now = Date.now();
+    const rows = this.ctx.storage.sql
+      .exec<{ user_id: string }>(
+        `SELECT user_id FROM magic_logins WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?`,
+        codeHash,
+        now,
+      )
+      .toArray();
+    const r = rows[0];
+    if (!r) return null;
+    const cursor = this.ctx.storage.sql.exec(
+      `UPDATE magic_logins SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at > ?`,
+      now,
+      codeHash,
+      now,
+    );
+    return cursor.rowsWritten === 1 ? r.user_id : null;
   }
 
   async user(id: string): Promise<UserRow | null> {

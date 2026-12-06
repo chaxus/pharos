@@ -26,6 +26,7 @@ export const EXIT = {
 export type Command =
   | 'run'
   | 'login'
+  | 'open'
   | 'install'
   | 'uninstall'
   | 'status'
@@ -45,6 +46,8 @@ export interface Args {
   json: boolean;
   /** `history-grant --rotate`: mint a new token and invalidate the old one. */
   rotate: boolean;
+  /** `open --no-browser`: print QR and URL without launching a browser. */
+  noBrowser?: boolean;
   /** Positional args after the command (`add` title, `decide` ref + answer). */
   rest: string[];
 }
@@ -52,6 +55,7 @@ export interface Args {
 const COMMANDS = new Set<Command>([
   'run',
   'login',
+  'open',
   'install',
   'uninstall',
   'status',
@@ -78,11 +82,13 @@ export function parseArgs(argv: string[]): Args | null {
   let command: Command | null = null;
   let json = false;
   let rotate = false;
+  let noBrowser = false;
   const rest: string[] = [];
 
   for (const arg of argv) {
     if (arg === '--json') json = true;
     else if (arg === '--rotate') rotate = true;
+    else if (arg === '--no-browser') noBrowser = true;
     else if (arg === '--help' || arg === '-h') command = command ?? 'help';
     else if (arg === '--version' || arg === '-v') command = command ?? 'version';
     else if (!arg.startsWith('-') && command === null && COMMANDS.has(arg as Command)) {
@@ -91,7 +97,7 @@ export function parseArgs(argv: string[]): Args | null {
       rest.push(arg);
     } else return null;
   }
-  return { command: command ?? 'run', json, rotate, rest };
+  return { command: command ?? 'run', json, rotate, ...(noBrowser ? { noBrowser: true } : {}), rest };
 }
 
 /** The version this CLI was published as, straight from its package.json. */
@@ -145,6 +151,8 @@ Usage:
                           shared key — only on deployments that offer it.
                           Prints a link, opens it if it can, waits for you to
                           approve on your phone or in a browser.
+  agents open             Mint a 60s one-time sign-in link + terminal QR code
+    [--no-browser]        so a phone or browser signs in with zero typing.
   agents install          Install a background service that keeps it running
                           (launchd on macOS, systemd --user on Linux): starts at
                           login, restarts on crash.

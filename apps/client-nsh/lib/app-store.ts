@@ -28,7 +28,15 @@ import {
 } from './control';
 import { parseDeepLink } from './deeplink';
 import { setLocale, toggleLocale } from './i18n';
-import { browserLocation, defaultRelayOrigin, fetchMeInfo, fetchRelayConfig, type RelayAuthConfig } from './relay-api';
+import {
+  browserLocation,
+  defaultRelayOrigin,
+  extractMagicLink,
+  fetchMeInfo,
+  fetchRelayConfig,
+  redeemMagicCode,
+  type RelayAuthConfig,
+} from './relay-api';
 
 const STORAGE_ORIGIN_KEY = 'pharos.relay.origin';
 const STORAGE_SESSION_KEY = 'pharos.relay.session';
@@ -351,14 +359,36 @@ export function createAppStore() {
       const savedLocale = await Storage.getItem(STORAGE_LOCALE_KEY);
       if (savedLocale === 'en' || savedLocale === 'zh') setLocale(savedLocale);
       const savedOrigin = await Storage.getItem(STORAGE_ORIGIN_KEY);
-      if (savedOrigin) origin.set(savedOrigin);
+      if (savedOrigin && !isSameOriginWeb) origin.set(savedOrigin);
       const activeOrigin = origin().trim();
+
+      // One-time magic link (`agents open`): redeem immediately with zero typing.
+      const magic = extractMagicLink(bootUrl);
+      if (magic) {
+        const targetOrigin = magic.origin || activeOrigin;
+        origin.set(targetOrigin);
+        try {
+          const redeemed = await redeemMagicCode(targetOrigin, magic.code);
+          userId.set(redeemed.userId);
+          isOwner.set(redeemed.isOwner);
+          await Storage.setItem(STORAGE_ORIGIN_KEY, targetOrigin).catch(() => {});
+          await Storage.setItem(STORAGE_SESSION_KEY, redeemed.session).catch(() => {});
+          const hist = (globalThis as { history?: { replaceState?: (a: unknown, b: string, c: string) => void } })
+            .history;
+          hist?.replaceState?.(null, '', '/');
+          connectWithSession(targetOrigin, redeemed.session);
+          return;
+        } catch (e) {
+          statusError.set(e instanceof Error ? e.message : String(e));
+        }
+      }
+
       void (async () => {
         authConfig.set(await fetchRelayConfig(activeOrigin));
       })();
       const savedSession = await Storage.getItem(STORAGE_SESSION_KEY);
       if (savedOrigin && savedSession) {
-        connectWithSession(savedOrigin, savedSession);
+        connectWithSession(isSameOriginWeb ? activeOrigin : savedOrigin, savedSession);
         return;
       }
       // Same-origin / cookie auto-login on Web (also catches SSO return with chaxus_session cookie).
