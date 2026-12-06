@@ -44,6 +44,7 @@ export function createAppStore() {
   }
   const initialLoc = browserLocation(bootUrl);
   const origin = signal(defaultRelayOrigin(initialLoc));
+  const booting = signal(initialLoc !== null);
   const accessKey = signal('');
   const sessionToken = signal('');
   const userId = signal('owner');
@@ -186,6 +187,7 @@ export function createAppStore() {
       sessionToken: token,
       onOpen: () => {
         backoffMs = 1_000;
+        booting.set(false);
         connState.set('connected');
         void (async () => {
           const me = await fetchMeInfo(relayOrigin, token);
@@ -198,10 +200,12 @@ export function createAppStore() {
         if (ref) conn?.send({ t: 'sess.load', sessionId: ref.sessionId });
       },
       onClose: () => {
+        booting.set(false);
         if (connState() !== 'error') connState.set('disconnected');
         scheduleReconnect();
       },
       onError: (err) => {
+        booting.set(false);
         statusError.set(err);
         connState.set('error');
       },
@@ -359,15 +363,18 @@ export function createAppStore() {
           userId.set(me.userId);
           isOwner.set(me.isOwner);
           connectWithSession(activeOrigin, '');
+          return;
         }
       }
+      booting.set(false);
     } catch {
-      /* Storage unavailable in headless test environments */
+      booting.set(false);
     }
   })();
 
   return {
     origin,
+    booting,
     accessKey,
     sessionToken,
     userId,

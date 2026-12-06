@@ -28,8 +28,16 @@ function App() {
       }}
       class="flex-1 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-background"
     >
+      {/* Initial session probe splash (prevents flashing login form when already signed in) */}
+      <If when={s.booting() && s.connState() !== 'connected'}>
+        <View class="flex-1 items-center justify-center gap-2 p-6">
+          <Text class="text-lg font-semibold text-foreground">Pharos</Text>
+          <Text class="text-xs text-muted-foreground">{t('subtitle')} · …</Text>
+        </View>
+      </If>
+
       {/* Login view */}
-      <If when={s.connState() !== 'connected'}>
+      <If when={!s.booting() && s.connState() !== 'connected'}>
         <View class="flex-1 px-4 pt-4 gap-3">
           <View class="flex-row justify-between items-center">
             <View>
