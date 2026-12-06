@@ -38,30 +38,24 @@ function App() {
 
       {/* Login view */}
       <If when={!s.booting() && s.connState() !== 'connected'}>
-        <View class="flex-1 px-4 pt-4 gap-3">
-          <View class="flex-row justify-between items-center">
-            <View>
-              <Text class="text-xl font-semibold text-foreground">Pharos</Text>
-              <Text class="text-xs text-muted-foreground">
-                {t('subtitle')} · {s.connState()}
-              </Text>
-            </View>
-            <View role="button" onPress={s.switchLang} class="rounded-(--radius) border border-border px-2.5 py-1.5">
-              <Text class="text-xs text-foreground">{locale() === 'zh' ? 'EN' : '中文'}</Text>
+        <View class="flex-1 px-4 py-4">
+          <View class="flex-row justify-end">
+            <View role="button" onPress={s.switchLang} class="rounded-(--radius) border border-border px-2.5 py-1">
+              <Text class="text-xs text-muted-foreground">{locale() === 'zh' ? 'EN' : '中文'}</Text>
             </View>
           </View>
-          <If when={s.statusError() !== ''}>
-            <View class="rounded-(--radius) border border-red-500/50 bg-red-500/10 px-3 py-2">
-              <Text class="text-xs text-red-500">{s.statusError()}</Text>
-            </View>
-          </If>
-          <LoginPanel
-            origin={s.origin}
-            accessKey={s.accessKey}
-            authConfig={s.authConfig}
-            onSignIn={() => void s.signIn()}
-            onStartSso={s.startSso}
-          />
+          <View class="flex-1 items-center justify-center pb-12">
+            <LoginPanel
+              origin={s.origin}
+              accessKey={s.accessKey}
+              authConfig={s.authConfig}
+              isSameOriginWeb={s.isSameOriginWeb}
+              error={s.statusError}
+              busy={() => s.connState() === 'connecting'}
+              onSignIn={() => void s.signIn()}
+              onStartSso={s.startSso}
+            />
+          </View>
         </View>
       </If>
 

@@ -43,6 +43,11 @@ export function createAppStore() {
     /* UrlScheme unavailable in headless test environments */
   }
   const initialLoc = browserLocation(bootUrl);
+  const isSameOriginWeb = Boolean(
+    initialLoc?.origin &&
+    /^https?:\/\//.test(initialLoc.origin) &&
+    !((initialLoc.hostname === '127.0.0.1' || initialLoc.hostname === 'localhost') && initialLoc.port === '8790'),
+  );
   const origin = signal(defaultRelayOrigin(initialLoc));
   const booting = signal(initialLoc !== null);
   const accessKey = signal('');
@@ -374,6 +379,7 @@ export function createAppStore() {
 
   return {
     origin,
+    isSameOriginWeb,
     booting,
     accessKey,
     sessionToken,
