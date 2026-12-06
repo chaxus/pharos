@@ -1,6 +1,6 @@
 # Pharos
 
-[English](./README.md) · *原 `agents`*
+[English](./README.md)
 
 **法罗斯灯塔——出门在外只有手机时，隔空看到、指挥、验收家里那几台机器上的编码 agent。**
 
@@ -84,7 +84,7 @@
 **推荐：一键安装**（对齐 Noop 的 `--primary` 体验）
 
 ```bash
-git clone https://github.com/chaxus/agents.git && cd agents
+git clone https://github.com/chaxus/pharos.git && cd agents
 ./install.sh
 # 或已有中转：AGENTS_URL=https://agents.<子域>.workers.dev AGENTS_KEY=… ./install.sh
 ```

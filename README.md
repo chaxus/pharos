@@ -1,6 +1,6 @@
 # Pharos
 
-[简体中文](./README.zh-CN.md) · *formerly `agents`*
+[简体中文](./README.zh-CN.md)
 
 **A quiet lighthouse over the coding agents running on your own machines — watch, steer, and approve from your phone.**
 
@@ -104,7 +104,7 @@ signed in on each machine.
 **Recommended: one-shot install** (Noop-style primary bootstrap)
 
 ```bash
-git clone https://github.com/chaxus/agents.git && cd agents
+git clone https://github.com/chaxus/pharos.git && cd agents
 ./install.sh
 # Or reuse a relay: AGENTS_URL=https://agents.<subdomain>.workers.dev AGENTS_KEY=… ./install.sh
 ```
