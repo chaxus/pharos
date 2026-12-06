@@ -5,8 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "pharos": "./bin/agents.js",
-    "agents": "./bin/agents.js"
+    "pharos": "./bin/agents.js"
   },
   "engines": {
     "node": ">=23"

@@ -15,7 +15,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Run Coding Agents on Your Own Machines, From Your Phone</title>
+    <title>Pharos — Run Coding Agents on Your Own Machines, From Your Phone</title>
     <meta
       name="description"
       content="Open-source console for the coding agents running on your own computers: watch every session, approve tool calls, and dispatch new tasks from a phone. One CLI per machine — no VPN, no tunnel, no public IP."
@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="./styles/landing.css" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="agents" />
+    <meta property="og:site_name" content="Pharos" />
     <meta property="og:title" content="Run Coding Agents on Your Own Machines, From Your Phone" />
     <meta
       property="og:description"
@@ -42,8 +42,8 @@
         "@graph": [
           {
             "@type": "SoftwareApplication",
-            "name": "agents",
-            "alternateName": "agents — remote console for coding agents",
+            "name": "Pharos",
+            "alternateName": "Pharos — remote console for coding agents",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "macOS, Linux (devices); any modern browser (console)",
             "description": "Self-hosted console for driving coding agents that run on your own machines. See every session across every machine, approve or deny tool calls from a phone, dispatch new tasks, and proxy a device's dev server to your browser.",
@@ -58,12 +58,12 @@
               "Proxy a device's local dev server to the phone",
               "Session history with resume after a restart"
             ],
-            "codeRepository": "https://github.com/chaxus/agents"
+            "codeRepository": "https://github.com/chaxus/pharos"
           },
           {
             "@type": "SoftwareSourceCode",
-            "name": "agents",
-            "codeRepository": "https://github.com/chaxus/agents",
+            "name": "Pharos",
+            "codeRepository": "https://github.com/chaxus/pharos",
             "programmingLanguage": "TypeScript",
             "license": "https://opensource.org/licenses/MIT",
             "runtimePlatform": "Cloudflare Workers, Node.js"
@@ -133,7 +133,7 @@
                 "name": "Which agent does it drive?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Claude Code, via the Claude Agent SDK embedded in the device CLI. Claude Code must already be installed and signed in on that machine; agents does not handle model credentials."
+                  "text": "Claude Code, via the Claude Agent SDK embedded in the device CLI. Claude Code must already be installed and signed in on that machine; Pharos does not handle model credentials."
                 }
               },
               {
@@ -153,9 +153,9 @@
 
   <body>
     <header class="site-bar">
-      <span class="site-brand">agents</span>
+      <span class="site-brand">Pharos</span>
       <nav class="site-nav">
-        <a href="https://github.com/chaxus/agents">GitHub</a>
+        <a href="https://github.com/chaxus/pharos">GitHub</a>
         <a class="cta" href="/app">Open console</a>
       </nav>
     </header>
@@ -170,7 +170,7 @@
           lives on, and the relay in the middle is a Cloudflare Worker you deploy yourself.
         </p>
         <div class="hero-actions">
-          <a class="btn primary" href="https://github.com/chaxus/agents">Get it on GitHub</a>
+          <a class="btn primary" href="https://github.com/chaxus/pharos">Get it on GitHub</a>
           <a class="btn" href="/app">Open the console</a>
         </div>
         <p class="meta">MIT licensed · self-hosted · no account, no service in the middle</p>
@@ -257,7 +257,7 @@ pnpm --filter agents-cli start</code></pre>
         <ul class="plain">
           <li>Node.js 23 or newer on each machine you want to reach.</li>
           <li>A Cloudflare account — the free plan covers personal use.</li>
-          <li>Claude Code installed and signed in on those machines; agents drives it, it does not replace it.</li>
+          <li>Claude Code installed and signed in on those machines; Pharos drives it, it does not replace it.</li>
           <li>A browser. The console is built for a phone but works anywhere.</li>
         </ul>
       </section>
@@ -270,13 +270,13 @@ pnpm --filter agents-cli start</code></pre>
             command per machine; if you need per-user accounts, this is the wrong tool.
           </li>
           <li>
-            <strong>Not a hosted service.</strong> There is no agents.com to sign up for. You deploy the relay into your
+            <strong>Not a hosted service.</strong> There is no hosted pharos.com to sign up for. You deploy the relay into your
             own Cloudflare account and hold the key.
           </li>
           <li>
             <strong>Not safe to expose carelessly.</strong> It can run commands on your computer. Treat it like an
             exposed SSH port: strong key, and read
-            <a href="https://github.com/chaxus/agents/blob/main/SECURITY.md">SECURITY.md</a> before deploying.
+            <a href="https://github.com/chaxus/pharos/blob/main/SECURITY.md">SECURITY.md</a> before deploying.
           </li>
         </ul>
       </section>
@@ -313,7 +313,7 @@ pnpm --filter agents-cli start</code></pre>
         <h3>Which agent does it drive?</h3>
         <p>
           Claude Code, through the Claude Agent SDK embedded in the device CLI. Claude Code has to be installed and
-          signed in on that machine already — agents never handles model credentials.
+          signed in on that machine already — Pharos never handles model credentials.
         </p>
 
         <h3>What does it cost?</h3>
@@ -325,9 +325,9 @@ pnpm --filter agents-cli start</code></pre>
     </main>
 
     <footer class="site-foot">
-      <a href="https://github.com/chaxus/agents">Source</a>
-      <a href="https://github.com/chaxus/agents/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/chaxus/agents/blob/main/LICENSE">MIT License</a>
+      <a href="https://github.com/chaxus/pharos">Source</a>
+      <a href="https://github.com/chaxus/pharos/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/chaxus/pharos/blob/main/LICENSE">MIT License</a>
       <a href="/llms.txt">llms.txt</a>
     </footer>
   </body>

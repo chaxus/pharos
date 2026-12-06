@@ -62,12 +62,12 @@ export function metaJson(env: Env): Response {
   if (!site) return new Response('not found', { status: 404 });
   const payload = {
     schema: `${site}/meta.json`,
-    name: 'agents',
+    name: 'Pharos',
     tagline: 'Run coding agents on your own machines, from your phone',
     description:
       'Self-hosted open-source console for coding agents running on your own computers: watch sessions, approve tool calls, dispatch tasks, and proxy local dev servers with no VPN or public IP.',
     url: `${site}/`,
-    repository: 'https://github.com/chaxus/agents',
+    repository: 'https://github.com/chaxus/pharos',
     license: 'MIT',
     author: {
       name: 'chaxus',
