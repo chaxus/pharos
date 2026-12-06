@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
+    "pharos": "./bin/agents.js",
     "agents": "./bin/agents.js"
   },
   "engines": {
@@ -37,7 +38,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chaxus/agents.git",
+    "url": "git+https://github.com/chaxus/pharos.git",
     "directory": "apps/cli"
   },
   "keywords": [
@@ -56,9 +57,9 @@
     "devtools",
     "cli"
   ],
-  "homepage": "https://github.com/chaxus/agents#readme",
+  "homepage": "https://github.com/chaxus/pharos#readme",
   "bugs": {
-    "url": "https://github.com/chaxus/agents/issues"
+    "url": "https://github.com/chaxus/pharos/issues"
   },
   "files": [
     "bin",
