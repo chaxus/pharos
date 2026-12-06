@@ -36,7 +36,14 @@ const STORAGE_LOCALE_KEY = 'pharos.locale';
 const RECONNECT_MAX_MS = 15_000;
 
 export function createAppStore() {
-  const origin = signal(defaultRelayOrigin());
+  let bootUrl: string | null = null;
+  try {
+    bootUrl = UrlScheme.url();
+  } catch {
+    /* UrlScheme unavailable in headless test environments */
+  }
+  const initialLoc = browserLocation(bootUrl);
+  const origin = signal(defaultRelayOrigin(initialLoc));
   const accessKey = signal('');
   const sessionToken = signal('');
   const userId = signal('owner');
@@ -257,10 +264,11 @@ export function createAppStore() {
     const cfg = authConfig();
     const base = provider === 'github' ? cfg.githubAuthUrl : cfg.googleAuthUrl;
     if (!base) return;
-    const loc = browserLocation();
-    const nextUrl = loc?.href ?? `${origin().trim()}/app`;
+    const loc = browserLocation(bootUrl);
+    const nextUrl = loc?.href ?? `${origin().trim()}/`;
     const target = `${base.replace(/\/+$/, '')}/login/${provider}?next=${encodeURIComponent(nextUrl)}`;
-    if (loc) loc.href = target;
+    const globalLoc = (globalThis as { location?: { href?: string } }).location;
+    if (globalLoc) globalLoc.href = target;
   };
 
   const signOut = () => {
@@ -345,7 +353,7 @@ export function createAppStore() {
         return;
       }
       // Same-origin / cookie auto-login on Web (also catches SSO return with chaxus_session cookie).
-      if (browserLocation()) {
+      if (initialLoc) {
         const me = await fetchMeInfo(activeOrigin);
         if (me) {
           userId.set(me.userId);

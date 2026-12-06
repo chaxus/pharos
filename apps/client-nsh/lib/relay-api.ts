@@ -54,9 +54,20 @@ export interface BrowserLocation {
   href?: string;
 }
 
-export function browserLocation(): BrowserLocation | null {
+export function parseUrlLocation(rawUrl: string | null | undefined): BrowserLocation | null {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return null;
+  try {
+    const u = new URL(rawUrl);
+    return { origin: u.origin, hostname: u.hostname, port: u.port, href: u.href };
+  } catch {
+    return null;
+  }
+}
+
+export function browserLocation(fallbackUrl?: string | null): BrowserLocation | null {
   const loc = (globalThis as { location?: BrowserLocation }).location;
-  return loc && typeof loc === 'object' ? loc : null;
+  if (loc && typeof loc === 'object' && loc.origin && /^https?:\/\//i.test(loc.origin)) return loc;
+  return parseUrlLocation(fallbackUrl);
 }
 
 /**
@@ -66,8 +77,8 @@ export function browserLocation(): BrowserLocation | null {
  * - On local `nsh run --target web` dev server (`:8790`) or native targets, fall
  *   back to `http://127.0.0.1:8787`.
  */
-export function defaultRelayOrigin(loc?: BrowserLocation | null): string {
-  const source = loc !== undefined ? loc : browserLocation();
+export function defaultRelayOrigin(loc?: BrowserLocation | null, fallbackUrl?: string | null): string {
+  const source = loc !== undefined ? loc : browserLocation(fallbackUrl);
   const origin = source?.origin;
   if (origin && /^https?:\/\//.test(origin)) {
     const isLocalDevWeb =
