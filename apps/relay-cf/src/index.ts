@@ -238,13 +238,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   return env.ASSETS.fetch(request);
 }
 
-const DEFAULT_GA_MEASUREMENT_ID = 'G-XXXXXXXXXX';
-
-/** GA4 measurement ID: explicit env var wins; defaults to the official site ID only on agents.example.com. */
-function gaMeasurementId(env: Env, url: URL): string | null {
+/** GA4 measurement ID: opt-in via env var `GA_MEASUREMENT_ID`; unset or `"off"` disables injection. */
+function gaMeasurementId(env: Env): string | null {
   const raw = env.GA_MEASUREMENT_ID?.trim();
-  if (raw) return raw.toLowerCase() === 'off' ? null : raw;
-  return url.hostname === 'agents.example.com' ? DEFAULT_GA_MEASUREMENT_ID : null;
+  if (!raw || raw.toLowerCase() === 'off') return null;
+  return raw;
 }
 
 function gaHeadHtml(id: string): string {
@@ -270,7 +268,7 @@ async function page(request: Request, env: Env, url: URL, path: string): Promise
     const loc = res.headers.get('location');
     if (loc) res = await env.ASSETS.fetch(new Request(new URL(loc, url).toString(), request));
   }
-  const gaId = gaMeasurementId(env, url);
+  const gaId = gaMeasurementId(env);
   if (!gaId) return res;
   return new HTMLRewriter()
     .on('head', {
