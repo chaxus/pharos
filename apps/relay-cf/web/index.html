@@ -153,11 +153,7 @@
       if (
         !navigator.webdriver &&
         /(^|\.)chaxus\.com$/.test(location.hostname) &&
-        !(
-          navigator.globalPrivacyControl ||
-          navigator.doNotTrack === '1' ||
-          window.doNotTrack === '1'
-        )
+        !(navigator.globalPrivacyControl || navigator.doNotTrack === '1' || window.doNotTrack === '1')
       ) {
         window.dataLayer = window.dataLayer || [];
         function gtag() {
