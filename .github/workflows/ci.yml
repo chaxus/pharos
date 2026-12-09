@@ -110,12 +110,12 @@ jobs:
             echo 'the CLI tarball still ships src/ — see "The CLI is a machine interface" in AGENTS.md'
             exit 1
           fi
-          ./node_modules/.bin/agents version
-          ./node_modules/.bin/agents help > /dev/null
+          ./node_modules/.bin/pharos version
+          ./node_modules/.bin/pharos help > /dev/null
           # 2 is "not configured", the right answer in an empty HOME. Any other code — a
           # crash included — fails the job.
           set +e
-          HOME=/tmp/consumer ./node_modules/.bin/agents status --json > /dev/null
+          HOME=/tmp/consumer ./node_modules/.bin/pharos status --json > /dev/null
           code=$?
           set -e
-          if [ "$code" != 2 ]; then echo "agents status exited $code, expected 2"; exit 1; fi
+          if [ "$code" != 2 ]; then echo "pharos status exited $code, expected 2"; exit 1; fi
