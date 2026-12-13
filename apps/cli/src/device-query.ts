@@ -12,6 +12,8 @@ import type { CliToRelay, RelayToCli } from '@alixex/agents-protocol';
 import { logIndex, logRead, usageStats } from './transcripts.ts';
 import { assertHistoryAccess } from './history-token.ts';
 import { defaultSpillDir, workspaceList, workspaceRead } from './spill.ts';
+import { cleanWorktree, inspectWorktree, mergeWorktree, openWorktreePr } from './worktree.ts';
+import { captureLocalTerminal, listLocalTerminals, sendToLocalTerminal } from './terminal-adopt.ts';
 
 const HISTORY_KINDS = new Set(['log.index', 'log.read', 'usage.stats']);
 
@@ -66,6 +68,39 @@ export async function handleDeviceQuery(
         const roots = [...(opts.allowedRoots?.() ?? [process.cwd()]), defaultSpillDir()];
         const read = workspaceRead(msg.req.path, roots, msg.req.maxBytes);
         res = { k: 'fs.read' as const, ...read };
+        break;
+      }
+      case 'worktree.info': {
+        res = { k: 'worktree.info' as const, info: inspectWorktree(msg.req.cwd) };
+        break;
+      }
+      case 'worktree.pr': {
+        const pr = openWorktreePr(msg.req.cwd, { title: msg.req.title, body: msg.req.body });
+        res = { k: 'worktree.pr' as const, ...pr };
+        break;
+      }
+      case 'worktree.merge': {
+        const merged = mergeWorktree(msg.req.cwd);
+        res = { k: 'worktree.merge' as const, ...merged };
+        break;
+      }
+      case 'worktree.clean': {
+        const cleaned = cleanWorktree(msg.req.cwd);
+        res = { k: 'worktree.clean' as const, ...cleaned };
+        break;
+      }
+      case 'term.list': {
+        res = { k: 'term.list' as const, panes: listLocalTerminals() };
+        break;
+      }
+      case 'term.capture': {
+        const output = captureLocalTerminal(msg.req.backend, msg.req.target, msg.req.lines);
+        res = { k: 'term.capture' as const, backend: msg.req.backend, target: msg.req.target, output };
+        break;
+      }
+      case 'term.send': {
+        sendToLocalTerminal(msg.req.backend, msg.req.target, msg.req.text, msg.req.enter ?? true);
+        res = { k: 'term.send' as const, ok: true };
         break;
       }
     }

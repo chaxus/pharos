@@ -12,6 +12,7 @@ export type {
   FleetListEntry,
   FsEntry,
   HarnessSummary,
+  LocalTerminalPane,
   PermissionRequest,
   PlanEntry,
   RelayToWebCtl,
@@ -22,6 +23,7 @@ export type {
   UsageRecord,
   UsageRow,
   WebToRelayCtl,
+  WorktreeInfo,
 } from '../../../packages/protocol/src/control';
 
 import type {

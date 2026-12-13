@@ -6,12 +6,16 @@
  */
 import { Image, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
+import type { DeviceRequest, DeviceResponse, DeviceSummary } from '../lib/control';
 import { t } from '../lib/i18n';
 import { clientHello, mediaRequest, openVnextClient, parseVnextFrame, sendEnvelope, SESSION_ID } from '../lib/vnext';
 import { mediaSignal, ScreenSession, webrtcAvailable, type JpegFrame } from '../lib/webrtc';
+import { LocalTerminalsSection } from './LocalTerminalsSection';
 
 export interface ScreenPanelProps {
   relayOrigin: { (): string };
+  devices?: { (): DeviceSummary[] };
+  requestDevice?: (deviceId: string, req: DeviceRequest) => Promise<DeviceResponse>;
 }
 
 export function ScreenPanel(props: ScreenPanelProps) {
@@ -106,35 +110,40 @@ export function ScreenPanel(props: ScreenPanelProps) {
   };
 
   return (
-    <View class="gap-3">
-      <View class="gap-0.5">
-        <Text class="text-base font-semibold text-foreground">{t('screenTitle')}</Text>
-        <Text class="text-xs text-muted-foreground">{t('screenHint')}</Text>
-      </View>
-
-      <View class="flex-row gap-2 items-center">
-        <Input
-          class="flex-1 rounded-(--radius) border border-border px-3 py-2 text-xs text-foreground"
-          value={pairingToken()}
-          onChange={(e) => pairingToken.set(e.value)}
-          placeholder="Pairing token (from agents-host pair)"
-          masked
-        />
-        <View role="button" onPress={connectScreen} class="rounded-(--radius) bg-primary px-3 py-2">
-          <Text class="text-xs font-medium text-primary-foreground">{t('connect')}</Text>
-        </View>
-        <View role="button" onPress={teardown} class="rounded-(--radius) border border-border px-3 py-2">
-          <Text class="text-xs text-foreground">{t('stop')}</Text>
-        </View>
-      </View>
-
-      <Text class="text-xs text-muted-foreground">Status: {status()}</Text>
-
-      <If when={frame() !== null}>
-        <View class="rounded-(--radius) border border-border overflow-hidden h-64">
-          <Image src={frame()!.dataUrl} class="w-full h-full" />
-        </View>
+    <View class="gap-5">
+      <If when={Boolean(props.devices && props.requestDevice)}>
+        <LocalTerminalsSection devices={props.devices!} requestDevice={props.requestDevice!} />
       </If>
+      <View class="gap-3">
+        <View class="gap-0.5">
+          <Text class="text-base font-semibold text-foreground">{t('screenTitle')}</Text>
+          <Text class="text-xs text-muted-foreground">{t('screenHint')}</Text>
+        </View>
+
+        <View class="flex-row gap-2 items-center">
+          <Input
+            class="flex-1 rounded-(--radius) border border-border px-3 py-2 text-xs text-foreground"
+            value={pairingToken()}
+            onChange={(e) => pairingToken.set(e.value)}
+            placeholder="Pairing token (from agents-host pair)"
+            masked
+          />
+          <View role="button" onPress={connectScreen} class="rounded-(--radius) bg-primary px-3 py-2">
+            <Text class="text-xs font-medium text-primary-foreground">{t('connect')}</Text>
+          </View>
+          <View role="button" onPress={teardown} class="rounded-(--radius) border border-border px-3 py-2">
+            <Text class="text-xs text-foreground">{t('stop')}</Text>
+          </View>
+        </View>
+
+        <Text class="text-xs text-muted-foreground">Status: {status()}</Text>
+
+        <If when={frame() !== null}>
+          <View class="rounded-(--radius) border border-border overflow-hidden h-64">
+            <Image src={frame()!.dataUrl} class="w-full h-full" />
+          </View>
+        </If>
+      </View>
     </View>
   );
 }

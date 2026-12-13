@@ -29,6 +29,8 @@ export interface Config {
    * DeepSeek Harness is the expected first entry; see the CLI README for a worked one.
    */
   harnesses?: Record<string, AcpHarness>;
+  /** Optional shared passphrase for control-plane AES-256-GCM end-to-end encryption. */
+  e2eKey?: string;
   // Deliberately no permission settings here. Permissions live in this machine's claude
   // configuration and nowhere else — a second place to configure them is a second place to
   // get them wrong, and the two would disagree the moment either changed.
@@ -57,6 +59,7 @@ export function applyEnvOverrides(cfg: Partial<Config>): Partial<Config> {
     if (!process.env.AGENTS_TOKEN) delete cfg.deviceToken;
   }
   if (process.env.AGENTS_TOKEN) cfg.deviceToken = process.env.AGENTS_TOKEN;
+  if (process.env.AGENTS_E2E_KEY) cfg.e2eKey = process.env.AGENTS_E2E_KEY;
   return cfg;
 }
 

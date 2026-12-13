@@ -9,6 +9,7 @@
 import { Clipboard, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { t } from '../lib/i18n';
+import { SecurityPanelSection } from './SecurityPanelSection';
 import {
   createSubAccountApi,
   decidePairingCode,
@@ -31,6 +32,8 @@ export interface AccessPanelProps {
   sessionToken: { (): string };
   userId: { (): string };
   isOwner: { (): boolean };
+  e2eKey?: { (): string };
+  onSaveE2eKey?: (next: string) => void;
 }
 
 export function AccessPanel(props: AccessPanelProps) {
@@ -354,6 +357,14 @@ export function AccessPanel(props: AccessPanelProps) {
             )}
           </Each>
         </View>
+      </If>
+      <If when={Boolean(props.e2eKey && props.onSaveE2eKey)}>
+        <SecurityPanelSection
+          origin={props.origin}
+          sessionToken={props.sessionToken}
+          e2eKey={props.e2eKey!}
+          onSaveE2eKey={props.onSaveE2eKey!}
+        />
       </If>
     </View>
   );

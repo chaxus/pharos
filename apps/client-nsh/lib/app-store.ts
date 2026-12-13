@@ -26,6 +26,7 @@ import {
   type SessionEvent,
   type SessionSummary,
 } from './control';
+import { openSessionEvent, sealPrompt } from '../../../packages/protocol/src/e2e';
 import { parseDeepLink } from './deeplink';
 import { setLocale, toggleLocale } from './i18n';
 import {
@@ -41,6 +42,7 @@ import {
 const STORAGE_ORIGIN_KEY = 'pharos.relay.origin';
 const STORAGE_SESSION_KEY = 'pharos.relay.session';
 const STORAGE_LOCALE_KEY = 'pharos.locale';
+const STORAGE_E2E_KEY = 'pharos.e2e.key';
 const RECONNECT_MAX_MS = 15_000;
 
 export function createAppStore() {
@@ -59,6 +61,7 @@ export function createAppStore() {
   const origin = signal(defaultRelayOrigin(initialLoc));
   const booting = signal(initialLoc !== null);
   const accessKey = signal('');
+  const e2eKey = signal('');
   const sessionToken = signal('');
   const userId = signal('owner');
   const isOwner = signal(true);
@@ -140,18 +143,33 @@ export function createAppStore() {
         devices.update((list) => mergeSessionUpdate(list, msg.deviceId, msg.session));
         return;
       case 'sess.history':
-        if (activeRef()?.sessionId === msg.sessionId) feed.set(foldSessionHistory(msg.events));
+        if (activeRef()?.sessionId === msg.sessionId) {
+          const secret = e2eKey().trim();
+          const hasE2e = msg.events.some((e) => e.kind === 'e2e');
+          if (!hasE2e) {
+            feed.set(foldSessionHistory(msg.events));
+          } else {
+            const sid = msg.sessionId;
+            void (async () => {
+              const opened = await Promise.all(msg.events.map((e) => openSessionEvent(secret, e)));
+              if (activeRef()?.sessionId === sid) feed.set(foldSessionHistory(opened));
+            })();
+          }
+        }
         return;
       case 'sess.event':
         if (activeRef()?.sessionId === msg.sessionId) {
-          const ev = msg.event;
-          statusError.set('');
-          feed.update((rows) => appendSessionEvent(rows, ev));
-          if (ev.kind === 'decision') {
-            decidedPerms.update((m) => ({ ...m, [ev.requestId]: ev.allow }));
-          }
-          if (ev.kind === 'choiceAnswer') {
-            answeredChoices.update((m) => ({ ...m, [ev.choiceId]: ev.answer }));
+          const applyEv = (ev: SessionEvent) => {
+            if (activeRef()?.sessionId !== msg.sessionId) return;
+            statusError.set('');
+            feed.update((rows) => appendSessionEvent(rows, ev));
+            if (ev.kind === 'decision') decidedPerms.update((m) => ({ ...m, [ev.requestId]: ev.allow }));
+            if (ev.kind === 'choiceAnswer') answeredChoices.update((m) => ({ ...m, [ev.choiceId]: ev.answer }));
+          };
+          if (msg.event.kind === 'e2e') {
+            void (async () => applyEv(await openSessionEvent(e2eKey().trim(), msg.event)))();
+          } else {
+            applyEv(msg.event);
           }
         }
         return;
@@ -321,26 +339,42 @@ export function createAppStore() {
     conn?.send({ t: 'choice.ignore', deviceId, sessionId, choiceId });
   };
 
+  const saveE2eKey = (next: string) => {
+    const clean = next.trim();
+    e2eKey.set(clean);
+    if (clean) void Storage.setItem(STORAGE_E2E_KEY, clean).catch(() => {});
+    else void Storage.removeItem(STORAGE_E2E_KEY).catch(() => {});
+  };
+
   const dispatchChat = (payload: DispatchPayload) => {
     const sessionId = makeSessionId();
     statusError.set('');
-    conn?.send({
-      t: 'task.new',
-      sessionId,
-      deviceId: payload.deviceId,
-      cwd: payload.cwd,
-      prompt: payload.prompt,
-      harness: payload.harness,
-      goal: payload.goal,
-      ...(payload.profile ? { profile: payload.profile } : {}),
-      ...(payload.worktree ? { worktree: true } : {}),
-    });
+    const secret = e2eKey().trim();
+    void (async () => {
+      const prompt = secret ? await sealPrompt(secret, payload.prompt) : payload.prompt;
+      conn?.send({
+        t: 'task.new',
+        sessionId,
+        deviceId: payload.deviceId,
+        cwd: payload.cwd,
+        prompt,
+        harness: payload.harness,
+        goal: payload.goal,
+        ...(payload.profile ? { profile: payload.profile } : {}),
+        ...(payload.worktree ? { worktree: true } : {}),
+      });
+    })();
     openSession(payload.deviceId, sessionId);
   };
 
   const sendToActive = (prompt: string) => {
     const ref = activeRef();
-    if (ref) conn?.send({ t: 'task.msg', deviceId: ref.deviceId, sessionId: ref.sessionId, prompt });
+    if (!ref) return;
+    const secret = e2eKey().trim();
+    void (async () => {
+      const wire = secret ? await sealPrompt(secret, prompt) : prompt;
+      conn?.send({ t: 'task.msg', deviceId: ref.deviceId, sessionId: ref.sessionId, prompt: wire });
+    })();
   };
 
   const stopActive = () => {
@@ -360,6 +394,8 @@ export function createAppStore() {
     try {
       const savedLocale = await Storage.getItem(STORAGE_LOCALE_KEY);
       if (savedLocale === 'en' || savedLocale === 'zh') setLocale(savedLocale);
+      const savedE2e = await Storage.getItem(STORAGE_E2E_KEY);
+      if (savedE2e) e2eKey.set(savedE2e);
       const savedOrigin = await Storage.getItem(STORAGE_ORIGIN_KEY);
       if (savedOrigin && !isSameOriginWeb) origin.set(savedOrigin);
       const activeOrigin = origin().trim();
@@ -414,6 +450,8 @@ export function createAppStore() {
     isSameOriginWeb,
     booting,
     accessKey,
+    e2eKey,
+    saveE2eKey,
     sessionToken,
     userId,
     isOwner,

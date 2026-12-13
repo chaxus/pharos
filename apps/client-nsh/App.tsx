@@ -119,8 +119,10 @@ function App() {
 
               <If when={s.activePane() === 'chat' && s.activeRef() !== null}>
                 <SessionView
+                  deviceId={() => s.activeRef()?.deviceId ?? null}
                   deviceName={s.activeDevice()?.name ?? s.activeRef()!.deviceId}
                   session={s.activeSession}
+                  requestDevice={s.requestDevice}
                   events={s.feed}
                   pendingPermission={s.pendingPermission}
                   pendingChoice={s.pendingChoice}
@@ -224,7 +226,7 @@ function App() {
               <If when={s.activePane() === 'screen'}>
                 <Scroll class="flex-1">
                   <View class="w-full max-w-4xl mx-auto pb-6">
-                    <ScreenPanel relayOrigin={s.origin} />
+                    <ScreenPanel relayOrigin={s.origin} devices={s.devices} requestDevice={s.requestDevice} />
                   </View>
                 </Scroll>
               </If>
@@ -237,6 +239,8 @@ function App() {
                       sessionToken={s.sessionToken}
                       userId={s.userId}
                       isOwner={s.isOwner}
+                      e2eKey={s.e2eKey}
+                      onSaveE2eKey={s.saveE2eKey}
                     />
                   </View>
                 </Scroll>

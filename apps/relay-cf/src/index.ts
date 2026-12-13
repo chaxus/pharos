@@ -52,6 +52,7 @@ import { VNextEcho } from './vnext/echo.ts';
 import { vnextWs } from './vnext/routes.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
 import { metaJson, robots, sitemap } from './site-meta.ts';
+import { handlePasskeyRoute } from './passkeys.ts';
 import {
   deviceCode,
   deviceToken,
@@ -160,6 +161,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
   // Pairing. The first two carry no credential by necessity — the device has none yet.
   if (url.pathname === '/api/device/code' && request.method === 'POST') return deviceCode(request, env, url.origin);
   if (url.pathname === '/api/device/token' && request.method === 'POST') return deviceToken(request, env);
+
+  const passkeyRes = await handlePasskeyRoute(request, env, url, () => currentUser(request, env));
+  if (passkeyRes) return passkeyRes;
 
   // Everything below needs a session.
   if (url.pathname.startsWith('/api/pairing') || url.pathname.startsWith('/api/devices')) {

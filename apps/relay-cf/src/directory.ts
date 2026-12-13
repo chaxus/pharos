@@ -20,6 +20,16 @@
  * device credential.
  */
 import { DurableObject } from 'cloudflare:workers';
+import {
+  addPasskeySql,
+  consumePasskeyChallengeSql,
+  deletePasskeySql,
+  getPasskeySql,
+  listPasskeysSql,
+  PASSKEY_SCHEMA_SQL,
+  savePasskeyChallengeSql,
+  updatePasskeySignCountSql,
+} from './passkey-store.ts';
 
 /** Device tokens a user may hold at once. Bounds abuse, not disk. */
 const DEFAULT_DEVICE_QUOTA = 5;
@@ -124,6 +134,7 @@ export class Directory extends DurableObject {
           expires_at INTEGER NOT NULL,
           used_at INTEGER
         );
+        ${PASSKEY_SCHEMA_SQL}
       `);
     });
   }
@@ -270,6 +281,29 @@ export class Directory extends DurableObject {
       now,
     );
     return cursor.rowsWritten === 1 ? r.user_id : null;
+  }
+
+  // ── WebAuthn Passkeys ─────────────────────────────────────────────────
+  async savePasskeyChallenge(challenge: string, purpose: 'register' | 'login', userId: string | null) {
+    savePasskeyChallengeSql(this.ctx.storage.sql, challenge, purpose, userId);
+  }
+  async consumePasskeyChallenge(challenge: string, purpose: 'register' | 'login') {
+    return consumePasskeyChallengeSql(this.ctx.storage.sql, challenge, purpose);
+  }
+  async addPasskey(credentialId: string, userId: string, publicKeySpki: string, label: string) {
+    addPasskeySql(this.ctx.storage.sql, credentialId, userId, publicKeySpki, label);
+  }
+  async getPasskey(credentialId: string) {
+    return getPasskeySql(this.ctx.storage.sql, credentialId);
+  }
+  async updatePasskeySignCount(credentialId: string, signCount: number) {
+    updatePasskeySignCountSql(this.ctx.storage.sql, credentialId, signCount);
+  }
+  async listPasskeys(userId: string) {
+    return listPasskeysSql(this.ctx.storage.sql, userId);
+  }
+  async deletePasskey(credentialId: string, userId: string) {
+    return deletePasskeySql(this.ctx.storage.sql, credentialId, userId);
   }
 
   async user(id: string): Promise<UserRow | null> {

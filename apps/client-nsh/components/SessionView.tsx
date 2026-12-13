@@ -11,6 +11,8 @@ import { Input, TextView } from 'nsh/base';
 import {
   isRecommendedOption,
   type ChoiceRequest,
+  type DeviceRequest,
+  type DeviceResponse,
   type PermissionRequest,
   type SessionEvent,
   type SessionSummary,
@@ -20,12 +22,15 @@ import { applyTriggerSuggestion, detectInputTrigger, getTriggerSuggestions } fro
 import { buildChatBlocks, latestPlanIn } from '../lib/turns';
 import { PlanBar } from './PlanBar';
 import { ChangedFilesCard, ProcessBlock, TurnMetricsRow } from './ProcessBlock';
+import { WorktreeBar } from './WorktreeBar';
 
 const QUICK_SLASH = ['/usage', '/context', '/compact', '/model'] as const;
 
 export interface SessionViewProps {
+  deviceId?: { (): string | null };
   deviceName: string;
   session: { (): SessionSummary | null };
+  requestDevice?: (deviceId: string, req: DeviceRequest) => Promise<DeviceResponse>;
   events: { (): SessionEvent[] };
   pendingPermission: { (): PermissionRequest | null };
   pendingChoice: { (): ChoiceRequest | null };
@@ -138,6 +143,14 @@ export function SessionView(props: SessionViewProps) {
       </View>
 
       <PlanBar entries={planEntries} />
+
+      <If when={Boolean(props.deviceId && props.requestDevice)}>
+        <WorktreeBar
+          deviceId={() => props.deviceId?.() ?? null}
+          cwd={() => props.session()?.cwd ?? ''}
+          requestDevice={props.requestDevice!}
+        />
+      </If>
 
       {/* Message stream */}
       <Scroll

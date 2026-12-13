@@ -421,5 +421,7 @@ export function formatEventLine(ev: SessionEvent): string {
       return `Plan updated (${ev.entries.length} steps)`;
     case 'usage':
       return 'Usage recorded';
+    case 'e2e':
+      return 'Encrypted event';
   }
 }

@@ -4,7 +4,15 @@
  */
 import { hostname, homedir } from 'node:os';
 import { WebSocket } from 'ws';
-import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
+import {
+  CONTROL_VERSION,
+  openPrompt,
+  parseMessage,
+  sealSessionEvent,
+  type CliToRelay,
+  type RelayToCli,
+  type SessionEvent,
+} from '@alixex/agents-protocol';
 import { HarnessRegistry, expandHome, type Host } from './harness-registry.ts';
 import { createSessionWorktree } from './worktree.ts';
 import { profileSummaries } from './profiles.ts';
@@ -138,6 +146,30 @@ function saveSessStore(): void {
 }
 
 /** Build a session host via HarnessRegistry — used both for new sessions and for reviving old ones. */
+const E2E_SENSITIVE_KINDS = new Set([
+  'user',
+  'text',
+  'thinking',
+  'plan',
+  'tool',
+  'toolResult',
+  'permission',
+  'choice',
+  'result',
+]);
+
+function emitSessionEvent(sessionId: string, cwd: string, event: SessionEvent): void {
+  const secret = config.e2eKey?.trim();
+  if (!secret || !E2E_SENSITIVE_KINDS.has(event.kind)) {
+    up({ t: 'sess.event', sessionId, cwd, event });
+    return;
+  }
+  void sealSessionEvent(secret, event).then(
+    (sealed) => up({ t: 'sess.event', sessionId, cwd, event: sealed }),
+    () => up({ t: 'sess.event', sessionId, cwd, event }),
+  );
+}
+
 function makeHost(
   sessionId: string,
   cwdInput: string,
@@ -157,7 +189,7 @@ function makeHost(
     harnessName,
     revived,
     model,
-    emit: (event) => up({ t: 'sess.event', sessionId, cwd, event }),
+    emit: (event) => emitSessionEvent(sessionId, cwd, event),
     onClaudeEvent: (event) => mirrorChoiceEvent(sessionId, event),
     onPersistSession: (sdkSessionId, resolvedCwd, resolvedHarness) => {
       sessStore[sessionId] = {
@@ -305,12 +337,13 @@ async function handle(msg: RelayToCli): Promise<void> {
             event: { kind: 'status', status: 'running', detail: worktreeNote, ts: Date.now() },
           });
         }
-        const prompt = msg.goal ? goalDispatchPrompt(msg.prompt) : msg.prompt;
+        const rawPrompt = await openPrompt(config.e2eKey?.trim() ?? '', msg.prompt);
+        const prompt = msg.goal ? goalDispatchPrompt(rawPrompt) : rawPrompt;
         console.log(
           `New ${msg.goal ? 'goal' : 'task'} [${msg.sessionId.slice(0, 8)}] ${cwd}` +
             ` (harness ${msg.harness})` +
             (msg.profile ? ` (profile ${msg.profile})` : '') +
-            `: ${msg.prompt.slice(0, 60)}`,
+            `: ${config.e2eKey ? '[e2e encrypted]' : rawPrompt.slice(0, 60)}`,
         );
         host.enqueue(prompt);
       } catch (e) {
@@ -327,8 +360,14 @@ async function handle(msg: RelayToCli): Promise<void> {
         failSession(msg.sessionId, '', e instanceof Error ? e.message : String(e));
         break;
       }
-      if (host) host.enqueue(msg.prompt);
-      else failSession(msg.sessionId, '', 'This session is no longer known on the device; start a new task');
+      if (host) {
+        try {
+          const prompt = await openPrompt(config.e2eKey?.trim() ?? '', msg.prompt);
+          host.enqueue(prompt);
+        } catch (e) {
+          failSession(msg.sessionId, '', e instanceof Error ? e.message : String(e));
+        }
+      } else failSession(msg.sessionId, '', 'This session is no longer known on the device; start a new task');
       break;
     }
     case 'task.stop': {

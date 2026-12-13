@@ -170,7 +170,9 @@ export type SessionEvent =
   | { kind: 'status'; status: SessionStatus; detail?: string; ts: number }
   // Token spend for the turn that just ended, one entry per model it touched
   | { kind: 'usage'; usage: UsageRecord[]; ts: number }
-  | { kind: 'result'; ok: boolean; summary: string; costUsd?: number; durationMs?: number; ts: number };
+  | { kind: 'result'; ok: boolean; summary: string; costUsd?: number; durationMs?: number; ts: number }
+  /** Optional end-to-end encrypted event envelope (AES-256-GCM); relay stores ciphertext only. */
+  | { kind: 'e2e'; v: 1; iv: string; ct: string; ts: number };
 
 export interface SessionSummary {
   sessionId: string;
@@ -274,11 +276,43 @@ export type DeviceRequest =
   /** List files inside an allowed workspace directory (for desktop sidebar & `@` completion). */
   | { k: 'fs.list'; root: string; rel?: string }
   /** Read a text file inside an allowed workspace or spill directory (truncated to a safe cap). */
-  | { k: 'fs.read'; path: string; maxBytes?: number };
+  | { k: 'fs.read'; path: string; maxBytes?: number }
+  /** Inspect an isolated `pharos/*` git worktree (branch, ahead commits, dirty count). */
+  | { k: 'worktree.info'; cwd: string }
+  /** Push branch & open a GitHub PR from an isolated `pharos/*` worktree via `gh`. */
+  | { k: 'worktree.pr'; cwd: string; title?: string; body?: string }
+  /** Merge an isolated `pharos/*` worktree branch back into its base branch. */
+  | { k: 'worktree.merge'; cwd: string }
+  /** Remove an isolated `pharos/*` worktree and delete its branch. */
+  | { k: 'worktree.clean'; cwd: string }
+  /** List existing local terminal panes (`herdr` / `tmux`) on the device. */
+  | { k: 'term.list' }
+  /** Capture recent scrollback lines from a local terminal pane. */
+  | { k: 'term.capture'; backend: 'herdr' | 'tmux'; target: string; lines?: number }
+  /** Send input text (and optional Enter) to a local terminal pane. */
+  | { k: 'term.send'; backend: 'herdr' | 'tmux'; target: string; text: string; enter?: boolean };
 
 export type FleetListEntry = { path: string; bytes: number; updatedAt: number };
 
 export type FsEntry = { name: string; path: string; isDir: boolean; bytes: number };
+
+export interface WorktreeInfo {
+  isWorktree: boolean;
+  path: string;
+  branch: string;
+  baseBranch: string;
+  repoRoot: string;
+  ahead: number;
+  dirtyFiles: number;
+}
+
+export interface LocalTerminalPane {
+  backend: 'herdr' | 'tmux';
+  target: string;
+  title: string;
+  cwd: string;
+  command: string;
+}
 
 export type DeviceResponse =
   | { k: 'log.index'; entries: TranscriptEntry[] }
@@ -290,6 +324,13 @@ export type DeviceResponse =
   | { k: 'fleet.write'; path: string; bytes: number }
   | { k: 'fs.list'; root: string; rel: string; entries: FsEntry[] }
   | { k: 'fs.read'; path: string; content: string; truncated: boolean; bytes: number }
+  | { k: 'worktree.info'; info: WorktreeInfo }
+  | { k: 'worktree.pr'; url: string; branch: string }
+  | { k: 'worktree.merge'; mergedInto: string; branch: string }
+  | { k: 'worktree.clean'; removed: boolean; branch: string }
+  | { k: 'term.list'; panes: LocalTerminalPane[] }
+  | { k: 'term.capture'; backend: 'herdr' | 'tmux'; target: string; output: string }
+  | { k: 'term.send'; ok: boolean }
   | { k: 'error'; message: string };
 
 // ── Device CLI → relay ──────────────────────────────────────────────────────
