@@ -26,6 +26,7 @@ Comparing Pharos against the 2026 ADE landscape (`herdr`, `alma`, `omp`, `magpie
   - Added `apps/cli/src/worktree.ts` and `apps/cli/test/worktree.test.ts` (`createSessionWorktree`, `removeSessionWorktree`).
   - Updated `apps/cli/src/index.ts` to create an isolated `pharos/<shortId>` branch + worktree when `msg.worktree` is set, emit a `system` event with the branch/path, and allow `fs.list`/`fs.read` inside active worktrees.
   - Added `omp` (`Oh My Pi`) preset to `templates/harnesses.example.json`.
+  - Added `templates/profiles.example.json` (API-key-backed profiles for Claude, DeepSeek, local Magpie gateway, Grok, Gemini, and Ollama) and documented 2026 provider ToS boundaries in `notes/implemented/feature/2026-12-13-provider-access-and-tos-boundaries.md`.
 - **6-Platform Client (`apps/client-nsh`)**:
   - `lib/control-types.ts` & `lib/app-store.ts`: Extended `DispatchPayload` with `profile` and `worktree` and wired both onto `task.new`.
   - `components/QuickChatBar.tsx`: Added `⎇ Worktree` toggle chip and dynamic Provider Profile chips (`Default` + device-advertised profiles).

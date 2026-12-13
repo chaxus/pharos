@@ -1,0 +1,59 @@
+{
+  "_comment": "Merge the profiles block into ~/.config/agents/config.json. Keys stay strictly on your machine — only the profile name and label travel over the wire. Compliance rule (2026): keep consumer OAuth logins strictly inside each vendor's official native CLI (Claude Code, Codex CLI, Gemini CLI, Cursor Agent, Grok Build); use official pay-as-you-go API keys for automated Fleet routines, multi-model gateways (Magpie / LiteLLM), and third-party harnesses.",
+  "profiles": {
+    "anthropic-api": {
+      "label": "Claude (API Key)",
+      "model": "claude-sonnet-4-6",
+      "models": ["claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5"],
+      "env": {
+        "ANTHROPIC_API_KEY": "sk-ant-REPLACE_ME"
+      }
+    },
+    "deepseek": {
+      "label": "DeepSeek (Anthropic API)",
+      "model": "deepseek-chat",
+      "models": ["deepseek-chat", "deepseek-reasoner"],
+      "env": {
+        "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+        "ANTHROPIC_AUTH_TOKEN": "sk-REPLACE_ME",
+        "API_TIMEOUT_MS": "600000"
+      }
+    },
+    "magpie-local": {
+      "label": "Magpie Local Gateway",
+      "model": "default",
+      "env": {
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:8741",
+        "ANTHROPIC_AUTH_TOKEN": "magpie-local-token"
+      }
+    },
+    "grok-via-gateway": {
+      "label": "Grok (xAI API via Gateway)",
+      "model": "grok-code-fast-1",
+      "models": ["grok-code-fast-1", "grok-4"],
+      "env": {
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:4000",
+        "ANTHROPIC_AUTH_TOKEN": "REPLACE_WITH_LOCAL_GATEWAY_KEY",
+        "XAI_API_KEY": "xai-REPLACE_ME"
+      }
+    },
+    "gemini-via-gateway": {
+      "label": "Gemini (AI Studio API via Gateway)",
+      "model": "gemini-2.5-pro",
+      "models": ["gemini-2.5-pro", "gemini-2.5-flash"],
+      "env": {
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:4000",
+        "ANTHROPIC_AUTH_TOKEN": "REPLACE_WITH_LOCAL_GATEWAY_KEY",
+        "GEMINI_API_KEY": "AIza-REPLACE_ME"
+      }
+    },
+    "ollama-local": {
+      "label": "Ollama (Local)",
+      "model": "qwen2.5-coder:32b",
+      "env": {
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:11434",
+        "ANTHROPIC_AUTH_TOKEN": "ollama"
+      }
+    }
+  }
+}
