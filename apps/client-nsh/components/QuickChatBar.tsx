@@ -1,10 +1,9 @@
 /**
- * Noop-style always-ready bottom chat composer on the Board screen.
- * Lets the user talk to an online machine's agent immediately without opening a modal.
- *
- * Note: nsh uses fine-grained reactivity — signal reads (`pickedHarness()`, `activeDevice()`,
- * `h().name`) must stay inside JSX prop expressions rather than captured in local variables
- * inside `<Each>` callbacks.
+ * Cursor / Claude Desktop-style single elevated composer card:
+ * - Spacious prompt input at top (immediate visual focus).
+ * - Compact single-row bottom control bar with device, harness, profile, worktree,
+ *   collapsible working-directory chip, and Send button.
+ * - Optional pickers expand inline only when tapped, eliminating 4-row form clutter.
  */
 import { effect, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
@@ -19,8 +18,10 @@ export interface QuickChatBarProps {
 }
 
 const folderBase = (p: string): string => {
-  const parts = p.replace(/\/+$/, '').split('/');
-  return parts[parts.length - 1] || p;
+  const clean = p.replace(/\/+$/, '');
+  if (!clean || clean === '~') return '~';
+  const parts = clean.split('/');
+  return parts[parts.length - 1] || clean;
 };
 
 export function QuickChatBar(props: QuickChatBarProps) {
@@ -31,6 +32,7 @@ export function QuickChatBar(props: QuickChatBarProps) {
   const draft = signal('');
   const asGoal = signal(false);
   const useWorktree = signal(false);
+  const openTray = signal<'none' | 'folder' | 'harness' | 'profile'>('none');
   const hint = signal('');
 
   effect(() => {
@@ -54,26 +56,29 @@ export function QuickChatBar(props: QuickChatBarProps) {
     return [{ name: 'claude', label: 'Claude Code' }];
   };
 
-  const resolvedHarness = (): string => {
+  const resolvedHarness = (): { name: string; label: string } => {
     const manual = pickedHarness().trim();
     const list = harnesses();
-    if (manual && list.some((h) => h.name === manual)) return manual;
-    return list[0]?.name ?? 'claude';
+    return list.find((h) => h.name === manual) ?? list[0] ?? { name: 'claude', label: 'Claude Code' };
   };
 
-  const profiles = (): { name: string; label: string }[] => {
-    return activeDevice()?.profiles ?? [];
+  const profiles = (): { name: string; label: string }[] => activeDevice()?.profiles ?? [];
+
+  const resolvedProfileLabel = (): string => {
+    const p = profiles().find((item) => item.name === pickedProfile());
+    return p ? p.label : t('profileDefault');
   };
 
-  const recentProjects = (): string[] => {
-    return (activeDevice()?.projects ?? []).slice(0, 4);
-  };
+  const recentProjects = (): string[] => (activeDevice()?.projects ?? []).slice(0, 5);
 
   const resolvedCwd = (): string => {
     const manual = pickedCwd().trim();
     if (manual) return manual;
-    const dev = activeDevice();
-    return dev?.projects[0] ?? '~';
+    return activeDevice()?.projects[0] ?? '~';
+  };
+
+  const toggleTray = (next: 'folder' | 'harness' | 'profile') => {
+    openTray.set(openTray() === next ? 'none' : next);
   };
 
   const send = () => {
@@ -82,17 +87,16 @@ export function QuickChatBar(props: QuickChatBarProps) {
       hint.set('No online machine yet');
       return;
     }
-    const harness = resolvedHarness();
-    const cwd = resolvedCwd();
     const text = draft().trim();
     if (!text) return;
     hint.set('');
     draft.set('');
+    openTray.set('none');
     const profile = pickedProfile().trim();
     props.onDispatch({
       deviceId: dev.id,
-      harness,
-      cwd,
+      harness: resolvedHarness().name,
+      cwd: resolvedCwd(),
       prompt: text,
       goal: asGoal(),
       ...(profile ? { profile } : {}),
@@ -101,97 +105,78 @@ export function QuickChatBar(props: QuickChatBarProps) {
   };
 
   return (
-    <View class="rounded-xl border border-border bg-card/60 p-3.5 gap-2.5 mb-2">
+    <View class="rounded-2xl border border-border bg-background p-3.5 gap-2.5 mb-2">
       <If when={onlineDevices().length === 0}>
         <Text class="text-xs text-muted-foreground">{t('noDevices')}</Text>
       </If>
 
       <If when={onlineDevices().length > 0}>
-        {/* Compact target bar: device + agent chips + mode + worktree */}
-        <View class="flex-row flex-wrap gap-1.5 items-center">
-          <Each of={onlineDevices()}>
-            {(dev) => (
-              <View
-                role="button"
-                onPress={() => {
-                  pickedDeviceId.set(dev().id);
-                  pickedCwd.set(dev().projects[0] ?? '');
-                  hint.set('');
-                }}
-                class={
-                  activeDevice()?.id === dev().id
-                    ? 'flex-row items-center gap-1 rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
-                    : 'flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5'
-                }
-              >
-                <Text class="text-[10px] text-emerald-500">●</Text>
-                <Text class="text-xs font-medium text-foreground">{dev().name}</Text>
-              </View>
-            )}
-          </Each>
+        {/* Primary prompt input */}
+        <Input
+          class="w-full px-1 py-1.5 text-sm text-foreground"
+          value={draft()}
+          onChange={(e) => draft.set(e.value)}
+          onSubmit={send}
+          submitBehavior="submit"
+          returnKeyType="send"
+          placeholder={t('quickChatPlaceholder')}
+        />
 
-          <Each of={harnesses()}>
-            {(h) => (
-              <View
-                role="button"
-                onPress={() => {
-                  pickedHarness.set(h().name);
-                  hint.set('');
-                }}
-                class={
-                  resolvedHarness() === h().name
-                    ? 'rounded-full bg-primary px-2.5 py-0.5'
-                    : 'rounded-full border border-border bg-background px-2.5 py-0.5'
-                }
-              >
-                <Text
+        {/* Optional expandable inline tray (only shown when user clicks a selector pill) */}
+        <If when={openTray() === 'harness'}>
+          <View class="flex-row flex-wrap gap-1.5 pt-1 border-t border-border/60">
+            <Each of={harnesses()}>
+              {(h) => (
+                <View
+                  role="button"
+                  onPress={() => {
+                    pickedHarness.set(h().name);
+                    openTray.set('none');
+                  }}
                   class={
-                    resolvedHarness() === h().name
-                      ? 'text-xs font-medium text-primary-foreground'
-                      : 'text-xs text-foreground'
+                    resolvedHarness().name === h().name
+                      ? 'rounded-full bg-primary px-2.5 py-0.5'
+                      : 'rounded-full border border-border px-2.5 py-0.5'
                   }
                 >
-                  {h().label}
-                </Text>
-              </View>
-            )}
-          </Each>
-
-          <View
-            role="button"
-            onPress={() => asGoal.set(!asGoal())}
-            class={
-              asGoal()
-                ? 'rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
-                : 'rounded-full border border-border bg-background px-2.5 py-0.5'
-            }
-          >
-            <Text class="text-xs text-foreground">{asGoal() ? '★ Fleet Goal' : 'Chat'}</Text>
-          </View>
-
-          <View
-            role="button"
-            onPress={() => useWorktree.set(!useWorktree())}
-            class={
-              useWorktree()
-                ? 'rounded-full bg-emerald-500/15 border border-emerald-500/60 px-2.5 py-0.5'
-                : 'rounded-full border border-border bg-background px-2.5 py-0.5'
-            }
-          >
-            <Text class="text-xs text-foreground">⎇ {t('worktreeToggle')}</Text>
-          </View>
-        </View>
-
-        {/* Optional Provider Profile chips (Magpie / DeepSeek / Ollama / custom profiles) */}
-        <If when={profiles().length > 0}>
-          <View class="flex-row flex-wrap gap-1.5 items-center">
+                  <Text
+                    class={
+                      resolvedHarness().name === h().name
+                        ? 'text-xs font-medium text-primary-foreground'
+                        : 'text-xs text-foreground'
+                    }
+                  >
+                    {h().label}
+                  </Text>
+                </View>
+              )}
+            </Each>
             <View
               role="button"
-              onPress={() => pickedProfile.set('')}
+              onPress={() => asGoal.set(!asGoal())}
+              class={
+                asGoal()
+                  ? 'rounded-full bg-amber-500/15 border border-amber-500/50 px-2.5 py-0.5'
+                  : 'rounded-full border border-border px-2.5 py-0.5'
+              }
+            >
+              <Text class="text-xs text-foreground">{asGoal() ? '★ Fleet Goal' : 'Mode: Chat'}</Text>
+            </View>
+          </View>
+        </If>
+
+        <If when={openTray() === 'profile' && profiles().length > 0}>
+          <View class="flex-row flex-wrap gap-1.5 pt-1 border-t border-border/60">
+            <View
+              role="button"
+              onPress={() => {
+                pickedProfile.set('');
+                openTray.set('none');
+              }}
               class={
                 pickedProfile() === ''
                   ? 'rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
-                  : 'rounded-full border border-border bg-background px-2.5 py-0.5'
+                  : 'rounded-full border border-border px-2.5 py-0.5'
               }
             >
               <Text class="text-xs text-foreground">{t('profileDefault')}</Text>
@@ -200,11 +185,14 @@ export function QuickChatBar(props: QuickChatBarProps) {
               {(p) => (
                 <View
                   role="button"
-                  onPress={() => pickedProfile.set(p().name)}
+                  onPress={() => {
+                    pickedProfile.set(p().name);
+                    openTray.set('none');
+                  }}
                   class={
                     pickedProfile() === p().name
                       ? 'rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
-                      : 'rounded-full border border-border bg-background px-2.5 py-0.5'
+                      : 'rounded-full border border-border px-2.5 py-0.5'
                   }
                 >
                   <Text class="text-xs text-foreground">{p().label}</Text>
@@ -214,51 +202,111 @@ export function QuickChatBar(props: QuickChatBarProps) {
           </View>
         </If>
 
-        {/* Quick project chips + working folder input */}
-        <View class="gap-1.5">
-          <If when={recentProjects().length > 1}>
-            <View class="flex-row flex-wrap gap-1 items-center">
-              <Each of={recentProjects()}>
-                {(proj) => (
-                  <View
-                    role="button"
-                    onPress={() => pickedCwd.set(proj())}
-                    class={
-                      resolvedCwd() === proj()
-                        ? 'rounded-md bg-muted border border-border px-2 py-0.5'
-                        : 'rounded-md px-2 py-0.5'
-                    }
-                  >
-                    <Text class="text-[11px] font-mono text-muted-foreground">{folderBase(proj())}</Text>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
-          <Input
-            class="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono text-muted-foreground"
-            value={pickedCwd() || (activeDevice()?.projects[0] ?? '')}
-            onChange={(e) => pickedCwd.set(e.value)}
-            placeholder="Working folder (defaults to ~, e.g. ~/Desktop/pharos)"
-          />
-        </View>
+        <If when={openTray() === 'folder'}>
+          <View class="gap-1.5 pt-1.5 border-t border-border/60">
+            <If when={recentProjects().length > 0}>
+              <View class="flex-row flex-wrap gap-1">
+                <Each of={recentProjects()}>
+                  {(proj) => (
+                    <View
+                      role="button"
+                      onPress={() => {
+                        pickedCwd.set(proj());
+                        openTray.set('none');
+                      }}
+                      class="rounded-md bg-muted px-2 py-0.5"
+                    >
+                      <Text class="text-[11px] font-mono text-foreground">{folderBase(proj())}</Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </If>
+            <Input
+              class="rounded-lg border border-border bg-muted/20 px-2.5 py-1.5 text-xs font-mono text-foreground"
+              value={pickedCwd() || (activeDevice()?.projects[0] ?? '')}
+              onChange={(e) => pickedCwd.set(e.value)}
+              placeholder="~/projects/my-repo"
+            />
+          </View>
+        </If>
 
         <If when={hint() !== ''}>
           <Text class="text-xs text-amber-600">{hint()}</Text>
         </If>
 
-        <View class="flex-row gap-2 items-center">
-          <Input
-            class="flex-1 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"
-            value={draft()}
-            onChange={(e) => draft.set(e.value)}
-            onSubmit={send}
-            submitBehavior="submit"
-            returnKeyType="send"
-            placeholder={t('quickChatPlaceholder')}
-          />
-          <View role="button" onPress={send} class="rounded-lg bg-primary px-4 py-2.5">
-            <Text class="text-sm font-medium text-primary-foreground">{t('send')}</Text>
+        {/* Single compact bottom action bar */}
+        <View class="flex-row flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-border/60">
+          <View class="flex-row flex-wrap items-center gap-1.5">
+            {/* Online device chip (cycles if multiple online) */}
+            <View
+              role="button"
+              onPress={() => {
+                const list = onlineDevices();
+                if (list.length <= 1) return;
+                const idx = list.findIndex((d) => d.id === activeDevice()?.id);
+                const next = list[(idx + 1) % list.length]!;
+                pickedDeviceId.set(next.id);
+                pickedCwd.set(next.projects[0] ?? '');
+              }}
+              class="flex-row items-center gap-1 rounded-full bg-muted/60 px-2.5 py-1"
+            >
+              <Text class="text-[9px] text-emerald-500">●</Text>
+              <Text class="text-xs font-medium text-foreground">{activeDevice()?.name ?? 'machine'}</Text>
+            </View>
+
+            {/* Harness selector pill */}
+            <View
+              role="button"
+              onPress={() => toggleTray('harness')}
+              class="rounded-full border border-border bg-background px-2.5 py-1"
+            >
+              <Text class="text-xs text-foreground">
+                {asGoal() ? '★ ' : ''}
+                {resolvedHarness().label} ▾
+              </Text>
+            </View>
+
+            {/* Profile selector pill (only when device advertises profiles) */}
+            <If when={profiles().length > 0}>
+              <View
+                role="button"
+                onPress={() => toggleTray('profile')}
+                class={
+                  pickedProfile()
+                    ? 'rounded-full bg-primary/10 border border-primary/40 px-2.5 py-1'
+                    : 'rounded-full border border-border bg-background px-2.5 py-1'
+                }
+              >
+                <Text class="text-xs text-foreground">{resolvedProfileLabel()} ▾</Text>
+              </View>
+            </If>
+
+            {/* Worktree toggle pill */}
+            <View
+              role="button"
+              onPress={() => useWorktree.set(!useWorktree())}
+              class={
+                useWorktree()
+                  ? 'rounded-full bg-emerald-500/15 border border-emerald-500/60 px-2.5 py-1'
+                  : 'rounded-full border border-border bg-background px-2.5 py-1'
+              }
+            >
+              <Text class="text-xs text-foreground">⎇ {t('worktreeToggle')}</Text>
+            </View>
+
+            {/* Compact folder chip */}
+            <View
+              role="button"
+              onPress={() => toggleTray('folder')}
+              class="rounded-full border border-border bg-background px-2.5 py-1"
+            >
+              <Text class="text-xs font-mono text-muted-foreground">{folderBase(resolvedCwd())} ▾</Text>
+            </View>
+          </View>
+
+          <View role="button" onPress={send} class="rounded-full bg-primary px-3.5 py-1.5">
+            <Text class="text-xs font-semibold text-primary-foreground">↑ {t('send')}</Text>
           </View>
         </View>
       </If>

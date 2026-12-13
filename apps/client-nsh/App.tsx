@@ -14,7 +14,7 @@ import { ScreenPanel } from './components/ScreenPanel';
 import { SessionView } from './components/SessionView';
 import { Sidebar } from './components/Sidebar';
 import { UsageLogsPanel } from './components/UsageLogsPanel';
-import { WorkspaceDrawer } from './components/WorkspaceDrawer';
+import { InspectorDrawer } from './components/InspectorDrawer';
 import { createAppStore } from './lib/app-store';
 import { locale, t } from './lib/i18n';
 
@@ -249,12 +249,15 @@ function App() {
           </If>
 
           <If when={!s.isCompact() && s.filesOpen() && s.activePane() === 'chat' && s.activeRef() !== null}>
-            <WorkspaceDrawer
+            <InspectorDrawer
               deviceId={() => s.activeRef()?.deviceId ?? null}
+              session={s.activeSession}
               rootDir={() => s.activeSession()?.cwd || s.activeDevice()?.projects[0] || ''}
+              events={s.feed}
               requestDevice={s.requestDevice}
               onEntriesLoaded={(names) => s.workspaceFiles.set(names)}
               onInsertMention={(name) => s.pendingMention.set(name)}
+              onSendAction={s.sendToActive}
               onClose={() => s.filesOpen.set(false)}
             />
           </If>
