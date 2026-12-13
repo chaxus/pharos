@@ -305,7 +305,13 @@ export function QuickChatBar(props: QuickChatBarProps) {
             </View>
           </View>
 
-          <View role="button" onPress={send} class="rounded-full bg-primary px-3.5 py-1.5">
+          <View
+            role="button"
+            onPress={send}
+            class={
+              draft().trim() ? 'rounded-full bg-primary px-3.5 py-1.5' : 'rounded-full bg-primary/40 px-3.5 py-1.5'
+            }
+          >
             <Text class="text-xs font-semibold text-primary-foreground">↑ {t('send')}</Text>
           </View>
         </View>

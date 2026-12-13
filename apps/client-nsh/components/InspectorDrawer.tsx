@@ -20,6 +20,7 @@ export interface InspectorDrawerProps {
   session: { (): SessionSummary | null };
   rootDir: { (): string };
   events: { (): SessionEvent[] };
+  activeTab?: { (): InspectorTab; set: (v: InspectorTab) => void };
   requestDevice: (deviceId: string, req: DeviceRequest) => Promise<DeviceResponse>;
   onEntriesLoaded: (names: string[]) => void;
   onInsertMention: (name: string) => void;
@@ -28,7 +29,8 @@ export interface InspectorDrawerProps {
 }
 
 export function InspectorDrawer(props: InspectorDrawerProps) {
-  const tab = signal<InspectorTab>('changes');
+  const localTab = signal<InspectorTab>('changes');
+  const tab = props.activeTab ?? localTab;
 
   const isRunning = () => props.session()?.status === 'running';
   const blocks = () => buildChatBlocks(props.events(), isRunning());

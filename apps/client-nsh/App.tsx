@@ -6,7 +6,9 @@
  */
 import { mount, Scroll, signal, Text, View } from 'nsh';
 import { AccessPanel } from './components/AccessPanel';
+import { CommandPalette } from './components/CommandPalette';
 import { FleetPanel } from './components/FleetPanel';
+import { InspectorDrawer, type InspectorTab } from './components/InspectorDrawer';
 import { LoginPanel } from './components/LoginPanel';
 import { NeedsYouPanel } from './components/NeedsYouPanel';
 import { QuickChatBar } from './components/QuickChatBar';
@@ -14,19 +16,27 @@ import { ScreenPanel } from './components/ScreenPanel';
 import { SessionView } from './components/SessionView';
 import { Sidebar } from './components/Sidebar';
 import { UsageLogsPanel } from './components/UsageLogsPanel';
-import { InspectorDrawer } from './components/InspectorDrawer';
 import { createAppStore } from './lib/app-store';
 import { locale, t } from './lib/i18n';
 
 function App() {
   const s = createAppStore();
   const starterPrompt = signal('');
+  const paletteOpen = signal(false);
+  const inspectorTab = signal<InspectorTab>('changes');
   const onlineDevices = () => s.devices().filter((d) => d.online);
 
   return (
     <View
       onLayout={(e) => {
         if (e.bounds.size.width > 0) s.viewportWidth.set(e.bounds.size.width);
+      }}
+      onKeyDown={(e) => {
+        if ((e.modifiers.platform || e.modifiers.control) && e.key.toLowerCase() === 'k') {
+          paletteOpen.set(!paletteOpen());
+        } else if (e.key === 'Escape' && paletteOpen()) {
+          paletteOpen.set(false);
+        }
       }}
       class="flex-1 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-background"
     >
@@ -76,6 +86,7 @@ function App() {
                 s.activePane.set('chat');
                 s.activeRef.set(null);
               }}
+              onOpenPalette={() => paletteOpen.set(true)}
               onSelectSession={s.openSession}
               onSelectPane={(pane) => {
                 s.drawerOpen.set(false);
@@ -98,15 +109,29 @@ function App() {
                     <Text class="text-xs font-medium text-foreground">{t('menu')}</Text>
                   </View>
                   <Text class="text-sm font-semibold text-foreground">Pharos</Text>
-                  <View
-                    role="button"
-                    onPress={() => {
-                      s.activePane.set('chat');
-                      s.activeRef.set(null);
-                    }}
-                    class="rounded-(--radius) bg-primary px-2.5 py-1"
-                  >
-                    <Text class="text-xs font-medium text-primary-foreground">{t('newChat')}</Text>
+                  <View class="flex-row items-center gap-1.5">
+                    <If when={s.needsYou().length > 0}>
+                      <View
+                        role="button"
+                        onPress={() => {
+                          const first = s.needsYou()[0];
+                          if (first) s.openSession(first.deviceId, first.session.sessionId);
+                        }}
+                        class="rounded-full bg-amber-500/20 border border-amber-500/60 px-2 py-0.5"
+                      >
+                        <Text class="text-xs font-semibold text-amber-600">⚡ {s.needsYou().length}</Text>
+                      </View>
+                    </If>
+                    <View
+                      role="button"
+                      onPress={() => {
+                        s.activePane.set('chat');
+                        s.activeRef.set(null);
+                      }}
+                      class="rounded-(--radius) bg-primary px-2.5 py-1"
+                    >
+                      <Text class="text-xs font-medium text-primary-foreground">{t('newChat')}</Text>
+                    </View>
                   </View>
                 </View>
               </If>
@@ -254,6 +279,7 @@ function App() {
               session={s.activeSession}
               rootDir={() => s.activeSession()?.cwd || s.activeDevice()?.projects[0] || ''}
               events={s.feed}
+              activeTab={inspectorTab}
               requestDevice={s.requestDevice}
               onEntriesLoaded={(names) => s.workspaceFiles.set(names)}
               onInsertMention={(name) => s.pendingMention.set(name)}
@@ -263,6 +289,18 @@ function App() {
           </If>
         </View>
       </If>
+
+      <CommandPalette
+        open={paletteOpen}
+        devices={s.devices}
+        onClose={() => paletteOpen.set(false)}
+        onNewChat={() => {
+          s.activePane.set('chat');
+          s.activeRef.set(null);
+        }}
+        onSelectPane={(pane) => s.activePane.set(pane)}
+        onSelectSession={s.openSession}
+      />
     </View>
   );
 }

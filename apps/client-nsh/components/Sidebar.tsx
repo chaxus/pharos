@@ -18,6 +18,7 @@ export interface SidebarProps {
   activePane: { (): MainPane };
   activeSessionId: { (): string | null };
   onNewChat: () => void;
+  onOpenPalette?: () => void;
   onSelectSession: (deviceId: string, sessionId: string) => void;
   onSelectPane: (pane: MainPane) => void;
   onToggleLang: () => void;
@@ -74,8 +75,19 @@ export function Sidebar(props: SidebarProps) {
           </View>
         </View>
 
-        <View role="button" onPress={props.onNewChat} class="rounded-lg bg-primary px-3 py-2 items-center">
-          <Text class="text-xs font-medium text-primary-foreground">{t('newChat')}</Text>
+        <View class="flex-row gap-1.5">
+          <View role="button" onPress={props.onNewChat} class="flex-1 rounded-lg bg-primary px-3 py-2 items-center">
+            <Text class="text-xs font-medium text-primary-foreground">{t('newChat')}</Text>
+          </View>
+          <If when={Boolean(props.onOpenPalette)}>
+            <View
+              role="button"
+              onPress={() => props.onOpenPalette?.()}
+              class="rounded-lg border border-border bg-background px-2.5 py-2 items-center justify-center"
+            >
+              <Text class="text-[11px] font-mono text-muted-foreground">⌘K</Text>
+            </View>
+          </If>
         </View>
 
         {/* Segmented filter pills */}

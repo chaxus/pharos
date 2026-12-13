@@ -6,7 +6,7 @@
  * - Changed files card + subtle per-turn duration/token/cache metrics
  * - Composer takeover for pending tool approvals and fleet choice cards
  */
-import { effect, Scroll, signal, Text, View, type ScrollEvent, type ScrollRef } from 'nsh';
+import { Clipboard, effect, Scroll, signal, Text, View, type ScrollEvent, type ScrollRef } from 'nsh';
 import { Input, TextView } from 'nsh/base';
 import {
   isRecommendedOption,
@@ -51,12 +51,42 @@ export interface SessionViewProps {
 
 export function SessionView(props: SessionViewProps) {
   const draft = signal('');
+  const copiedBlockId = signal('');
   const toggledGroups = signal<Record<string, boolean>>({});
   const pinnedToBottom = signal(true);
   let scrollRef: ScrollRef | null = null;
 
   const isRunning = () => props.session()?.status === 'running';
   const blocks = () => buildChatBlocks(props.events(), isRunning());
+  const changedCount = () => {
+    const paths = new Set<string>();
+    for (const b of blocks()) {
+      if (b.kind === 'changes') for (const f of b.files) paths.add(f.path);
+    }
+    return paths.size;
+  };
+  const artifactCount = () => {
+    let n = 0;
+    for (const b of blocks()) {
+      if (b.kind === 'assistant') n += extractArtifacts(b.markdown, b.id).length;
+    }
+    return n;
+  };
+  const inspectorLabel = () => {
+    const parts: string[] = [t('filesBtn')];
+    const c = changedCount();
+    const a = artifactCount();
+    if (c > 0) parts.push(`${c}Δ`);
+    if (a > 0) parts.push(`✦${a}`);
+    return parts.join(' · ');
+  };
+  const copyAssistant = (id: string, markdown: string) => {
+    void Clipboard.writeText(markdown);
+    copiedBlockId.set(id);
+    setTimeout(() => {
+      if (copiedBlockId() === id) copiedBlockId.set('');
+    }, 1_500);
+  };
   const planEntries = () => latestPlanIn(props.events());
   const activeTrigger = () => detectInputTrigger(draft());
   const triggerSuggestions = () => getTriggerSuggestions(activeTrigger(), props.workspaceFiles?.() ?? []);
@@ -135,11 +165,21 @@ export function SessionView(props: SessionViewProps) {
                   : 'rounded-(--radius) border border-border px-3 py-1.5'
               }
             >
-              <Text class="text-xs font-medium text-foreground">{t('filesBtn')}</Text>
+              <Text class="text-xs font-medium text-foreground">{inspectorLabel()}</Text>
             </View>
           </If>
-          <View role="button" onPress={props.onStop} class="rounded-(--radius) border border-border px-3 py-1.5">
-            <Text class="text-xs font-medium text-foreground">{t('stop')}</Text>
+          <View
+            role="button"
+            onPress={props.onStop}
+            class={
+              isRunning()
+                ? 'rounded-(--radius) border border-red-500/60 bg-red-500/10 px-3 py-1.5'
+                : 'rounded-(--radius) border border-border px-3 py-1.5'
+            }
+          >
+            <Text class={isRunning() ? 'text-xs font-medium text-red-500' : 'text-xs font-medium text-foreground'}>
+              {t('stop')}
+            </Text>
           </View>
         </View>
       </View>
@@ -204,12 +244,26 @@ export function SessionView(props: SessionViewProps) {
                 </If>
 
                 <If when={block().kind === 'assistant'}>
-                  <View class="px-1 py-0.5">
+                  <View class="px-1 py-0.5 gap-1">
                     <TextView
                       markdown={block().kind === 'assistant' ? (block() as { markdown: string }).markdown : ''}
                       options={{ streaming: true }}
                       selectable
                     />
+                    <View class="flex-row justify-end">
+                      <View
+                        role="button"
+                        onPress={() => {
+                          const b = block();
+                          if (b.kind === 'assistant') copyAssistant(b.id, b.markdown);
+                        }}
+                        class="rounded-md px-2 py-0.5"
+                      >
+                        <Text class="text-[11px] text-muted-foreground">
+                          {copiedBlockId() === block().id ? `✓ ${t('copied')}` : t('copyPath')}
+                        </Text>
+                      </View>
+                    </View>
                     <Each
                       of={
                         block().kind === 'assistant'
@@ -390,7 +444,15 @@ export function SessionView(props: SessionViewProps) {
                 returnKeyType="send"
                 placeholder={t('followUpPlaceholder')}
               />
-              <View role="button" onPress={sendDraft} class="rounded-(--radius) bg-primary px-4 py-2">
+              <View
+                role="button"
+                onPress={sendDraft}
+                class={
+                  draft().trim()
+                    ? 'rounded-(--radius) bg-primary px-4 py-2'
+                    : 'rounded-(--radius) bg-primary/40 px-4 py-2'
+                }
+              >
                 <Text class="text-sm font-medium text-primary-foreground">{t('send')}</Text>
               </View>
             </View>
