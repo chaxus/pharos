@@ -4,7 +4,7 @@
  *
  * Pure layout shell; all state, transport, reconnect and deep-link logic lives in lib/app-store.ts.
  */
-import { mount, Scroll, Text, View } from 'nsh';
+import { mount, Scroll, signal, Text, View } from 'nsh';
 import { AccessPanel } from './components/AccessPanel';
 import { FleetPanel } from './components/FleetPanel';
 import { LoginPanel } from './components/LoginPanel';
@@ -20,6 +20,8 @@ import { locale, t } from './lib/i18n';
 
 function App() {
   const s = createAppStore();
+  const starterPrompt = signal('');
+  const onlineDevices = () => s.devices().filter((d) => d.online);
 
   return (
     <View
@@ -146,45 +148,97 @@ function App() {
               </If>
 
               <If when={s.activePane() === 'chat' && s.activeRef() === null}>
-                <Scroll class="flex-1">
-                  <View class="gap-4 pb-4">
-                    <NeedsYouPanel
-                      items={s.needsYou}
-                      onOpenSession={s.openSession}
-                      onDecidePermission={s.decidePermission}
-                      onAnswerChoice={s.answerChoice}
-                      onIgnoreChoice={s.ignoreChoice}
-                    />
-                    <View class="pt-8 px-2 gap-1.5">
-                      <Text class="text-lg font-semibold text-foreground">{t('welcomeTitle')}</Text>
-                      <Text class="text-sm text-muted-foreground">{t('welcomeSubtitle')}</Text>
+                <View class="flex-1 w-full max-w-3xl mx-auto flex-col justify-between gap-4">
+                  <Scroll class="flex-1">
+                    <View class="gap-5 pb-4">
+                      <NeedsYouPanel
+                        items={s.needsYou}
+                        onOpenSession={s.openSession}
+                        onDecidePermission={s.decidePermission}
+                        onAnswerChoice={s.answerChoice}
+                        onIgnoreChoice={s.ignoreChoice}
+                      />
+
+                      <View class="pt-10 px-1 gap-4">
+                        <View class="gap-1.5">
+                          <Text class="text-2xl font-semibold tracking-tight text-foreground">{t('welcomeTitle')}</Text>
+                          <Text class="text-sm text-muted-foreground">{t('welcomeSubtitle')}</Text>
+                        </View>
+
+                        <If when={onlineDevices().length > 0}>
+                          <View class="flex-row flex-wrap gap-2 items-center">
+                            <Text class="text-xs font-medium text-muted-foreground">{t('onlineMachines')}:</Text>
+                            <Each of={onlineDevices()}>
+                              {(dev) => (
+                                <View class="flex-row items-center gap-1.5 rounded-full border border-border bg-muted/30 px-2.5 py-1">
+                                  <Text class="text-[10px] text-emerald-500">●</Text>
+                                  <Text class="text-xs font-medium text-foreground">{dev().name}</Text>
+                                  <Text class="text-[11px] text-muted-foreground">
+                                    · {dev().harnesses?.length || 1} agents
+                                  </Text>
+                                </View>
+                              )}
+                            </Each>
+                          </View>
+
+                          <View class="flex-row flex-wrap gap-2 pt-1">
+                            {([t('starterReview'), t('starterTests'), t('starterExplain')] as const).map((prompt) => (
+                              <View
+                                role="button"
+                                onPress={() => starterPrompt.set(prompt)}
+                                class="rounded-lg border border-border bg-background px-3 py-2"
+                              >
+                                <Text class="text-xs text-foreground">{prompt}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        </If>
+                      </View>
                     </View>
-                  </View>
-                </Scroll>
-                <QuickChatBar devices={s.devices} onDispatch={s.dispatchChat} />
+                  </Scroll>
+                  <QuickChatBar
+                    devices={s.devices}
+                    externalPrompt={starterPrompt}
+                    onClearExternalPrompt={() => starterPrompt.set('')}
+                    onDispatch={s.dispatchChat}
+                  />
+                </View>
               </If>
 
               <If when={s.activePane() === 'fleet'}>
                 <Scroll class="flex-1">
-                  <FleetPanel devices={s.devices} requestDevice={s.requestDevice} />
+                  <View class="w-full max-w-4xl mx-auto pb-6">
+                    <FleetPanel devices={s.devices} requestDevice={s.requestDevice} />
+                  </View>
                 </Scroll>
               </If>
 
               <If when={s.activePane() === 'usage'}>
                 <Scroll class="flex-1">
-                  <UsageLogsPanel devices={s.devices} requestDevice={s.requestDevice} />
+                  <View class="w-full max-w-4xl mx-auto pb-6">
+                    <UsageLogsPanel devices={s.devices} requestDevice={s.requestDevice} />
+                  </View>
                 </Scroll>
               </If>
 
               <If when={s.activePane() === 'screen'}>
                 <Scroll class="flex-1">
-                  <ScreenPanel relayOrigin={s.origin} />
+                  <View class="w-full max-w-4xl mx-auto pb-6">
+                    <ScreenPanel relayOrigin={s.origin} />
+                  </View>
                 </Scroll>
               </If>
 
               <If when={s.activePane() === 'access'}>
                 <Scroll class="flex-1">
-                  <AccessPanel origin={s.origin} sessionToken={s.sessionToken} userId={s.userId} isOwner={s.isOwner} />
+                  <View class="w-full max-w-4xl mx-auto pb-6">
+                    <AccessPanel
+                      origin={s.origin}
+                      sessionToken={s.sessionToken}
+                      userId={s.userId}
+                      isOwner={s.isOwner}
+                    />
+                  </View>
                 </Scroll>
               </If>
             </View>

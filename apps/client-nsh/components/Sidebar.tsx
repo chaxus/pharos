@@ -23,30 +23,47 @@ export interface SidebarProps {
 
 export function Sidebar(props: SidebarProps) {
   return (
-    <View class="w-64 border-r border-border bg-background flex-col justify-between p-3 gap-3">
+    <View class="w-64 border-r border-border bg-muted/20 flex-col justify-between p-3 gap-3">
       {/* Brand + New Chat */}
-      <View class="gap-2">
-        <View class="flex-row justify-between items-center">
-          <View>
-            <Text class="text-base font-semibold text-foreground">Pharos</Text>
-            <Text class="text-xs text-muted-foreground">{props.connState()}</Text>
+      <View class="gap-2.5">
+        <View class="flex-row justify-between items-center px-0.5">
+          <View class="gap-0.5">
+            <Text class="text-base font-semibold tracking-tight text-foreground">Pharos</Text>
+            <View class="flex-row items-center gap-1">
+              <Text
+                class={
+                  props.connState() === 'connected'
+                    ? 'text-[10px] text-emerald-500'
+                    : 'text-[10px] text-muted-foreground'
+                }
+              >
+                ●
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {props.connState() === 'connected' ? t('connectedLabel') : props.connState()}
+              </Text>
+            </View>
           </View>
-          <View role="button" onPress={props.onToggleLang} class="rounded-(--radius) border border-border px-2 py-1">
-            <Text class="text-xs text-foreground">{locale() === 'zh' ? 'EN' : '中文'}</Text>
+          <View
+            role="button"
+            onPress={props.onToggleLang}
+            class="rounded-md border border-border bg-background px-2 py-1"
+          >
+            <Text class="text-xs text-muted-foreground">{locale() === 'zh' ? 'EN' : '中文'}</Text>
           </View>
         </View>
 
-        <View role="button" onPress={props.onNewChat} class="rounded-(--radius) bg-primary px-3 py-2 items-center">
+        <View role="button" onPress={props.onNewChat} class="rounded-lg bg-primary px-3 py-2 items-center">
           <Text class="text-xs font-medium text-primary-foreground">{t('newChat')}</Text>
         </View>
       </View>
 
       {/* Scrollable Needs You + Devices & Sessions */}
       <Scroll class="flex-1">
-        <View class="gap-3 pr-1">
+        <View class="gap-3.5 pr-1">
           <If when={props.needsYou().length > 0}>
-            <View class="gap-1">
-              <Text class="text-xs font-semibold text-amber-600">
+            <View class="gap-1.5">
+              <Text class="text-[11px] font-semibold uppercase tracking-wide text-amber-600 px-1">
                 ● {t('needsYou')} ({props.needsYou().length})
               </Text>
               <Each of={props.needsYou()}>
@@ -56,15 +73,15 @@ export function Sidebar(props: SidebarProps) {
                     onPress={() => props.onSelectSession(item().deviceId, item().session.sessionId)}
                     class={
                       props.activePane() === 'chat' && props.activeSessionId() === item().session.sessionId
-                        ? 'rounded-(--radius) border border-amber-500 bg-amber-500/15 px-2.5 py-1.5'
-                        : 'rounded-(--radius) border border-amber-500/50 bg-amber-500/5 px-2.5 py-1.5'
+                        ? 'rounded-lg border border-amber-500 bg-amber-500/15 px-2.5 py-2'
+                        : 'rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 py-2'
                     }
                   >
                     <Text class="text-xs font-medium text-foreground">
                       {item().kind === 'choice' ? '★ ' : '⚡ '}
                       {item().session.title || item().session.cwd}
                     </Text>
-                    <Text class="text-xs text-muted-foreground">{item().deviceName}</Text>
+                    <Text class="text-[11px] text-muted-foreground">{item().deviceName}</Text>
                   </View>
                 )}
               </Each>
@@ -72,21 +89,23 @@ export function Sidebar(props: SidebarProps) {
           </If>
 
           <View class="gap-2">
-            <Text class="text-xs font-medium text-muted-foreground">
+            <Text class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground px-1">
               {t('devices')} ({props.devices().length})
             </Text>
             <If when={props.devices().length === 0}>
-              <Text class="text-xs text-muted-foreground">{t('noDevices')}</Text>
+              <Text class="text-xs text-muted-foreground px-1">{t('noDevices')}</Text>
             </If>
             <Each of={props.devices()}>
               {(dev) => (
                 <View class="gap-1">
-                  <View class="flex-row justify-between items-center px-1">
-                    <Text class="text-xs font-semibold text-foreground">
-                      {dev().online ? '● ' : '○ '}
-                      {dev().name}
-                    </Text>
-                    <Text class="text-xs text-muted-foreground">{dev().sessions.length}</Text>
+                  <View class="flex-row justify-between items-center px-1.5 py-0.5">
+                    <View class="flex-row items-center gap-1.5">
+                      <Text class={dev().online ? 'text-[10px] text-emerald-500' : 'text-[10px] text-muted-foreground'}>
+                        {dev().online ? '●' : '○'}
+                      </Text>
+                      <Text class="text-xs font-semibold text-foreground">{dev().name}</Text>
+                    </View>
+                    <Text class="text-[11px] text-muted-foreground">{dev().sessions.length}</Text>
                   </View>
                   <Each of={dev().sessions}>
                     {(sess) => (
@@ -95,12 +114,12 @@ export function Sidebar(props: SidebarProps) {
                         onPress={() => props.onSelectSession(dev().id, sess().sessionId)}
                         class={
                           props.activePane() === 'chat' && props.activeSessionId() === sess().sessionId
-                            ? 'rounded-(--radius) bg-primary/15 px-2.5 py-1.5 gap-0.5'
-                            : 'rounded-(--radius) px-2.5 py-1.5 gap-0.5'
+                            ? 'rounded-lg border border-border bg-background px-2.5 py-1.5 gap-0.5'
+                            : 'rounded-lg px-2.5 py-1.5 gap-0.5'
                         }
                       >
                         <Text class="text-xs font-medium text-foreground">{sess().title || sess().cwd}</Text>
-                        <Text class="text-xs text-muted-foreground">
+                        <Text class="text-[11px] text-muted-foreground">
                           {sess().harness ?? 'claude'} · {sess().status}
                         </Text>
                       </View>
@@ -117,25 +136,26 @@ export function Sidebar(props: SidebarProps) {
       <View class="border-t border-border pt-2 gap-1">
         {(
           [
-            ['fleet', t('tabFleet')],
-            ['usage', t('tabUsage')],
-            ['screen', t('tabScreen')],
-            ['access', t('tabAccess')],
+            ['fleet', '◈', t('tabFleet')],
+            ['usage', '◔', t('tabUsage')],
+            ['screen', '▣', t('tabScreen')],
+            ['access', '⚿', t('tabAccess')],
           ] as const
-        ).map(([paneKey, label]) => (
+        ).map(([paneKey, icon, label]) => (
           <View
             role="button"
             onPress={() => props.onSelectPane(paneKey)}
             class={
               props.activePane() === paneKey
-                ? 'rounded-(--radius) bg-primary/15 px-2.5 py-1.5'
-                : 'rounded-(--radius) px-2.5 py-1.5'
+                ? 'flex-row items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5'
+                : 'flex-row items-center gap-2 rounded-lg px-2.5 py-1.5'
             }
           >
+            <Text class="text-xs text-muted-foreground">{icon}</Text>
             <Text class="text-xs font-medium text-foreground">{label}</Text>
           </View>
         ))}
-        <View role="button" onPress={props.onSignOut} class="rounded-(--radius) px-2.5 py-1.5">
+        <View role="button" onPress={props.onSignOut} class="rounded-lg px-2.5 py-1.5">
           <Text class="text-xs text-muted-foreground">{t('signOut')}</Text>
         </View>
       </View>

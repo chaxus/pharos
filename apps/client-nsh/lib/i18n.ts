@@ -106,6 +106,11 @@ const EN = {
   outputTokens: 'Output',
   cacheRead: 'Cache read',
   recentLogs: 'Recent transcripts',
+  connectedLabel: 'Connected',
+  onlineMachines: 'Online machines',
+  starterReview: 'Review recent git diff and flag bugs',
+  starterTests: 'Run tests and fix any failures',
+  starterExplain: 'Explain this repository architecture',
 } as const;
 
 export type CopyKey = keyof typeof EN;
@@ -208,6 +213,11 @@ const ZH: Record<CopyKey, string> = {
   outputTokens: '输出',
   cacheRead: '缓存读取',
   recentLogs: '最近会话日志',
+  connectedLabel: '已连接',
+  onlineMachines: '在线设备',
+  starterReview: '审查最近改动并排查潜在 Bug',
+  starterTests: '运行测试并修复失败用例',
+  starterExplain: '梳理当前仓库的整体架构',
 };
 
 export const locale = signal<Locale>('en');

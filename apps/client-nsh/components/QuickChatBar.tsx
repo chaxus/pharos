@@ -6,15 +6,22 @@
  * `h().name`) must stay inside JSX prop expressions rather than captured in local variables
  * inside `<Each>` callbacks.
  */
-import { signal, Text, View } from 'nsh';
+import { effect, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import type { DeviceSummary, DispatchPayload } from '../lib/control';
 import { t } from '../lib/i18n';
 
 export interface QuickChatBarProps {
   devices: { (): DeviceSummary[] };
+  externalPrompt?: { (): string };
+  onClearExternalPrompt?: () => void;
   onDispatch: (payload: DispatchPayload) => void;
 }
+
+const folderBase = (p: string): string => {
+  const parts = p.replace(/\/+$/, '').split('/');
+  return parts[parts.length - 1] || p;
+};
 
 export function QuickChatBar(props: QuickChatBarProps) {
   const pickedDeviceId = signal('');
@@ -25,6 +32,13 @@ export function QuickChatBar(props: QuickChatBarProps) {
   const asGoal = signal(false);
   const useWorktree = signal(false);
   const hint = signal('');
+
+  effect(() => {
+    const ext = props.externalPrompt?.() ?? '';
+    if (!ext) return;
+    draft.set(ext);
+    props.onClearExternalPrompt?.();
+  });
 
   const onlineDevices = () => props.devices().filter((d) => d.online);
 
@@ -40,8 +54,19 @@ export function QuickChatBar(props: QuickChatBarProps) {
     return [{ name: 'claude', label: 'Claude Code' }];
   };
 
+  const resolvedHarness = (): string => {
+    const manual = pickedHarness().trim();
+    const list = harnesses();
+    if (manual && list.some((h) => h.name === manual)) return manual;
+    return list[0]?.name ?? 'claude';
+  };
+
   const profiles = (): { name: string; label: string }[] => {
     return activeDevice()?.profiles ?? [];
+  };
+
+  const recentProjects = (): string[] => {
+    return (activeDevice()?.projects ?? []).slice(0, 4);
   };
 
   const resolvedCwd = (): string => {
@@ -57,11 +82,7 @@ export function QuickChatBar(props: QuickChatBarProps) {
       hint.set('No online machine yet');
       return;
     }
-    const harness = pickedHarness().trim();
-    if (!harness) {
-      hint.set('Tap an agent above first (e.g. Cursor or Claude Code)');
-      return;
-    }
+    const harness = resolvedHarness();
     const cwd = resolvedCwd();
     const text = draft().trim();
     if (!text) return;
@@ -80,13 +101,13 @@ export function QuickChatBar(props: QuickChatBarProps) {
   };
 
   return (
-    <View class="rounded-(--radius) border border-border bg-background p-3 gap-2 mb-3">
+    <View class="rounded-xl border border-border bg-card/60 p-3.5 gap-2.5 mb-2">
       <If when={onlineDevices().length === 0}>
         <Text class="text-xs text-muted-foreground">{t('noDevices')}</Text>
       </If>
 
       <If when={onlineDevices().length > 0}>
-        {/* Compact target bar: device + agent chips + mode toggle */}
+        {/* Compact target bar: device + agent chips + mode + worktree */}
         <View class="flex-row flex-wrap gap-1.5 items-center">
           <Each of={onlineDevices()}>
             {(dev) => (
@@ -99,11 +120,12 @@ export function QuickChatBar(props: QuickChatBarProps) {
                 }}
                 class={
                   activeDevice()?.id === dev().id
-                    ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
-                    : 'rounded-(--radius) border border-border px-2 py-0.5'
+                    ? 'flex-row items-center gap-1 rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
+                    : 'flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5'
                 }
               >
-                <Text class="text-xs text-foreground">● {dev().name}</Text>
+                <Text class="text-[10px] text-emerald-500">●</Text>
+                <Text class="text-xs font-medium text-foreground">{dev().name}</Text>
               </View>
             )}
           </Each>
@@ -117,14 +139,14 @@ export function QuickChatBar(props: QuickChatBarProps) {
                   hint.set('');
                 }}
                 class={
-                  pickedHarness() === h().name
-                    ? 'rounded-(--radius) bg-primary px-2.5 py-0.5'
-                    : 'rounded-(--radius) border border-border px-2.5 py-0.5'
+                  resolvedHarness() === h().name
+                    ? 'rounded-full bg-primary px-2.5 py-0.5'
+                    : 'rounded-full border border-border bg-background px-2.5 py-0.5'
                 }
               >
                 <Text
                   class={
-                    pickedHarness() === h().name
+                    resolvedHarness() === h().name
                       ? 'text-xs font-medium text-primary-foreground'
                       : 'text-xs text-foreground'
                   }
@@ -140,8 +162,8 @@ export function QuickChatBar(props: QuickChatBarProps) {
             onPress={() => asGoal.set(!asGoal())}
             class={
               asGoal()
-                ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
-                : 'rounded-(--radius) border border-border px-2 py-0.5'
+                ? 'rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
+                : 'rounded-full border border-border bg-background px-2.5 py-0.5'
             }
           >
             <Text class="text-xs text-foreground">{asGoal() ? '★ Fleet Goal' : 'Chat'}</Text>
@@ -152,8 +174,8 @@ export function QuickChatBar(props: QuickChatBarProps) {
             onPress={() => useWorktree.set(!useWorktree())}
             class={
               useWorktree()
-                ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
-                : 'rounded-(--radius) border border-border px-2 py-0.5'
+                ? 'rounded-full bg-emerald-500/15 border border-emerald-500/60 px-2.5 py-0.5'
+                : 'rounded-full border border-border bg-background px-2.5 py-0.5'
             }
           >
             <Text class="text-xs text-foreground">⎇ {t('worktreeToggle')}</Text>
@@ -168,8 +190,8 @@ export function QuickChatBar(props: QuickChatBarProps) {
               onPress={() => pickedProfile.set('')}
               class={
                 pickedProfile() === ''
-                  ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
-                  : 'rounded-(--radius) border border-border px-2 py-0.5'
+                  ? 'rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
+                  : 'rounded-full border border-border bg-background px-2.5 py-0.5'
               }
             >
               <Text class="text-xs text-foreground">{t('profileDefault')}</Text>
@@ -181,8 +203,8 @@ export function QuickChatBar(props: QuickChatBarProps) {
                   onPress={() => pickedProfile.set(p().name)}
                   class={
                     pickedProfile() === p().name
-                      ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
-                      : 'rounded-(--radius) border border-border px-2 py-0.5'
+                      ? 'rounded-full bg-primary/10 border border-primary/50 px-2.5 py-0.5'
+                      : 'rounded-full border border-border bg-background px-2.5 py-0.5'
                   }
                 >
                   <Text class="text-xs text-foreground">{p().label}</Text>
@@ -192,12 +214,34 @@ export function QuickChatBar(props: QuickChatBarProps) {
           </View>
         </If>
 
-        <Input
-          class="rounded-(--radius) border border-border px-2.5 py-1 text-xs font-mono text-muted-foreground"
-          value={pickedCwd() || (activeDevice()?.projects[0] ?? '')}
-          onChange={(e) => pickedCwd.set(e.value)}
-          placeholder="Working folder (defaults to ~, e.g. ~/Desktop/pharos)"
-        />
+        {/* Quick project chips + working folder input */}
+        <View class="gap-1.5">
+          <If when={recentProjects().length > 1}>
+            <View class="flex-row flex-wrap gap-1 items-center">
+              <Each of={recentProjects()}>
+                {(proj) => (
+                  <View
+                    role="button"
+                    onPress={() => pickedCwd.set(proj())}
+                    class={
+                      resolvedCwd() === proj()
+                        ? 'rounded-md bg-muted border border-border px-2 py-0.5'
+                        : 'rounded-md px-2 py-0.5'
+                    }
+                  >
+                    <Text class="text-[11px] font-mono text-muted-foreground">{folderBase(proj())}</Text>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
+          <Input
+            class="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-mono text-muted-foreground"
+            value={pickedCwd() || (activeDevice()?.projects[0] ?? '')}
+            onChange={(e) => pickedCwd.set(e.value)}
+            placeholder="Working folder (defaults to ~, e.g. ~/Desktop/pharos)"
+          />
+        </View>
 
         <If when={hint() !== ''}>
           <Text class="text-xs text-amber-600">{hint()}</Text>
@@ -205,7 +249,7 @@ export function QuickChatBar(props: QuickChatBarProps) {
 
         <View class="flex-row gap-2 items-center">
           <Input
-            class="flex-1 rounded-(--radius) border border-border px-3 py-2 text-foreground"
+            class="flex-1 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"
             value={draft()}
             onChange={(e) => draft.set(e.value)}
             onSubmit={send}
@@ -213,7 +257,7 @@ export function QuickChatBar(props: QuickChatBarProps) {
             returnKeyType="send"
             placeholder={t('quickChatPlaceholder')}
           />
-          <View role="button" onPress={send} class="rounded-(--radius) bg-primary px-4 py-2">
+          <View role="button" onPress={send} class="rounded-lg bg-primary px-4 py-2.5">
             <Text class="text-sm font-medium text-primary-foreground">{t('send')}</Text>
           </View>
         </View>
