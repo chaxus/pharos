@@ -75,13 +75,18 @@ jobs:
       # Secrets persist across deploys; this only runs when the GitHub secret is present,
       # so a rotate is one place (Actions secrets) rather than a laptop + dashboard.
       - name: Sync AGENTS_KEY
-        if: steps.check.outputs.skip != 'true' && secrets.AGENTS_KEY != ''
+        if: steps.check.outputs.skip != 'true'
         working-directory: apps/relay-cf
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           AGENTS_KEY: ${{ secrets.AGENTS_KEY }}
-        run: printf '%s' "$AGENTS_KEY" | pnpm exec wrangler secret put AGENTS_KEY
+        run: |
+          if [ -z "$AGENTS_KEY" ]; then
+            echo "AGENTS_KEY secret not set — keeping existing Worker secret."
+            exit 0
+          fi
+          printf '%s' "$AGENTS_KEY" | pnpm exec wrangler secret put AGENTS_KEY
 
       - name: Readback
         if: steps.check.outputs.skip != 'true' && (vars.AGENTS_READBACK_URL != '')
