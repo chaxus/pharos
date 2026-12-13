@@ -46,6 +46,8 @@ export interface DispatchPayload {
   cwd: string;
   prompt: string;
   goal: boolean;
+  profile?: string;
+  worktree?: boolean;
 }
 
 export interface ControlConnection {

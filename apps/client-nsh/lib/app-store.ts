@@ -332,6 +332,8 @@ export function createAppStore() {
       prompt: payload.prompt,
       harness: payload.harness,
       goal: payload.goal,
+      ...(payload.profile ? { profile: payload.profile } : {}),
+      ...(payload.worktree ? { worktree: true } : {}),
     });
     openSession(payload.deviceId, sessionId);
   };

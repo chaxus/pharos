@@ -13,11 +13,14 @@ import {
   createSubAccountApi,
   decidePairingCode,
   deleteSubAccountApi,
+  fetchPushVapid,
   listPairedDevices,
   listSubAccounts,
   lookupPairingCode,
+  mintMagicLinkApi,
   revokePairedDevice,
   type CreatedSubAccountInfo,
+  type MintedMagicLink,
   type PairedDeviceInfo,
   type PairingCodeInfo,
   type SubAccountInfo,
@@ -39,6 +42,9 @@ export function AccessPanel(props: AccessPanelProps) {
   const newHandle = signal('');
   const justCreated = signal<CreatedSubAccountInfo | null>(null);
   const copiedKey = signal(false);
+  const magicLink = signal<MintedMagicLink | null>(null);
+  const copiedMagic = signal(false);
+  const pushReady = signal(false);
   const error = signal('');
   const loading = signal(false);
 
@@ -46,12 +52,14 @@ export function AccessPanel(props: AccessPanelProps) {
     loading.set(true);
     error.set('');
     try {
-      const [devs, accts] = await Promise.all([
+      const [devs, accts, vapid] = await Promise.all([
         listPairedDevices(props.origin(), props.sessionToken()),
         props.isOwner() ? listSubAccounts(props.origin(), props.sessionToken()) : Promise.resolve([]),
+        fetchPushVapid(props.origin(), props.sessionToken()),
       ]);
       pairedDevices.set(devs);
       subAccounts.set(accts);
+      pushReady.set(vapid.configured);
     } catch (e) {
       error.set(e instanceof Error ? e.message : String(e));
     } finally {
@@ -132,6 +140,23 @@ export function AccessPanel(props: AccessPanelProps) {
     copiedKey.set(true);
   };
 
+  const onMintMagicLink = async () => {
+    error.set('');
+    copiedMagic.set(false);
+    try {
+      magicLink.set(await mintMagicLinkApi(props.origin(), props.sessionToken()));
+    } catch (e) {
+      error.set(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const onCopyMagicLink = () => {
+    const u = magicLink()?.url;
+    if (!u) return;
+    void Clipboard.writeText(u).catch(() => {});
+    copiedMagic.set(true);
+  };
+
   return (
     <View class="gap-4 pb-6">
       <View class="flex-row justify-between items-center">
@@ -151,6 +176,39 @@ export function AccessPanel(props: AccessPanelProps) {
           <Text class="text-xs text-red-500">{error()}</Text>
         </View>
       </If>
+
+      {/* One-time 60s sign-in link for phone / another browser */}
+      <View class="rounded-(--radius) border border-border p-3 gap-2">
+        <View class="flex-row justify-between items-center gap-2">
+          <View class="flex-1 gap-0.5">
+            <Text class="text-sm font-medium text-foreground">{t('magicShareTitle')}</Text>
+            <Text class="text-xs text-muted-foreground">{t('magicShareHint')}</Text>
+          </View>
+          <View role="button" onPress={() => void onMintMagicLink()} class="rounded-(--radius) bg-primary px-3 py-1.5">
+            <Text class="text-xs font-medium text-primary-foreground">{t('magicShareBtn')}</Text>
+          </View>
+        </View>
+        <If when={magicLink() !== null}>
+          <View class="rounded-(--radius) border border-emerald-500/50 bg-emerald-500/10 p-2.5 gap-2">
+            <Text class="text-xs font-mono text-foreground">{magicLink()!.url}</Text>
+            <View class="flex-row">
+              <View role="button" onPress={onCopyMagicLink} class="rounded-(--radius) bg-primary px-3 py-1">
+                <Text class="text-xs font-medium text-primary-foreground">
+                  {copiedMagic() ? t('copied') : t('copyLink')}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </If>
+      </View>
+
+      {/* Web Push readiness status */}
+      <View class="rounded-(--radius) border border-border p-3 gap-1">
+        <Text class="text-sm font-medium text-foreground">{t('pushStatusTitle')}</Text>
+        <Text class={pushReady() ? 'text-xs text-emerald-600' : 'text-xs text-muted-foreground'}>
+          {pushReady() ? t('pushConfigured') : t('pushNotConfigured')}
+        </Text>
+      </View>
 
       {/* Device Pairing (RFC 8628) */}
       <View class="rounded-(--radius) border border-border p-3 gap-2">

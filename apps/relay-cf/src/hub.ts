@@ -307,6 +307,7 @@ export class Hub extends DurableObject<Env> {
           ...(msg.profile ? { profile: msg.profile } : {}),
           ...(msg.model ? { model: msg.model } : {}),
           ...(msg.goal ? { goal: true } : {}),
+          ...(msg.worktree ? { worktree: true } : {}),
         });
         this.recordEvent(msg.deviceId, msg.sessionId, msg.cwd, { kind: 'user', text: msg.prompt, ts: Date.now() });
         break;

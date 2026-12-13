@@ -6,6 +6,7 @@ import { hostname, homedir } from 'node:os';
 import { WebSocket } from 'ws';
 import { CONTROL_VERSION, parseMessage, type CliToRelay, type RelayToCli } from '@alixex/agents-protocol';
 import { HarnessRegistry, expandHome, type Host } from './harness-registry.ts';
+import { createSessionWorktree } from './worktree.ts';
 import { profileSummaries } from './profiles.ts';
 import { loadConfig, readJsonFile, writeConfigFile } from './config.ts';
 import { installDaemon, uninstallDaemon } from './daemon.ts';
@@ -98,6 +99,7 @@ const DEVICE_ID = hostname();
 const DEVICE_NAME = config.name || DEVICE_ID.replace(/\.local$/, '');
 const registry = new HarnessRegistry();
 const sessions = new Map<string, Host>();
+const worktreeRoots = new Set<string>();
 
 // ── Session map on disk: agents session → SDK session, so a restart can resume ──
 // The conversation itself already lives under ~/.claude; all we persist is the key.
@@ -268,10 +270,22 @@ async function handle(msg: RelayToCli): Promise<void> {
     case 'task.new': {
       // Canonicalise the free-typed path once, so the stored session, the logs and the
       // revive-from-disk path all agree on an absolute cwd (the phone may send `~/…`).
-      const cwd = expandHome(msg.cwd);
+      const baseCwd = expandHome(msg.cwd);
+      let cwd = baseCwd;
+      let worktreeNote: string | null = null;
       try {
         if (!msg.harness?.trim()) {
           throw new Error('No agent selected. Pick a harness on the phone (Claude Code, Codex, …) before dispatching.');
+        }
+        if (msg.worktree) {
+          const wt = createSessionWorktree(baseCwd, msg.sessionId);
+          if (wt.ok) {
+            cwd = wt.path;
+            worktreeRoots.add(wt.path);
+            worktreeNote = `Isolated git worktree: branch ${wt.branch} (${wt.path})`;
+          } else {
+            worktreeNote = `Worktree unavailable (${wt.reason}); running in ${baseCwd}`;
+          }
         }
         // Resolve before recording anything: a bad profile / harness must not leave a
         // half-created session behind that the phone can keep messaging.
@@ -283,6 +297,14 @@ async function handle(msg: RelayToCli): Promise<void> {
           harness: msg.harness,
         };
         saveSessStore();
+        if (worktreeNote) {
+          up({
+            t: 'sess.event',
+            sessionId: msg.sessionId,
+            cwd,
+            event: { kind: 'status', status: 'running', detail: worktreeNote, ts: Date.now() },
+          });
+        }
         const prompt = msg.goal ? goalDispatchPrompt(msg.prompt) : msg.prompt;
         console.log(
           `New ${msg.goal ? 'goal' : 'task'} [${msg.sessionId.slice(0, 8)}] ${cwd}` +
@@ -350,7 +372,10 @@ async function handle(msg: RelayToCli): Promise<void> {
               .map((s) => s.sdkSessionId)
               .filter((id): id is string => Boolean(id)),
           ),
-        allowedRoots: () => (config.projects?.length ? config.projects : [process.cwd()]).map((p) => expandHome(p)),
+        allowedRoots: () => [
+          ...(config.projects?.length ? config.projects : [process.cwd()]).map((p) => expandHome(p)),
+          ...worktreeRoots,
+        ],
         reply: up,
       });
       break;

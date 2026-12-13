@@ -19,9 +19,11 @@ export interface QuickChatBarProps {
 export function QuickChatBar(props: QuickChatBarProps) {
   const pickedDeviceId = signal('');
   const pickedHarness = signal('');
+  const pickedProfile = signal('');
   const pickedCwd = signal('');
   const draft = signal('');
   const asGoal = signal(false);
+  const useWorktree = signal(false);
   const hint = signal('');
 
   const onlineDevices = () => props.devices().filter((d) => d.online);
@@ -36,6 +38,10 @@ export function QuickChatBar(props: QuickChatBarProps) {
     if (!dev) return [];
     if (dev.harnesses && dev.harnesses.length > 0) return dev.harnesses;
     return [{ name: 'claude', label: 'Claude Code' }];
+  };
+
+  const profiles = (): { name: string; label: string }[] => {
+    return activeDevice()?.profiles ?? [];
   };
 
   const resolvedCwd = (): string => {
@@ -61,12 +67,15 @@ export function QuickChatBar(props: QuickChatBarProps) {
     if (!text) return;
     hint.set('');
     draft.set('');
+    const profile = pickedProfile().trim();
     props.onDispatch({
       deviceId: dev.id,
       harness,
       cwd,
       prompt: text,
       goal: asGoal(),
+      ...(profile ? { profile } : {}),
+      ...(useWorktree() ? { worktree: true } : {}),
     });
   };
 
@@ -137,7 +146,51 @@ export function QuickChatBar(props: QuickChatBarProps) {
           >
             <Text class="text-xs text-foreground">{asGoal() ? '★ Fleet Goal' : 'Chat'}</Text>
           </View>
+
+          <View
+            role="button"
+            onPress={() => useWorktree.set(!useWorktree())}
+            class={
+              useWorktree()
+                ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
+                : 'rounded-(--radius) border border-border px-2 py-0.5'
+            }
+          >
+            <Text class="text-xs text-foreground">⎇ {t('worktreeToggle')}</Text>
+          </View>
         </View>
+
+        {/* Optional Provider Profile chips (Magpie / DeepSeek / Ollama / custom profiles) */}
+        <If when={profiles().length > 0}>
+          <View class="flex-row flex-wrap gap-1.5 items-center">
+            <View
+              role="button"
+              onPress={() => pickedProfile.set('')}
+              class={
+                pickedProfile() === ''
+                  ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
+                  : 'rounded-(--radius) border border-border px-2 py-0.5'
+              }
+            >
+              <Text class="text-xs text-foreground">{t('profileDefault')}</Text>
+            </View>
+            <Each of={profiles()}>
+              {(p) => (
+                <View
+                  role="button"
+                  onPress={() => pickedProfile.set(p().name)}
+                  class={
+                    pickedProfile() === p().name
+                      ? 'rounded-(--radius) bg-primary/15 border border-primary px-2 py-0.5'
+                      : 'rounded-(--radius) border border-border px-2 py-0.5'
+                  }
+                >
+                  <Text class="text-xs text-foreground">{p().label}</Text>
+                </View>
+              )}
+            </Each>
+          </View>
+        </If>
 
         <Input
           class="rounded-(--radius) border border-border px-2.5 py-1 text-xs font-mono text-muted-foreground"

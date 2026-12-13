@@ -263,3 +263,38 @@ export async function deleteSubAccountApi(origin: string, sessionToken: string, 
   });
   if (!res.ok) throw new Error(`Failed to delete sub-account (${res.status})`);
 }
+
+export interface MintedMagicLink {
+  code: string;
+  url: string;
+  expiresIn: number;
+}
+
+export async function mintMagicLinkApi(origin: string, sessionToken: string): Promise<MintedMagicLink> {
+  const res = await fetch(`${cleanOrigin(origin)}/api/login/magic`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(sessionToken),
+  });
+  if (!res.ok) throw new Error(`Failed to generate sign-in link (${res.status})`);
+  return (await res.json()) as MintedMagicLink;
+}
+
+export interface PushVapidStatus {
+  configured: boolean;
+  publicKey: string | null;
+}
+
+export async function fetchPushVapid(origin: string, sessionToken: string): Promise<PushVapidStatus> {
+  try {
+    const res = await fetch(`${cleanOrigin(origin)}/api/push/vapid`, {
+      credentials: 'include',
+      headers: authHeaders(sessionToken),
+    });
+    if (!res.ok) return { configured: false, publicKey: null };
+    const data = (await res.json()) as Partial<PushVapidStatus>;
+    return { configured: data.configured === true, publicKey: data.publicKey ?? null };
+  } catch {
+    return { configured: false, publicKey: null };
+  }
+}

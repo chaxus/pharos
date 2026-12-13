@@ -45,6 +45,17 @@
         "usage": false
       }
     },
+    "omp": {
+      "label": "Oh My Pi (omp)",
+      "command": "omp",
+      "args": ["acp"],
+      "capabilities": {
+        "toolActivity": true,
+        "thinking": true,
+        "plan": true,
+        "usage": false
+      }
+    },
     "goose": {
       "label": "Goose",
       "command": "goose",

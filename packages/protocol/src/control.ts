@@ -327,6 +327,8 @@ export type RelayToCli =
       model?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
+      /** Run this session inside an isolated git worktree + branch (`pharos/<shortId>`). */
+      worktree?: boolean;
     }
   | { t: 'task.msg'; sessionId: string; prompt: string }
   | { t: 'task.stop'; sessionId: string }
@@ -374,6 +376,8 @@ export type WebToRelayCtl =
       model?: string;
       /** One-sentence fleet goal — device wraps with dispatcher instructions. */
       goal?: boolean;
+      /** Run this session inside an isolated git worktree + branch (`pharos/<shortId>`). */
+      worktree?: boolean;
     }
   | { t: 'task.msg'; deviceId: string; sessionId: string; prompt: string }
   | { t: 'task.stop'; deviceId: string; sessionId: string }
