@@ -45,6 +45,89 @@ if (!html.includes('noindex')) {
 }
 writeFileSync(indexPath, html, 'utf8');
 
+// Standalone same-origin WebAuthn Passkey helper page (runs native navigator.credentials
+// outside the QuickJS WASM sandbox, sets HttpOnly cookie, and redirects back to `/`).
+const passkeyHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Pharos Passkey</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#fafafa;color:#111}
+  .card{max-width:360px;width:90%;padding:24px;border:1px solid #e5e5e5;border-radius:12px;background:#fff;text-align:center}
+  .msg{font-size:13px;color:#555;margin:12px 0 18px}
+  a,button{display:inline-block;padding:9px 16px;border-radius:8px;border:1px solid #111;background:#111;color:#fff;font-size:13px;text-decoration:none;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2 style="margin:0;font-size:18px">Pharos Passkey</h2>
+  <p id="msg" class="msg">Waiting for Face ID / Touch ID…</p>
+  <a href="/">Back to Pharos</a>
+</div>
+<script>
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+const msg = (t) => { document.getElementById('msg').textContent = t; };
+(async () => {
+  if (!window.PublicKeyCredential) { msg('WebAuthn Passkeys are not supported in this browser.'); return; }
+  const mode = new URLSearchParams(location.search).get('mode') || 'login';
+  try {
+    if (mode === 'register') {
+      const r1 = await fetch('/api/passkey/register/options', { method: 'POST', credentials: 'include' });
+      if (!r1.ok) throw new Error('Sign in first before registering a passkey (' + r1.status + ')');
+      const opt = await r1.json();
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          ...opt,
+          challenge: fromB64u(opt.challenge),
+          user: { ...opt.user, id: fromB64u(opt.user.id) },
+          excludeCredentials: (opt.excludeCredentials || []).map(c => ({ ...c, id: fromB64u(c.id) })),
+        }
+      });
+      if (!cred) throw new Error('Passkey creation cancelled');
+      const spki = cred.response.getPublicKey && cred.response.getPublicKey();
+      if (!spki) throw new Error('Browser did not expose SPKI public key');
+      const label = (navigator.userAgentData?.platform || navigator.platform || 'Browser') + ' Passkey';
+      const r2 = await fetch('/api/passkey/register/verify', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ credentialId: b64u(cred.rawId), publicKeySpki: b64u(spki), clientDataJSON: b64u(cred.response.clientDataJSON), label })
+      });
+      if (!r2.ok) throw new Error('Registration failed (' + r2.status + ')');
+      msg('Passkey registered! Returning to Pharos…');
+      setTimeout(() => location.replace('/'), 600);
+    } else {
+      const r1 = await fetch('/api/passkey/login/options', { method: 'POST' });
+      if (!r1.ok) throw new Error('Could not start passkey login');
+      const opt = await r1.json();
+      const cred = await navigator.credentials.get({
+        publicKey: { challenge: fromB64u(opt.challenge), rpId: opt.rpId, userVerification: opt.userVerification, timeout: opt.timeout }
+      });
+      if (!cred) throw new Error('Passkey sign-in cancelled');
+      const r2 = await fetch('/api/passkey/login/verify', {
+        method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          credentialId: b64u(cred.rawId),
+          authenticatorData: b64u(cred.response.authenticatorData),
+          clientDataJSON: b64u(cred.response.clientDataJSON),
+          signature: b64u(cred.response.signature),
+        })
+      });
+      if (!r2.ok) throw new Error('Passkey verification failed (' + r2.status + ')');
+      msg('Signed in! Opening workspace…');
+      setTimeout(() => location.replace('/'), 400);
+    }
+  } catch (e) {
+    msg(e instanceof Error ? e.message : String(e));
+  }
+})();
+</script>
+</body>
+</html>`;
+writeFileSync(join(targetDir, 'passkey.html'), passkeyHtml, 'utf8');
+
 const headers = `# Immutable cache for content-hashed assets under /app/ and /assets/
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

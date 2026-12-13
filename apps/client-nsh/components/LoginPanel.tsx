@@ -5,7 +5,7 @@
  * - On native targets (iOS/Android/desktop), shows the Relay URL input directly.
  * - Renders GitHub / Google SSO buttons only when enabled on the Relay (`/api/config`).
  */
-import { signal, Text, View } from 'nsh';
+import { openUrl, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { t } from '../lib/i18n';
 import type { RelayAuthConfig } from '../lib/relay-api';
@@ -69,6 +69,16 @@ export function LoginPanel(props: LoginPanelProps) {
         <View role="button" onPress={props.onSignIn} class="rounded-(--radius) bg-primary px-4 py-2.5 items-center">
           <Text class="text-sm font-medium text-primary-foreground">{props.busy() ? '…' : t('connect')}</Text>
         </View>
+
+        <If when={props.isSameOriginWeb}>
+          <View
+            role="button"
+            onPress={() => void openUrl(`${props.origin().replace(/\/+$/, '')}/app/passkey.html?mode=login`)}
+            class="rounded-(--radius) border border-border px-3 py-2 items-center"
+          >
+            <Text class="text-xs font-medium text-foreground">Sign in with Passkey (Face ID / Touch ID)</Text>
+          </View>
+        </If>
 
         <If when={props.authConfig().githubAuthUrl !== null || props.authConfig().googleAuthUrl !== null}>
           <View class="border-t border-border pt-3 gap-2">

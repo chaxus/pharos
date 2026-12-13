@@ -11,6 +11,7 @@ import { t } from '../lib/i18n';
 import { clientHello, mediaRequest, openVnextClient, parseVnextFrame, sendEnvelope, SESSION_ID } from '../lib/vnext';
 import { mediaSignal, ScreenSession, webrtcAvailable, type JpegFrame } from '../lib/webrtc';
 import { LocalTerminalsSection } from './LocalTerminalsSection';
+import { RemoteCaptureSection } from './RemoteCaptureSection';
 
 export interface ScreenPanelProps {
   relayOrigin: { (): string };
@@ -112,6 +113,7 @@ export function ScreenPanel(props: ScreenPanelProps) {
   return (
     <View class="gap-5">
       <If when={Boolean(props.devices && props.requestDevice)}>
+        <RemoteCaptureSection devices={props.devices!} requestDevice={props.requestDevice!} />
         <LocalTerminalsSection devices={props.devices!} requestDevice={props.requestDevice!} />
       </If>
       <View class="gap-3">

@@ -14,6 +14,7 @@ import { assertHistoryAccess } from './history-token.ts';
 import { defaultSpillDir, workspaceList, workspaceRead } from './spill.ts';
 import { cleanWorktree, inspectWorktree, mergeWorktree, openWorktreePr } from './worktree.ts';
 import { captureLocalTerminal, listLocalTerminals, sendToLocalTerminal } from './terminal-adopt.ts';
+import { captureDisplayJpeg } from './screen-capture.ts';
 
 const HISTORY_KINDS = new Set(['log.index', 'log.read', 'usage.stats']);
 
@@ -101,6 +102,11 @@ export async function handleDeviceQuery(
       case 'term.send': {
         sendToLocalTerminal(msg.req.backend, msg.req.target, msg.req.text, msg.req.enter ?? true);
         res = { k: 'term.send' as const, ok: true };
+        break;
+      }
+      case 'screen.capture': {
+        const cap = captureDisplayJpeg({ maxWidth: msg.req.maxWidth });
+        res = { k: 'screen.capture' as const, ...cap };
         break;
       }
     }

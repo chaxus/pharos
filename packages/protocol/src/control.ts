@@ -290,7 +290,9 @@ export type DeviceRequest =
   /** Capture recent scrollback lines from a local terminal pane. */
   | { k: 'term.capture'; backend: 'herdr' | 'tmux'; target: string; lines?: number }
   /** Send input text (and optional Enter) to a local terminal pane. */
-  | { k: 'term.send'; backend: 'herdr' | 'tmux'; target: string; text: string; enter?: boolean };
+  | { k: 'term.send'; backend: 'herdr' | 'tmux'; target: string; text: string; enter?: boolean }
+  /** Capture a compressed on-demand screenshot of the device's display (never persisted on relay). */
+  | { k: 'screen.capture'; maxWidth?: number };
 
 export type FleetListEntry = { path: string; bytes: number; updatedAt: number };
 
@@ -331,6 +333,7 @@ export type DeviceResponse =
   | { k: 'term.list'; panes: LocalTerminalPane[] }
   | { k: 'term.capture'; backend: 'herdr' | 'tmux'; target: string; output: string }
   | { k: 'term.send'; ok: boolean }
+  | { k: 'screen.capture'; mime: string; dataB64: string; bytes: number }
   | { k: 'error'; message: string };
 
 // ── Device CLI → relay ──────────────────────────────────────────────────────

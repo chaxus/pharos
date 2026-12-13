@@ -17,9 +17,11 @@ import {
   type SessionEvent,
   type SessionSummary,
 } from '../lib/control';
+import { extractArtifacts } from '../lib/artifacts';
 import { t } from '../lib/i18n';
 import { applyTriggerSuggestion, detectInputTrigger, getTriggerSuggestions } from '../lib/input-trigger';
 import { buildChatBlocks, latestPlanIn } from '../lib/turns';
+import { ArtifactCard } from './ArtifactCard';
 import { PlanBar } from './PlanBar';
 import { ChangedFilesCard, ProcessBlock, TurnMetricsRow } from './ProcessBlock';
 import { WorktreeBar } from './WorktreeBar';
@@ -208,6 +210,15 @@ export function SessionView(props: SessionViewProps) {
                       options={{ streaming: true }}
                       selectable
                     />
+                    <Each
+                      of={
+                        block().kind === 'assistant'
+                          ? extractArtifacts((block() as { markdown: string }).markdown, block().id)
+                          : []
+                      }
+                    >
+                      {(art) => <ArtifactCard artifact={art()} onSendAction={props.onSend} />}
+                    </Each>
                   </View>
                 </If>
 

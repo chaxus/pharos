@@ -2,7 +2,7 @@
  * Control-plane E2E passphrase & WebAuthn Passkeys management cards,
  * rendered inside AccessPanel so AccessPanel stays modular and under 500 lines.
  */
-import { effect, signal, Text, View } from 'nsh';
+import { effect, openUrl, signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import { authHeaders } from '../lib/relay-api';
 
@@ -111,12 +111,21 @@ export function SecurityPanelSection(props: SecurityPanelSectionProps) {
       <View class="rounded-(--radius) border border-border bg-background p-3 gap-2">
         <View class="flex-row justify-between items-center">
           <Text class="text-sm font-medium text-foreground">Passkeys (Face ID / Touch ID) ({passkeys().length})</Text>
-          <View
-            role="button"
-            onPress={() => void loadPasskeys()}
-            class="rounded-(--radius) border border-border px-2 py-0.5"
-          >
-            <Text class="text-xs text-muted-foreground">Refresh</Text>
+          <View class="flex-row gap-1.5">
+            <View
+              role="button"
+              onPress={() => void openUrl(`${props.origin().replace(/\/+$/, '')}/app/passkey.html?mode=register`)}
+              class="rounded-(--radius) bg-primary px-2.5 py-0.5"
+            >
+              <Text class="text-xs font-medium text-primary-foreground">Register</Text>
+            </View>
+            <View
+              role="button"
+              onPress={() => void loadPasskeys()}
+              class="rounded-(--radius) border border-border px-2 py-0.5"
+            >
+              <Text class="text-xs text-muted-foreground">Refresh</Text>
+            </View>
           </View>
         </View>
         <Text class="text-xs text-muted-foreground">

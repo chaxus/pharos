@@ -2,7 +2,7 @@
  * Noop-style left navigation rail: brand, "+ New Chat", Needs You badge list,
  * devices & sessions list, and bottom utility tabs (Fleet / Usage / Screen).
  */
-import { Scroll, Text, View } from 'nsh';
+import { Scroll, signal, Text, View } from 'nsh';
 import type { DeviceSummary, NeedsYouItem } from '../lib/control';
 import { locale, t } from '../lib/i18n';
 
@@ -22,6 +22,10 @@ export interface SidebarProps {
 }
 
 export function Sidebar(props: SidebarProps) {
+  const showStaleOffline = signal(false);
+  const visibleDevices = () => props.devices().filter((d) => d.online || d.sessions.length > 0 || showStaleOffline());
+  const hiddenOfflineCount = () => props.devices().filter((d) => !d.online && d.sessions.length === 0).length;
+
   return (
     <View class="w-64 border-r border-border bg-muted/20 flex-col justify-between p-3 gap-3">
       {/* Brand + New Chat */}
@@ -89,13 +93,22 @@ export function Sidebar(props: SidebarProps) {
           </If>
 
           <View class="gap-2">
-            <Text class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground px-1">
-              {t('devices')} ({props.devices().length})
-            </Text>
-            <If when={props.devices().length === 0}>
+            <View class="flex-row justify-between items-center px-1">
+              <Text class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {t('devices')} ({visibleDevices().length})
+              </Text>
+              <If when={hiddenOfflineCount() > 0}>
+                <View role="button" onPress={() => showStaleOffline.set(!showStaleOffline())}>
+                  <Text class="text-[10px] text-muted-foreground underline">
+                    {showStaleOffline() ? 'Hide offline' : `+${hiddenOfflineCount()} offline`}
+                  </Text>
+                </View>
+              </If>
+            </View>
+            <If when={visibleDevices().length === 0}>
               <Text class="text-xs text-muted-foreground px-1">{t('noDevices')}</Text>
             </If>
-            <Each of={props.devices()}>
+            <Each of={visibleDevices()}>
               {(dev) => (
                 <View class="gap-1">
                   <View class="flex-row justify-between items-center px-1.5 py-0.5">
