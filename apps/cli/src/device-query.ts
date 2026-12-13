@@ -15,6 +15,7 @@ import { defaultSpillDir, workspaceList, workspaceRead } from './spill.ts';
 import { cleanWorktree, inspectWorktree, mergeWorktree, openWorktreePr } from './worktree.ts';
 import { captureLocalTerminal, listLocalTerminals, sendToLocalTerminal } from './terminal-adopt.ts';
 import { captureDisplayJpeg } from './screen-capture.ts';
+import { deleteSchedule, loadSchedules, upsertSchedule } from './scheduler.ts';
 
 const HISTORY_KINDS = new Set(['log.index', 'log.read', 'usage.stats']);
 
@@ -23,6 +24,7 @@ export async function handleDeviceQuery(
   opts: {
     knownSdkSessionIds: () => Set<string>;
     allowedRoots?: () => string[];
+    runScheduleNow?: (id: string) => string | null;
     reply: (msg: CliToRelay) => void;
   },
 ): Promise<void> {
@@ -107,6 +109,23 @@ export async function handleDeviceQuery(
       case 'screen.capture': {
         const cap = captureDisplayJpeg({ maxWidth: msg.req.maxWidth });
         res = { k: 'screen.capture' as const, ...cap };
+        break;
+      }
+      case 'schedule.list': {
+        res = { k: 'schedule.list' as const, tasks: loadSchedules() };
+        break;
+      }
+      case 'schedule.save': {
+        res = { k: 'schedule.save' as const, task: upsertSchedule(msg.req.task) };
+        break;
+      }
+      case 'schedule.delete': {
+        res = { k: 'schedule.delete' as const, ok: deleteSchedule(msg.req.id) };
+        break;
+      }
+      case 'schedule.runNow': {
+        const sessionId = opts.runScheduleNow?.(msg.req.id) ?? undefined;
+        res = { k: 'schedule.runNow' as const, ok: Boolean(sessionId), ...(sessionId ? { sessionId } : {}) };
         break;
       }
     }

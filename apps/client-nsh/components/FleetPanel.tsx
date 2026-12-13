@@ -5,6 +5,7 @@ import { signal, Text, View } from 'nsh';
 import { Input } from 'nsh/base';
 import type { DeviceRequest, DeviceResponse, DeviceSummary, FleetListEntry } from '../lib/control';
 import { t } from '../lib/i18n';
+import { SchedulesSection } from './SchedulesSection';
 
 const FLEET_DIRS = ['memory', 'policies', 'agents', 'channels'] as const;
 
@@ -100,7 +101,10 @@ export function FleetPanel(props: FleetPanelProps) {
   };
 
   return (
-    <View class="gap-3">
+    <View class="gap-4">
+      <If when={onlineDevices().length > 0}>
+        <SchedulesSection device={currentDevice} requestDevice={props.requestDevice} />
+      </If>
       <View class="gap-0.5">
         <Text class="text-base font-semibold text-foreground">{t('fleetTitle')}</Text>
         <Text class="text-xs text-muted-foreground">{t('fleetHint')}</Text>

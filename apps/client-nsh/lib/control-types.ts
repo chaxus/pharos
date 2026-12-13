@@ -16,6 +16,7 @@ export type {
   PermissionRequest,
   PlanEntry,
   RelayToWebCtl,
+  ScheduledTask,
   SessionEvent,
   SessionStatus,
   SessionSummary,

@@ -292,7 +292,15 @@ export type DeviceRequest =
   /** Send input text (and optional Enter) to a local terminal pane. */
   | { k: 'term.send'; backend: 'herdr' | 'tmux'; target: string; text: string; enter?: boolean }
   /** Capture a compressed on-demand screenshot of the device's display (never persisted on relay). */
-  | { k: 'screen.capture'; maxWidth?: number };
+  | { k: 'screen.capture'; maxWidth?: number }
+  /** List recurring scheduled tasks configured on this device. */
+  | { k: 'schedule.list' }
+  /** Create or update a recurring scheduled task (`0 9 * * 1-5` or `every 30m`). */
+  | { k: 'schedule.save'; task: ScheduledTask }
+  /** Delete a recurring scheduled task by id. */
+  | { k: 'schedule.delete'; id: string }
+  /** Trigger a scheduled task immediately without waiting for its next tick. */
+  | { k: 'schedule.runNow'; id: string };
 
 export type FleetListEntry = { path: string; bytes: number; updatedAt: number };
 
@@ -316,6 +324,20 @@ export interface LocalTerminalPane {
   command: string;
 }
 
+export interface ScheduledTask {
+  id: string;
+  name: string;
+  /** Standard 5-field cron (`0 9 * * 1-5`) or interval shorthand (`every 30m`, `every 2h`). */
+  schedule: string;
+  prompt: string;
+  cwd: string;
+  harness: string;
+  profile?: string;
+  worktree?: boolean;
+  enabled: boolean;
+  lastRunAt?: number;
+}
+
 export type DeviceResponse =
   | { k: 'log.index'; entries: TranscriptEntry[] }
   | { k: 'log.read'; chunk: string; nextCursor: number | null; totalBytes: number }
@@ -334,6 +356,10 @@ export type DeviceResponse =
   | { k: 'term.capture'; backend: 'herdr' | 'tmux'; target: string; output: string }
   | { k: 'term.send'; ok: boolean }
   | { k: 'screen.capture'; mime: string; dataB64: string; bytes: number }
+  | { k: 'schedule.list'; tasks: ScheduledTask[] }
+  | { k: 'schedule.save'; task: ScheduledTask }
+  | { k: 'schedule.delete'; ok: boolean }
+  | { k: 'schedule.runNow'; ok: boolean; sessionId?: string }
   | { k: 'error'; message: string };
 
 // ── Device CLI → relay ──────────────────────────────────────────────────────

@@ -28,6 +28,7 @@ import { mirrorChoiceEvent } from './fleet/mirror-choice.ts';
 import { claimTaskLease, resolveLeaseResponse } from './fleet/lease-wait.ts';
 import { runFleetMcpStdio } from './fleet/mcp-stdio.ts';
 import { handleDeviceQuery } from './device-query.ts';
+import { startScheduler } from './scheduler.ts';
 import {
   EXIT,
   parseArgs,
@@ -415,6 +416,7 @@ async function handle(msg: RelayToCli): Promise<void> {
           ...(config.projects?.length ? config.projects : [process.cwd()]).map((p) => expandHome(p)),
           ...worktreeRoots,
         ],
+        runScheduleNow: (id) => scheduler.runNow(id),
         reply: up,
       });
       break;
@@ -472,5 +474,21 @@ const fleetRuntime = startFleetRuntime({
 if (fleetRuntime.seeded) {
   console.log(`Fleet active (${loadFleetConfig().autonomy?.level ?? 'onboarding'}) at ${fleetRuntime.home}`);
 }
+const scheduler = startScheduler({
+  dispatch: (task) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return null;
+    const sessionId = crypto.randomUUID();
+    void handle({
+      t: 'task.new',
+      sessionId,
+      cwd: task.cwd,
+      prompt: `[Scheduled: ${task.name}]\n${task.prompt}`,
+      harness: task.harness,
+      profile: task.profile,
+      worktree: task.worktree,
+    });
+    return sessionId;
+  },
+});
 connect();
 console.log(`agents CLI started as ${DEVICE_NAME} (${DEVICE_ID})`);
