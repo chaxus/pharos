@@ -283,6 +283,8 @@ export type DeviceRequest =
   | { k: 'worktree.pr'; cwd: string; title?: string; body?: string }
   /** Merge an isolated `pharos/*` worktree branch back into its base branch. */
   | { k: 'worktree.merge'; cwd: string }
+  /** Run project verification/tests inside an isolated `pharos/*` worktree. */
+  | { k: 'worktree.verify'; cwd: string; command?: string }
   /** Remove an isolated `pharos/*` worktree and delete its branch. */
   | { k: 'worktree.clean'; cwd: string }
   /** List existing local terminal panes (`herdr` / `tmux`) on the device. */
@@ -351,6 +353,7 @@ export type DeviceResponse =
   | { k: 'worktree.info'; info: WorktreeInfo }
   | { k: 'worktree.pr'; url: string; branch: string }
   | { k: 'worktree.merge'; mergedInto: string; branch: string }
+  | { k: 'worktree.verify'; ok: boolean; command: string; exitCode: number; output: string; durationMs: number }
   | { k: 'worktree.clean'; removed: boolean; branch: string }
   | { k: 'term.list'; panes: LocalTerminalPane[] }
   | { k: 'term.capture'; backend: 'herdr' | 'tmux'; target: string; output: string }

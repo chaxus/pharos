@@ -1,0 +1,26 @@
+services:
+  pharos-worker:
+    build:
+      context: ../..
+      dockerfile: docker/worker/Dockerfile
+    container_name: pharos-worker
+    restart: unless-stopped
+    environment:
+      # Required: your Cloudflare Relay URL and access key (or sub-account phk_... key).
+      AGENTS_URL: ${AGENTS_URL:?Set AGENTS_URL to your relay URL}
+      AGENTS_KEY: ${AGENTS_KEY:?Set AGENTS_KEY to your relay key}
+      AGENTS_DEVICE_NAME: ${AGENTS_DEVICE_NAME:-vps-worker}
+      # Optional: enable end-to-end encryption matching your client passphrase.
+      AGENTS_E2E_KEY: ${AGENTS_E2E_KEY:-}
+      # Optional: provider credentials for your configured local harness / SDK.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      # Mount your repositories here so the worker can create isolated pharos/* worktrees.
+      - ${PHAROS_WORKSPACE_DIR:-./workspace}:/workspace
+      # Persist Pharos config, Fleet memory/routines, and Claude transcripts across restarts.
+      - pharos-config:/home/node/.config/agents
+      - pharos-claude:/home/node/.claude
+
+volumes:
+  pharos-config:
+  pharos-claude:

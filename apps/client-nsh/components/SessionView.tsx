@@ -191,6 +191,7 @@ export function SessionView(props: SessionViewProps) {
           deviceId={() => props.deviceId?.() ?? null}
           cwd={() => props.session()?.cwd ?? ''}
           requestDevice={props.requestDevice!}
+          onSendPrompt={props.onSend}
         />
       </If>
 

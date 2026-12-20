@@ -96,7 +96,7 @@ function resolveBaseBranch(repoRoot: string): string {
   return 'main';
 }
 
-function assertPharosWorktree(cwd: string, baseDir: string = DEFAULT_WORKTREES_DIR): WorktreeInfo {
+export function assertPharosWorktree(cwd: string, baseDir: string = DEFAULT_WORKTREES_DIR): WorktreeInfo {
   const realCwd = realpathSync(cwd);
   let realBase: string;
   try {

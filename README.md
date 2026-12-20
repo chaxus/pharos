@@ -23,12 +23,12 @@ Pharos combines a **real-time outbound WebSocket control plane** (Cloudflare Wor
 |                                 |                                                                                                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **6-platform ADE (`nsh`)**      | One codebase for Web, macOS, Windows, Linux, iOS, and Android — 3-pane desktop Inspector (Changes/Artifacts/Files), `Cmd+K` palette, mobile drawer |
-| **Multi-harness & Worktrees**   | Claude Agent SDK, native `cursor-agent` (never `--yolo`), generic ACP harnesses, plus isolated Git Worktrees with one-click PR/Merge/Clean         |
+| **Multi-harness & Worktrees**   | Claude Agent SDK, native `cursor-agent` (never `--yolo`), generic ACP harnesses, isolated Git Worktrees with Verify/Self-Heal/PR/Merge/Clean       |
 | **Remote = local permissions**  | Mid-turn `canUseTool` approvals straight to your phone; respects `~/.claude/settings.json` with zero bypass overrides                              |
 | **Decision cards & hard gates** | Irreversible Bash (`merge`, `force-push`, `publish`) becomes a choice card; `gh repo delete` / `rm -rf /` stay locked                              |
 | **Streaming UX & Artifacts**    | Collapsible execution traces, unified Diff & changed-files card, interactive HTML/SVG Artifact WebView cards, `/` & `@` triggers                   |
 | **Security & E2E (optional)**   | Client-side Secret Mask, zero-dependency WebAuthn Passkeys (Face ID / Touch ID), and optional AES-256-GCM control-plane E2E encryption             |
-| **Fleet & Cron Schedules**      | Optional local team workbench (`pharos fleet-init`), routines, medic self-repair, graduated autonomy, and 5-field cron recurring schedules         |
+| **Fleet, Schedules & Intake**   | Optional local team workbench (`pharos fleet-init`), routines, medic, 5-field cron schedules, `POST /api/intake` webhook & 24/7 Docker Worker      |
 | **Built-in multi-account**      | Zero-SSO sub-account keys (`phk_…`, SHA-256 hashed) + RFC 8628 `pharos login` pairing + one-time `pharos open` magic link + optional SSO           |
 | **Logs, tokens & escape hatch** | Authoritative local transcripts, real per-model tokens, dev-server preview proxy, `herdr`/`tmux` terminal adoption, and on-demand screenshots      |
 
@@ -54,7 +54,9 @@ Once set up, your machines stay connected in the background; open the Web consol
 
 ## Setting it up
 
-Requirements: Node ≥ 23, pnpm, a Cloudflare account (free plan works — see [Cost](#what-this-costs)), and at least one local harness ([Claude Code](https://claude.com/claude-code), `cursor-agent`, or an ACP agent).
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/chaxus/pharos/tree/main/apps/relay-cf)
+
+Requirements: Node ≥ 23, pnpm, a Cloudflare account (free plan works — see [Cost](#what-this-costs)), and at least one local harness ([Claude Code](https://claude.com/claude-code), `cursor-agent`, or an ACP agent). For an always-on Linux VPS worker (keeps running when your laptop sleeps), see [`docker/worker/README.md`](./docker/worker/README.md).
 
 **Recommended: one-shot bootstrap**
 

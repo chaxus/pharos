@@ -53,6 +53,7 @@ import { vnextWs } from './vnext/routes.ts';
 import { notifySignIn, notifyBlocked } from './notify.ts';
 import { metaJson, robots, sitemap } from './site-meta.ts';
 import { handlePasskeyRoute } from './passkeys.ts';
+import { resolveIntakeUser } from './intake.ts';
 import {
   deviceCode,
   deviceToken,
@@ -203,9 +204,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
     return deleteAccount(env, user);
   }
 
-  // Web Push: subscribe / vapid / answer-from-notification — Hub owns the rows.
-  if (url.pathname.startsWith('/api/push')) {
-    const user = await currentUser(request, env);
+  // Web Push & External Intake — Hub owns subscriptions and live device sockets.
+  if (url.pathname.startsWith('/api/push') || url.pathname === '/api/intake') {
+    const user =
+      url.pathname === '/api/intake' ? await resolveIntakeUser(request, env) : await currentUser(request, env);
     if (!user) return deny();
     return hub(env, user).fetch(request);
   }

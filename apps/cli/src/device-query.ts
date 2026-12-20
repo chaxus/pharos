@@ -13,6 +13,7 @@ import { logIndex, logRead, usageStats } from './transcripts.ts';
 import { assertHistoryAccess } from './history-token.ts';
 import { defaultSpillDir, workspaceList, workspaceRead } from './spill.ts';
 import { cleanWorktree, inspectWorktree, mergeWorktree, openWorktreePr } from './worktree.ts';
+import { verifyWorktree } from './worktree-verify.ts';
 import { captureLocalTerminal, listLocalTerminals, sendToLocalTerminal } from './terminal-adopt.ts';
 import { captureDisplayJpeg } from './screen-capture.ts';
 import { deleteSchedule, loadSchedules, upsertSchedule } from './scheduler.ts';
@@ -85,6 +86,11 @@ export async function handleDeviceQuery(
       case 'worktree.merge': {
         const merged = mergeWorktree(msg.req.cwd);
         res = { k: 'worktree.merge' as const, ...merged };
+        break;
+      }
+      case 'worktree.verify': {
+        const verified = verifyWorktree(msg.req.cwd, { command: msg.req.command });
+        res = { k: 'worktree.verify' as const, ...verified };
         break;
       }
       case 'worktree.clean': {

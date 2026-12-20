@@ -20,17 +20,17 @@ Pharos 将**出站实时 WebSocket 控制面**（Cloudflare Worker + Durable Obj
 
 ## 能做什么
 
-|                              |                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **六端 ADE 客户端（`nsh`）** | 一套代码覆盖 Web、macOS、Windows、Linux、iOS、Android——桌面端三栏 Inspector（Changes/Artifacts/Files）+ `Cmd+K` 命令面板，移动端抽屉 |
-| **多引擎与 Worktree 隔离**   | 内置 Claude Agent SDK、原生 `cursor-agent`（绝不传 `--yolo`）与任意 ACP 引擎；支持 Git Worktree 并行隔离及一键 PR / Merge / Clean    |
-| **远程 = 本机权限**          | `canUseTool` 回调级中途审批直送手机；完全遵守 `~/.claude/settings.json`，绝不覆盖或绕过本机权限                                      |
-| **决策卡与不可逆硬门禁**     | `merge` / `force-push` / `publish` 升级为带选项与推荐的决策卡；`gh repo delete` / `rm -rf /` 永久硬拒                                |
-| **流式体验与 Artifacts**     | 思考与工具流自动折叠展开、统一 Diff 与修改文件卡片、交互式 HTML/SVG Artifact 卡片、`/` 斜杠与 `@` 文件补全                           |
-| **安全脱敏、Passkey 与 E2E** | 前端密钥自动打码、零依赖 WebAuthn Passkeys（Face ID / Touch ID），以及可选的控制面 AES-256-GCM 端到端加密                            |
-| **Fleet 自治与定时任务**     | 可选本机团队工作台（`pharos fleet-init`）、routines 巡检、medic 自修、分级自治，以及设备侧 5 段 cron / 间隔定时任务                  |
-| **内置多账号与一键登录**     | 免外部 SSO 的子账号密钥（`phk_…`，SHA-256 存储）+ `pharos login` 配对 + `pharos open` 一次性魔术链接/二维码 + 可选 SSO               |
-| **日志、用量与逃生舱**       | 本机权威 transcript、按模型统计真实 Token、本机 dev server 预览代理、`herdr`/`tmux` 本地终端接管，以及按需远程截屏                   |
+|                               |                                                                                                                                          |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **六端 ADE 客户端（`nsh`）**  | 一套代码覆盖 Web、macOS、Windows、Linux、iOS、Android——桌面端三栏 Inspector（Changes/Artifacts/Files）+ `Cmd+K` 命令面板，移动端抽屉     |
+| **多引擎与 Worktree 闭环**    | 内置 Claude Agent SDK、原生 `cursor-agent`（绝不传 `--yolo`）与任意 ACP 引擎；Git Worktree 隔离及一键 Verify / 自修 / PR / Merge / Clean |
+| **远程 = 本机权限**           | `canUseTool` 回调级中途审批直送手机；完全遵守 `~/.claude/settings.json`，绝不覆盖或绕过本机权限                                          |
+| **决策卡与不可逆硬门禁**      | `merge` / `force-push` / `publish` 升级为带选项与推荐的决策卡；`gh repo delete` / `rm -rf /` 永久硬拒                                    |
+| **流式体验与 Artifacts**      | 思考与工具流自动折叠展开、统一 Diff 与修改文件卡片、交互式 HTML/SVG Artifact 卡片、`/` 斜杠与 `@` 文件补全                               |
+| **安全脱敏、Passkey 与 E2E**  | 前端密钥自动打码、零依赖 WebAuthn Passkeys（Face ID / Touch ID），以及可选的控制面 AES-256-GCM 端到端加密                                |
+| **Fleet、定时任务与外部入口** | 可选本机团队工作台（`pharos fleet-init`）、routines、medic、5 段 cron 定时任务、`POST /api/intake` Webhook 与 24/7 Docker 无头 Worker    |
+| **内置多账号与一键登录**      | 免外部 SSO 的子账号密钥（`phk_…`，SHA-256 存储）+ `pharos login` 配对 + `pharos open` 一次性魔术链接/二维码 + 可选 SSO                   |
+| **日志、用量与逃生舱**        | 本机权威 transcript、按模型统计真实 Token、本机 dev server 预览代理、`herdr`/`tmux` 本地终端接管，以及按需远程截屏                       |
 
 界面支持英文 / 简体中文，明暗主题跟随系统。
 
@@ -54,7 +54,9 @@ Pharos 将**出站实时 WebSocket 控制面**（Cloudflare Worker + Durable Obj
 
 ## 装起来
 
-前置要求：Node ≥ 23、pnpm、一个 Cloudflare 账号（免费版即可，见[花销](#花销)），以及至少一个本机引擎（[Claude Code](https://claude.com/claude-code)、`cursor-agent` 或 ACP 引擎）。
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/chaxus/pharos/tree/main/apps/relay-cf)
+
+前置要求：Node ≥ 23、pnpm、一个 Cloudflare 账号（免费版即可，见[花销](#花销)），以及至少一个本机引擎（[Claude Code](https://claude.com/claude-code)、`cursor-agent` 或 ACP 引擎）。如需在 Linux VPS 上跑合盖不断工的 24/7 无头节点，见 [`docker/worker/README.md`](./docker/worker/README.md)。
 
 **推荐：一键安装**
 

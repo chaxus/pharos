@@ -25,7 +25,7 @@ import { deferred, withTimeout } from 'ranuts/utils';
 import { HubStorage } from './storage.ts';
 import type { Env } from './env.ts';
 import { statusFromEvent } from './session-status.ts';
-import { handlePushHttp } from './push-http.ts';
+import { handleHubHttp } from './intake.ts';
 import { forwardPushAnswer, hubPushOnEvent } from './hub-push.ts';
 import { TaskLeases } from './task-lease.ts';
 import { HubBudget, limitsFromEnv } from './budget.ts';
@@ -84,10 +84,14 @@ export class Hub extends DurableObject<Env> {
   // ── Socket setup (the Worker has already checked the key) ─────────────
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade') !== 'websocket') {
-      return handlePushHttp(request, {
+      return handleHubHttp(request, {
         store: this.store,
         env: this.env,
-        forwardAnswer: (m) => forwardPushAnswer(m, this.cliSocket(m.deviceId), (ws, frame) => this.sendCli(ws, frame)),
+        snapshot: () => this.snapshot(),
+        cliSocket: (id) => this.cliSocket(id),
+        sendCli: (ws, f) => this.sendCli(ws, f),
+        recordEvent: (d, s, c, e) => this.recordEvent(d, s, c, e),
+        forwardAnswer: (m) => forwardPushAnswer(m, this.cliSocket(m.deviceId), (ws, f) => this.sendCli(ws, f)),
       });
     }
     const role = request.headers.get('x-agents-role');
