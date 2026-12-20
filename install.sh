@@ -183,14 +183,14 @@ if [ -f "$CLI_BIN" ]; then
   ln -sfn "$CLI_BIN" "$HOME/.local/bin/agents"
   ok "$HOME/.local/bin/agents"
 else
-  (cd "$ROOT" && run pnpm --filter @alixex/agents-cli build) || true
+  (cd "$ROOT" && run pnpm --filter @alixex/pharos build) || true
   ln -sfn "$CLI_BIN" "$HOME/.local/bin/agents" 2>/dev/null || warn "link agents onto PATH manually"
 fi
 
 step "fleet"
 if [ -x "$HOME/.local/bin/agents" ] || command -v agents >/dev/null; then
   AGENTS_CMD="$(command -v agents || echo "$HOME/.local/bin/agents")"
-  run "$AGENTS_CMD" fleet-init || (cd "$ROOT" && run pnpm --filter @alixex/agents-cli exec tsx src/index.ts fleet-init)
+  run "$AGENTS_CMD" fleet-init || (cd "$ROOT" && run pnpm --filter @alixex/pharos exec tsx src/index.ts fleet-init)
   # Prefer an installed harness for routine/open-task auto-dispatch (no silent default).
   HARNESS=""
   if command -v claude >/dev/null; then HARNESS=claude; fi

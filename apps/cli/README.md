@@ -1,4 +1,4 @@
-# @alixex/agents-cli — the device CLI
+# @alixex/pharos — the device CLI
 
 [简体中文](./README.zh-CN.md)
 
@@ -19,10 +19,10 @@ needed** (verified in practice).
 
 ```bash
 # try it once
-npx @alixex/agents-cli
+npx @alixex/pharos
 
 # or install for real — needed if you want the background service
-npm i -g @alixex/agents-cli
+npm i -g @alixex/pharos
 agents
 ```
 

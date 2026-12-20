@@ -1,4 +1,4 @@
-# Publish `@alixex/agents-cli` (`pharos` binary) to npm on `v*` tags or manual workflow_dispatch.
+# Publish `@alixex/pharos` (`pharos` binary) to npm on `v*` tags or manual workflow_dispatch.
 # Internal workspace packages (`protocol` and `fleet`) are private and inlined into CLI's
 # `dist/_vendor/` during `prepack`, so only a single package is published and maintained on npm.
 #
@@ -11,8 +11,8 @@
 #
 # Authentication (choose one, in repository or `npm` environment settings):
 #   1. First publish / token mode: set secret `NPM_TOKEN` (Granular Access Token with
-#      read/write on `@alixex/agents-cli` and bypass-2FA enabled for automation).
-#   2. Tokenless OIDC Trusted Publishing (after `@alixex/agents-cli` exists on npmjs.com):
+#      read/write on `@alixex/pharos` and bypass-2FA enabled for automation).
+#   2. Tokenless OIDC Trusted Publishing (after `@alixex/pharos` exists on npmjs.com):
 #      configure Trusted Publisher on npmjs.com (workflow: `publish-npm.yml`, environment: `npm`),
 #      set variable `NPM_TRUSTED_PUBLISHING=true`, and remove `NPM_TOKEN`.
 #
@@ -71,7 +71,7 @@ jobs:
         run: pnpm typecheck && pnpm test
 
   publish:
-    name: Publish @alixex/agents-cli
+    name: Publish @alixex/pharos
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -124,7 +124,7 @@ jobs:
             process.exit(ok ? 0 : 1);
           ' "$NPM_VER" || npm install -g npm@latest
 
-      - name: Publish @alixex/agents-cli
+      - name: Publish @alixex/pharos
         if: steps.check.outputs.skip != 'true'
         env:
           PUBLISH_TOKEN: ${{ secrets.NPM_TOKEN }}

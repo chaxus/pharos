@@ -6,7 +6,7 @@ Status: implemented
 
 ## 决策
 
-对外**只发布一个 npm 包 `@alixex/agents-cli`（bin: `pharos`）**，`packages/protocol` 与 `packages/fleet` 保持为内部私有工作区包（`"private": true`）：
+对外**只发布一个 npm 包 `@alixex/pharos`（bin: `pharos`）**，`packages/protocol` 与 `packages/fleet` 保持为内部私有工作区包（`"private": true`）：
 
 1. **零打包器内联构建**：`apps/cli/scripts/build.mjs` 使用现有 `tsc` 编译 `protocol`、`fleet` 与 `cli`，将前两者复制到 `apps/cli/dist/_vendor/` 并改写 `dist/**/*.js` 中的裸导入路径；`apps/cli/package.json` 将 `protocol` / `fleet` 放在 `devDependencies`，开发/测试零改动，发布产物完全自包含且不引入额外 bundler 依赖。
 2. **作业隔离与环境门禁**：`.github/workflows/publish-npm.yml` 拆分为 `verify`（仅 `contents: read`，零密钥，校验 `v*` 标签与 `apps/cli/package.json` 版本一致并跑 `pnpm typecheck && pnpm test`）与 `publish`（`needs: verify`、绑定 GitHub `environment: npm`、`id-token: write`）。

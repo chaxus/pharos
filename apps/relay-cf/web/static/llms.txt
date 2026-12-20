@@ -39,7 +39,7 @@ pnpm deploy
 npx wrangler secret put AGENTS_KEY
 
 # every machine you want to reach
-pnpm --filter agents-cli start
+pnpm --filter @alixex/pharos start
 ```
 
 ## Safety

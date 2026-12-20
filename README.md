@@ -93,12 +93,12 @@ then run `pnpm run deploy` again.
 **2. Connect each machine**
 
 ```bash
-npm i -g @alixex/agents-cli
+npm i -g @alixex/pharos
 agents           # prompts once for relay URL + key, saves ~/.config/agents/config.json
 agents install   # background service: launchd (macOS) or systemd --user (Linux)
 ```
 
-For multi-account pairing instead of sharing the owner key, run `agents login` on the device and approve the 8-character code in **Access & Devices**. To run directly from a checkout: `pnpm --filter @alixex/agents-cli start`.
+For multi-account pairing instead of sharing the owner key, run `agents login` on the device and approve the 8-character code in **Access & Devices**. To run directly from a checkout: `pnpm --filter @alixex/pharos start`.
 
 **3. Open the Web console or build native apps**
 
@@ -181,15 +181,15 @@ Exit codes: `0` success · `1` runtime failure · `2` bad usage or missing confi
 
 ## Layout
 
-| Part              | Directory           | Notes                                                                                                          |
-| ----------------- | ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Relay**         | `apps/relay-cf`     | Cloudflare Worker + Durable Objects (`Hub`, `Directory`, `Limiter`): WS routing, tenant sharding, preview      |
-| **Web Console**   | `apps/relay-cf/web` | `/` static zero-JS landing page and `/app` web console (ranui + Vite)                                          |
-| **6-Platform UI** | `apps/client-nsh`   | `longbridge/nsh` client for Web, macOS, Windows, Linux, iOS, and Android                                       |
-| **Device CLI**    | `apps/cli`          | Outbound WSS, `HarnessRegistry` (Claude SDK / `cursor-agent` / ACP), spill, preview — npm `@alixex/agents-cli` |
-| **Protocol**      | `packages/protocol` | Shared wire types, single source of truth — npm `@alixex/agents-protocol`                                      |
-| **Fleet**         | `packages/fleet`    | Autonomy helpers, choice cards, hard gates, routines, judge — npm `@alixex/agents-fleet`                       |
-| **Templates**     | `templates/fleet`   | Seed files for `agents fleet-init` → `~/.config/agents/fleet/`                                                 |
+| Part              | Directory           | Notes                                                                                                      |
+| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Relay**         | `apps/relay-cf`     | Cloudflare Worker + Durable Objects (`Hub`, `Directory`, `Limiter`): WS routing, tenant sharding, preview  |
+| **Web Console**   | `apps/relay-cf/web` | `/` static zero-JS landing page and `/app` web console (ranui + Vite)                                      |
+| **6-Platform UI** | `apps/client-nsh`   | `longbridge/nsh` client for Web, macOS, Windows, Linux, iOS, and Android                                   |
+| **Device CLI**    | `apps/cli`          | Outbound WSS, `HarnessRegistry` (Claude SDK / `cursor-agent` / ACP), spill, preview — npm `@alixex/pharos` |
+| **Protocol**      | `packages/protocol` | Shared wire types, single source of truth — npm `@alixex/agents-protocol`                                  |
+| **Fleet**         | `packages/fleet`    | Autonomy helpers, choice cards, hard gates, routines, judge — npm `@alixex/agents-fleet`                   |
+| **Templates**     | `templates/fleet`   | Seed files for `agents fleet-init` → `~/.config/agents/fleet/`                                             |
 
 Contributing, conventions, and engineering invariants: [AGENTS.md](./AGENTS.md).
 

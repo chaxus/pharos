@@ -1,5 +1,5 @@
 /**
- * Build `@alixex/agents-cli` as a single self-contained npm package.
+ * Build `@alixex/pharos` as a single self-contained npm package.
  *
  * Compiles `packages/protocol`, `packages/fleet`, and `apps/cli` with `tsc`, copies
  * the compiled internal packages into `apps/cli/dist/_vendor/`, and rewrites bare

@@ -1,4 +1,4 @@
-# @alixex/agents-cli — 设备端 CLI
+# @alixex/pharos — 设备端 CLI
 
 [English](./README.md)
 
@@ -16,10 +16,10 @@
 
 ```bash
 # 先试一下
-npx @alixex/agents-cli
+npx @alixex/pharos
 
 # 或者正式装上——想用常驻服务就必须这样装
-npm i -g @alixex/agents-cli
+npm i -g @alixex/pharos
 agents
 ```
 

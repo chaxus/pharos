@@ -93,12 +93,12 @@ npx wrangler secret put AGENTS_KEY   # 访问密钥，建议 openssl rand -hex 1
 **2. 接入每台设备**
 
 ```bash
-npm i -g @alixex/agents-cli
+npm i -g @alixex/pharos
 agents           # 首次询问中转地址与密钥，保存至 ~/.config/agents/config.json
 agents install   # 后台常驻服务：macOS launchd 或 Linux systemd --user
 ```
 
-多账号模式下不想共享主密钥时，在设备上运行 `agents login` 并在客户端「账号与设备」面板批准 8 位配对码即可。源码目录直接启动：`pnpm --filter @alixex/agents-cli start`。
+多账号模式下不想共享主密钥时，在设备上运行 `agents login` 并在客户端「账号与设备」面板批准 8 位配对码即可。源码目录直接启动：`pnpm --filter @alixex/pharos start`。
 
 **3. 打开 Web 控制台或打包六端原生 App**
 
@@ -181,15 +181,15 @@ agents install           # 安装后台服务（开机自启、崩溃拉起）
 
 ## 目录
 
-| 部件           | 目录                | 说明                                                                                                |
-| -------------- | ------------------- | --------------------------------------------------------------------------------------------------- |
-| **中转**       | `apps/relay-cf`     | Cloudflare Worker + Durable Objects（`Hub` / `Directory` / `Limiter`）：WS 路由、分片隔离与预览     |
-| **Web 控制台** | `apps/relay-cf/web` | `/` 零 JS 落地页与 `/app` Web 控制台（ranui + Vite）                                                |
-| **六端客户端** | `apps/client-nsh`   | 基于 `longbridge/nsh` 的 Web / macOS / Windows / Linux / iOS / Android 同源客户端                   |
-| **设备 CLI**   | `apps/cli`          | 出站 WSS、`HarnessRegistry`（Claude SDK / `cursor-agent` / ACP）、大输出落盘 — `@alixex/agents-cli` |
-| **线协议**     | `packages/protocol` | 多端共享协议类型，单一事实来源 — `@alixex/agents-protocol`                                          |
-| **Fleet 大脑** | `packages/fleet`    | 自治分级、决策卡、硬门禁、routines、judge — `@alixex/agents-fleet`                                  |
-| **工作台模板** | `templates/fleet`   | `agents fleet-init` 的种子目录 → `~/.config/agents/fleet/`                                          |
+| 部件           | 目录                | 说明                                                                                            |
+| -------------- | ------------------- | ----------------------------------------------------------------------------------------------- |
+| **中转**       | `apps/relay-cf`     | Cloudflare Worker + Durable Objects（`Hub` / `Directory` / `Limiter`）：WS 路由、分片隔离与预览 |
+| **Web 控制台** | `apps/relay-cf/web` | `/` 零 JS 落地页与 `/app` Web 控制台（ranui + Vite）                                            |
+| **六端客户端** | `apps/client-nsh`   | 基于 `longbridge/nsh` 的 Web / macOS / Windows / Linux / iOS / Android 同源客户端               |
+| **设备 CLI**   | `apps/cli`          | 出站 WSS、`HarnessRegistry`（Claude SDK / `cursor-agent` / ACP）、大输出落盘 — `@alixex/pharos` |
+| **线协议**     | `packages/protocol` | 多端共享协议类型，单一事实来源 — `@alixex/agents-protocol`                                      |
+| **Fleet 大脑** | `packages/fleet`    | 自治分级、决策卡、硬门禁、routines、judge — `@alixex/agents-fleet`                              |
+| **工作台模板** | `templates/fleet`   | `agents fleet-init` 的种子目录 → `~/.config/agents/fleet/`                                      |
 
 开发约定、门禁与踩坑记录见 [AGENTS.md](./AGENTS.md)。
 

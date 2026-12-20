@@ -14,8 +14,8 @@ COPY packages/fleet packages/fleet
 COPY apps/cli apps/cli
 COPY templates templates
 
-RUN pnpm install --frozen-lockfile --filter @alixex/agents-cli... \
-  && pnpm --filter @alixex/agents-cli build
+RUN pnpm install --frozen-lockfile --filter @alixex/pharos... \
+  && pnpm --filter @alixex/pharos build
 
 FROM node:24-slim
 

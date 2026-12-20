@@ -1,5 +1,5 @@
 {
-  "name": "@alixex/agents-cli",
+  "name": "@alixex/pharos",
   "version": "0.1.0",
   "description": "Connect a machine to your relay so you can watch, steer and approve its Claude Code sessions from a phone. Outbound only — no public IP, port or VPN.",
   "license": "MIT",

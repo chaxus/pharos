@@ -49,7 +49,7 @@ pnpm test                        # relay (real workerd) + CLI + fleet
 pnpm --filter @agents/relay-cf dev      # relay on localhost (key in .dev.vars)
 pnpm --filter @agents/relay-cf dev:web  # console with hot reload
 pnpm --filter @agents/relay-cf run deploy   # vite build + wrangler deploy
-pnpm --filter @alixex/agents-cli start   # device CLI, this machine
+pnpm --filter @alixex/pharos start   # device CLI, this machine
 pnpm readback https://your-deployment    # ask a live deployment whether it still behaves
 ```
 
@@ -282,7 +282,7 @@ private internal packages into `dist/_vendor/`), and `files` ships only `bin/` +
 package did until 2026-08-18, installs something that cannot start. `bin/agents.js` loads `src/`
 when it exists and `dist/` when it does not, which is exactly "checkout" versus "installed";
 `agents install` writes a plist that goes through that same file rather than naming an entry of
-its own. Nothing in a checkout exercises any of this, so CI packs `@alixex/agents-cli`, installs
+its own. Nothing in a checkout exercises any of this, so CI packs `@alixex/pharos`, installs
 the single self-contained tarball into an empty project with `npm`, and runs `pharos`. `packages/protocol`
 and `packages/fleet` stay `"private": true` workspace packages and are never published separately.
 
