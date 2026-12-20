@@ -1,14 +1,21 @@
 # Publish @alixex/agents-protocol, @alixex/agents-fleet, and @alixex/agents-cli to npm
 # in dependency order on `v*` tags (or manual workflow_dispatch).
 #
-# Authentication (choose one):
-#   1. First publish / token mode: set Actions secret `NPM_TOKEN` (Granular Access Token
-#      with read/write access to @alixex/* and bypass-2FA enabled for automation).
-#   2. Tokenless OIDC Trusted Publishing (after packages exist on npmjs.com):
-#      configure Trusted Publisher on npmjs.com for each package pointing to this workflow,
-#      set Actions variable `NPM_TRUSTED_PUBLISHING=true`, and remove `NPM_TOKEN`.
+# Security design:
+#   - `verify` runs tests & tag/version checks with read-only permissions and zero secrets.
+#   - `publish` is isolated in its own job behind GitHub Environment `npm` with `id-token: write`.
+#   - OIDC-safe auth: `setup-node` intentionally omits `registry-url` and we never export an
+#     empty `NODE_AUTH_TOKEN`. Token auth uses an ephemeral userconfig only when `NPM_TOKEN` is
+#     non-empty; otherwise npm CLI (>= 11.5.1) performs pure OIDC Trusted Publishing.
 #
-# Forks and repos with neither configured skip cleanly so CI stays green.
+# Authentication (choose one, in repository or `npm` environment settings):
+#   1. First publish / token mode: set secret `NPM_TOKEN` (Granular Access Token with
+#      read/write on @alixex/* and bypass-2FA enabled for automation).
+#   2. Tokenless OIDC Trusted Publishing (after packages exist on npmjs.com):
+#      configure Trusted Publisher on npmjs.com for each package (workflow: `publish-npm.yml`,
+#      environment: `npm`), set variable `NPM_TRUSTED_PUBLISHING=true`, and remove `NPM_TOKEN`.
+#
+# Forks and repos with neither configured skip the publish step cleanly so CI stays green.
 name: Publish npm
 
 on:
@@ -28,22 +35,61 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
-    name: Publish packages
+  verify:
+    name: Verify release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag matches package versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          for dir in packages/protocol packages/fleet apps/cli; do
+            PKG_VER=$(node -p "require('./$dir/package.json').version")
+            if [ "$PKG_VER" != "$TAG_VER" ]; then
+              echo "Version mismatch: tag is v$TAG_VER but $dir/package.json is $PKG_VER"
+              exit 1
+            fi
+          done
+
+      - name: Typecheck & tests
+        run: pnpm typecheck && pnpm test
+
+  publish:
+    name: Publish packages
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: npm
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Check publish auth
         id: check
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.NPM_TOKEN }}
           TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ "$DRY_RUN" = "true" ] || [ -n "$NPM_TOKEN" ] || [ "$TRUSTED" = "true" ]; then
+          if [ "$DRY_RUN" = "true" ] || [ -n "$PUBLISH_TOKEN" ] || [ "$TRUSTED" = "true" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"
           else
             echo "Neither NPM_TOKEN secret nor NPM_TRUSTED_PUBLISHING=true is set — skipping npm publish."
@@ -56,40 +102,50 @@ jobs:
       - uses: pnpm/action-setup@v4
         if: steps.check.outputs.skip != 'true'
 
+      # Do NOT pass `registry-url` here: it writes `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`
+      # into .npmrc, which breaks npm OIDC Trusted Publishing when NODE_AUTH_TOKEN is empty.
       - uses: actions/setup-node@v4
         if: steps.check.outputs.skip != 'true'
         with:
           node-version: 24
-          registry-url: 'https://registry.npmjs.org'
           cache: pnpm
 
       - name: Install
         if: steps.check.outputs.skip != 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Verify tag matches package versions
-        if: steps.check.outputs.skip != 'true' && startsWith(github.ref, 'refs/tags/v')
-        run: |
-          TAG_VER="${GITHUB_REF_NAME#v}"
-          for dir in packages/protocol packages/fleet apps/cli; do
-            PKG_VER=$(node -p "require('./$dir/package.json').version")
-            if [ "$PKG_VER" != "$TAG_VER" ]; then
-              echo "Version mismatch: tag is v$TAG_VER but $dir/package.json is $PKG_VER"
-              exit 1
-            fi
-          done
-
-      - name: Typecheck & tests
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
         if: steps.check.outputs.skip != 'true'
-        run: pnpm typecheck && pnpm test
+        run: |
+          NPM_VER=$(npm --version)
+          echo "Detected npm $NPM_VER"
+          node -e '
+            const [maj, min, pat] = process.argv[1].split(".").map(Number);
+            const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+            process.exit(ok ? 0 : 1);
+          ' "$NPM_VER" || npm install -g npm@latest
 
       - name: Publish in dependency order
         if: steps.check.outputs.skip != 'true'
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PUBLISH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+
+          # Only supply an auth token when NPM_TOKEN is explicitly configured.
+          # In OIDC Trusted Publishing mode, leave both .npmrc _authToken and NODE_AUTH_TOKEN
+          # completely unset so npm CLI performs the native GitHub OIDC exchange.
+          TMP_NPMRC=""
+          cleanup() { [ -n "$TMP_NPMRC" ] && rm -f "$TMP_NPMRC"; }
+          trap cleanup EXIT
+          if [ -n "$PUBLISH_TOKEN" ]; then
+            TMP_NPMRC=$(mktemp)
+            chmod 600 "$TMP_NPMRC"
+            printf '//registry.npmjs.org/:_authToken=%s\n' "$PUBLISH_TOKEN" > "$TMP_NPMRC"
+            export NPM_CONFIG_USERCONFIG="$TMP_NPMRC"
+          fi
+
           for dir in packages/protocol packages/fleet apps/cli; do
             NAME=$(node -p "require('./$dir/package.json').name")
             VER=$(node -p "require('./$dir/package.json').version")
