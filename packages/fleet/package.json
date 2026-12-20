@@ -1,6 +1,7 @@
 {
   "name": "@alixex/agents-fleet",
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "description": "Autonomous AI team primitives: graduated autonomy, decision cards, hard gates. Logic only — no DOM, no wrangler.",
   "exports": {

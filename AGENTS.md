@@ -275,16 +275,16 @@ session count, fleet seed/autonomy, service state. **It must never print the acc
 When stdin is not a TTY and the config is missing, the CLI exits 2 with an explanation instead
 of prompting; under launchd a prompt hangs forever and looks like "connected but idle".
 
-**The published package is JavaScript, not TypeScript.** `prepack` compiles `src/` to `dist/`
-and `files` ships only `bin/` + `dist/`, because **Node refuses to strip types anywhere under
-`node_modules`** — shipping raw `.ts`, as this package did until 2026-08-18, installs
-something that cannot start. `bin/agents.js` loads `src/` when it exists and `dist/` when it
-does not, which is exactly "checkout" versus "installed"; `agents install` writes a plist that
-goes through that same file rather than naming an entry of its own. Nothing in a checkout
-exercises any of this, so CI packs the published packages (protocol, fleet, CLI), installs the
-tarballs and runs the binary. Same for `packages/protocol` and `packages/fleet`, whose
-`publishConfig` swaps source-pointing `exports` for the build. A published CLI must never
-depend on a private workspace package — that is why fleet is `@alixex/agents-fleet` on npm.
+**The published package is JavaScript, not TypeScript.** `prepack` runs `apps/cli/scripts/build.mjs`
+(compiling `packages/protocol`, `packages/fleet`, and `apps/cli` with `tsc`, inlining the two
+private internal packages into `dist/_vendor/`), and `files` ships only `bin/` + `dist/`, because
+**Node refuses to strip types anywhere under `node_modules`** — shipping raw `.ts`, as this
+package did until 2026-08-18, installs something that cannot start. `bin/agents.js` loads `src/`
+when it exists and `dist/` when it does not, which is exactly "checkout" versus "installed";
+`agents install` writes a plist that goes through that same file rather than naming an entry of
+its own. Nothing in a checkout exercises any of this, so CI packs `@alixex/agents-cli`, installs
+the single self-contained tarball into an empty project with `npm`, and runs `pharos`. `packages/protocol`
+and `packages/fleet` stay `"private": true` workspace packages and are never published separately.
 
 ## Safety
 

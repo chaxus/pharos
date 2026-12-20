@@ -1,5 +1,6 @@
-# Publish @alixex/agents-protocol, @alixex/agents-fleet, and @alixex/agents-cli to npm
-# in dependency order on `v*` tags (or manual workflow_dispatch).
+# Publish `@alixex/agents-cli` (`pharos` binary) to npm on `v*` tags or manual workflow_dispatch.
+# Internal workspace packages (`protocol` and `fleet`) are private and inlined into CLI's
+# `dist/_vendor/` during `prepack`, so only a single package is published and maintained on npm.
 #
 # Security design:
 #   - `verify` runs tests & tag/version checks with read-only permissions and zero secrets.
@@ -10,10 +11,10 @@
 #
 # Authentication (choose one, in repository or `npm` environment settings):
 #   1. First publish / token mode: set secret `NPM_TOKEN` (Granular Access Token with
-#      read/write on @alixex/* and bypass-2FA enabled for automation).
-#   2. Tokenless OIDC Trusted Publishing (after packages exist on npmjs.com):
-#      configure Trusted Publisher on npmjs.com for each package (workflow: `publish-npm.yml`,
-#      environment: `npm`), set variable `NPM_TRUSTED_PUBLISHING=true`, and remove `NPM_TOKEN`.
+#      read/write on `@alixex/agents-cli` and bypass-2FA enabled for automation).
+#   2. Tokenless OIDC Trusted Publishing (after `@alixex/agents-cli` exists on npmjs.com):
+#      configure Trusted Publisher on npmjs.com (workflow: `publish-npm.yml`, environment: `npm`),
+#      set variable `NPM_TRUSTED_PUBLISHING=true`, and remove `NPM_TOKEN`.
 #
 # Forks and repos with neither configured skip the publish step cleanly so CI stays green.
 name: Publish npm
@@ -56,23 +57,21 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Verify tag matches package versions
+      - name: Verify tag matches CLI version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           TAG_VER="${GITHUB_REF_NAME#v}"
-          for dir in packages/protocol packages/fleet apps/cli; do
-            PKG_VER=$(node -p "require('./$dir/package.json').version")
-            if [ "$PKG_VER" != "$TAG_VER" ]; then
-              echo "Version mismatch: tag is v$TAG_VER but $dir/package.json is $PKG_VER"
-              exit 1
-            fi
-          done
+          PKG_VER=$(node -p "require('./apps/cli/package.json').version")
+          if [ "$PKG_VER" != "$TAG_VER" ]; then
+            echo "Version mismatch: tag is v$TAG_VER but apps/cli/package.json is $PKG_VER"
+            exit 1
+          fi
 
       - name: Typecheck & tests
         run: pnpm typecheck && pnpm test
 
   publish:
-    name: Publish packages
+    name: Publish @alixex/agents-cli
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -125,7 +124,7 @@ jobs:
             process.exit(ok ? 0 : 1);
           ' "$NPM_VER" || npm install -g npm@latest
 
-      - name: Publish in dependency order
+      - name: Publish @alixex/agents-cli
         if: steps.check.outputs.skip != 'true'
         env:
           PUBLISH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -146,25 +145,23 @@ jobs:
             export NPM_CONFIG_USERCONFIG="$TMP_NPMRC"
           fi
 
-          for dir in packages/protocol packages/fleet apps/cli; do
-            NAME=$(node -p "require('./$dir/package.json').name")
-            VER=$(node -p "require('./$dir/package.json').version")
+          NAME=$(node -p "require('./apps/cli/package.json').name")
+          VER=$(node -p "require('./apps/cli/package.json').version")
 
-            if [ "$DRY_RUN" != "true" ] && npm view "${NAME}@${VER}" version >/dev/null 2>&1; then
-              echo "${NAME}@${VER} is already published — skipping."
-              continue
-            fi
+          if [ "$DRY_RUN" != "true" ] && npm view "${NAME}@${VER}" version >/dev/null 2>&1; then
+            echo "${NAME}@${VER} is already published — skipping."
+            exit 0
+          fi
 
-            ARGS=(--access public --no-git-checks)
-            if [[ "$VER" == *-* ]]; then
-              ARGS+=(--tag next)
-            fi
-            if [ "$DRY_RUN" = "true" ]; then
-              ARGS+=(--dry-run)
-            else
-              ARGS+=(--provenance)
-            fi
+          ARGS=(--access public --no-git-checks)
+          if [[ "$VER" == *-* ]]; then
+            ARGS+=(--tag next)
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          else
+            ARGS+=(--provenance)
+          fi
 
-            echo "Publishing ${NAME}@${VER} (${ARGS[*]})..."
-            pnpm --filter "$NAME" publish "${ARGS[@]}"
-          done
+          echo "Publishing ${NAME}@${VER} (${ARGS[*]})..."
+          pnpm --filter "$NAME" publish "${ARGS[@]}"

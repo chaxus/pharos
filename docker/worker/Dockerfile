@@ -15,8 +15,6 @@ COPY apps/cli apps/cli
 COPY templates templates
 
 RUN pnpm install --frozen-lockfile --filter @alixex/agents-cli... \
-  && pnpm --filter @alixex/agents-protocol build \
-  && pnpm --filter @alixex/agents-fleet build \
   && pnpm --filter @alixex/agents-cli build
 
 FROM node:24-slim

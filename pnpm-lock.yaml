@@ -74,12 +74,6 @@ importers:
       '@agentclientprotocol/sdk':
         specifier: 'catalog:'
         version: 1.3.0(zod@4.4.3)
-      '@alixex/agents-fleet':
-        specifier: workspace:*
-        version: link:../../packages/fleet
-      '@alixex/agents-protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
       '@anthropic-ai/claude-agent-sdk':
         specifier: 'catalog:'
         version: 0.3.233(@anthropic-ai/sdk@0.115.0(zod@4.4.3))(@modelcontextprotocol/sdk@1.30.0(zod@4.4.3))(zod@4.4.3)
@@ -93,6 +87,12 @@ importers:
         specifier: 'catalog:'
         version: 8.21.3
     devDependencies:
+      '@alixex/agents-fleet':
+        specifier: workspace:*
+        version: link:../../packages/fleet
+      '@alixex/agents-protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@types/node':
         specifier: 'catalog:'
         version: 26.2.0
