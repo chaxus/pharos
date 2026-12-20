@@ -229,7 +229,7 @@ Exit codes:
   ${EXIT.ERROR}  runtime failure
   ${EXIT.CONFIG}  bad usage or missing configuration
 
-Docs: https://github.com/chaxus/agents`;
+Docs: https://github.com/chaxus/pharos`;
 }
 
 export interface StatusReport {

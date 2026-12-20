@@ -3,7 +3,7 @@
 [简体中文](./README.zh-CN.md)
 
 TypeScript definitions for every WebSocket message exchanged between the web console, the relay
-and the device CLI of [agents](https://github.com/chaxus/agents) — the **single source of truth**
+and the device CLI of [agents](https://github.com/chaxus/pharos) — the **single source of truth**
 for all three.
 
 Zero dependencies, no build step: `exports` points straight at the TypeScript source, so a
@@ -83,4 +83,4 @@ rather than mid-session.
 
 ## License
 
-MIT. Part of [agents](https://github.com/chaxus/agents).
+MIT. Part of [agents](https://github.com/chaxus/pharos).

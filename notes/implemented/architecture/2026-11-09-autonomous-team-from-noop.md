@@ -1,23 +1,23 @@
 # 2026-11-09 · 架构择优：agents 控制面 + noop 自治团队层
 
-Status: proposed
+Status: implemented
 
 > 对照：[chaxus/noop](https://github.com/chaxus/noop)（上游 [huacnlee/noop](https://github.com/huacnlee/noop)）与本仓库。  
 > 问的是「哪个更好、采用最好的架构」，不是「喜欢哪边的口号就整仓替换」。  
-> 相关：[2026-08-02 转向](../../implemented/architecture/2026-08-02-pivot-to-cloudflare.md)、[2026-08-09 通信](../../implemented/architecture/2026-08-09-communication-transport.md)、[第一天事后](../../postmortem/2026-08-02-first-day-in-production.md)、[nsh 提案](./2026-11-06-nsh-mac-remote-agent.md)。
+> 相关：[2026-08-02 转向](./2026-08-02-pivot-to-cloudflare.md)、[2026-08-09 通信](./2026-08-09-communication-transport.md)、[第一天事后](../../postmortem/2026-08-02-first-day-in-production.md)、[nsh 提案](../../proposed/architecture/2026-11-06-nsh-mac-remote-agent.md)。
 
 ## 0. 结论（先读这段）
 
 **没有整体赢家。按层拆开后，最优架构是混合体：**
 
-| 层         | 采用                        | 一句话                                                                                       |
-| ---------- | --------------------------- | -------------------------------------------------------------------------------------------- |
-| 实时控制面 | **agents**                  | 出站 WSS + DO 扇出 + 类型化协议；适合会话流与中途审批                                        |
-| 执行与权限 | **agents**                  | Agent SDK / ACP；`canUseTool`；远程 = 本机；禁止 `permissionMode` / `allowedTools` 覆盖      |
-| 产品大脑   | **noop**                    | 任务拆解、角色、routines、决策卡、分级自治、安静通知、medic                                  |
-| 团队持久态 | **noop 语义 + agents 承载** | Markdown 工作台（tasks/decisions/memory）镜像进 DO；认领用 DO 租约，不以文件同步替代实时总线 |
-| 客户端壳   | **并行**                    | 现有 web 控制台 + [nsh](./2026-11-06-nsh-mac-remote-agent.md)；消息架构要能承载决策卡        |
-| 运维纪律   | **noop**                    | CF Free `TARGET` / shed、安装自愈、Web Push（agents 已落地）                                 |
+| 层         | 采用                        | 一句话                                                                                                          |
+| ---------- | --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 实时控制面 | **agents**                  | 出站 WSS + DO 扇出 + 类型化协议；适合会话流与中途审批                                                           |
+| 执行与权限 | **agents**                  | Agent SDK / ACP；`canUseTool`；远程 = 本机；禁止 `permissionMode` / `allowedTools` 覆盖                         |
+| 产品大脑   | **noop**                    | 任务拆解、角色、routines、决策卡、分级自治、安静通知、medic                                                     |
+| 团队持久态 | **noop 语义 + agents 承载** | Markdown 工作台（tasks/decisions/memory）镜像进 DO；认领用 DO 租约，不以文件同步替代实时总线                    |
+| 客户端壳   | **并行**                    | 现有 web 控制台 + [nsh](../../proposed/architecture/2026-11-06-nsh-mac-remote-agent.md)；消息架构要能承载决策卡 |
+| 运维纪律   | **noop**                    | CF Free `TARGET` / shed、安装自愈、Web Push（agents 已落地）                                                    |
 
 **否决**：用 noop 整仓替换 agents；用 agents 继续只做「会话看板」而丢掉自治团队。
 

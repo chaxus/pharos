@@ -4,7 +4,7 @@ import { t, setLocale, LOCALES } from '../lib/i18n.ts';
 import { primaryDevice } from '../session-derive.ts';
 import type { Store } from '../store.ts';
 
-const REPO_URL = 'https://github.com/chaxus/agents';
+const REPO_URL = 'https://github.com/chaxus/pharos';
 
 export function appbarView(store: Store) {
   return View('header')

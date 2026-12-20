@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 相关：[2026-11-09 自治团队架构](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)、[2026-11-06 nsh 多端提案](../../proposed/architecture/2026-11-06-nsh-mac-remote-agent.md)。
+> 相关：[2026-11-09 自治团队架构](../architecture/2026-11-09-autonomous-team-from-noop.md)、[2026-11-06 nsh 多端提案](../../proposed/architecture/2026-11-06-nsh-mac-remote-agent.md)。
 
 ## 背景
 

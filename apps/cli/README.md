@@ -3,7 +3,7 @@
 [简体中文](./README.zh-CN.md)
 
 The only thing you install on a machine. It dials **out** to your
-[agents](https://github.com/chaxus/agents) relay, and when a task arrives it hosts the session
+[agents](https://github.com/chaxus/pharos) relay, and when a task arrives it hosts the session
 locally through the Claude Agent SDK: messages stream back to the web console, tool calls that
 need permission are parked until you approve them from your phone, irreversible Bash is upgraded
 to a **decision card** (options + recommendation) via `@alixex/agents-fleet` gates, and the
@@ -153,7 +153,7 @@ is treated as a denial, so a forgotten prompt cannot pin a session open forever.
 
 There is no shared service to sign up for, and no relay URL is built into this package. Every
 user deploys their own — it takes about two minutes and runs on Cloudflare's free plan. See
-the [project README](https://github.com/chaxus/agents#setting-it-up).
+the [project README](https://github.com/chaxus/pharos#setting-it-up).
 
 Pointing this CLI at somebody else's deployment does not work: the access key is that
 deployment's `AGENTS_KEY`, so the handshake comes back `401` and the CLI **stops rather than
@@ -168,8 +168,8 @@ it into an issue, a screenshot or a shared config.
 
 This CLI lets a remote agent run commands and edit files on your machine. Deploy it with the
 same care you would an exposed SSH port — see
-[SECURITY.md](https://github.com/chaxus/agents/blob/main/SECURITY.md).
+[SECURITY.md](https://github.com/chaxus/pharos/blob/main/SECURITY.md).
 
 ## License
 
-MIT. Part of [agents](https://github.com/chaxus/agents).
+MIT. Part of [agents](https://github.com/chaxus/pharos).

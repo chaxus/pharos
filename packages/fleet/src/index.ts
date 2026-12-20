@@ -7,7 +7,7 @@
  * through permissionMode / allowedTools from here.
  *
  * Concepts and several pure helpers are adapted from huacnlee/noop (MIT).
- * See notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md.
+ * See notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md.
  */
 
 export type { AutonomyConfig, AutonomyLevel, FleetConfig, OpenDecision, ProposedTask } from './types.ts';

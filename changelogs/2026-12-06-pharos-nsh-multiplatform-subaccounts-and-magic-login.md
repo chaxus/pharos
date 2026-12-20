@@ -4,7 +4,7 @@
 
 Pharos needed to evolve from a single-platform web console (`apps/relay-cf/web`) driving Claude Code into a full 6-platform control plane (Web, macOS, Windows, Linux, iOS, Android) adopting `noop`'s IM-first autonomous workflow, `deepseek-harness`'s streaming ergonomics, multi-harness support (`cursor-agent` + generic ACP), zero-SSO built-in multi-account isolation, and zero-typing sign-in (`agents open` one-time magic links + QR codes).
 
-Prior design context: [`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](../notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md) and [`notes/implemented/feature/2026-12-06-nsh-multiplatform-control-plane.md`](../notes/implemented/feature/2026-12-06-nsh-multiplatform-control-plane.md).
+Prior design context: [`notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md`](../notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md) and [`notes/implemented/feature/2026-12-06-nsh-multiplatform-control-plane.md`](../notes/implemented/feature/2026-12-06-nsh-multiplatform-control-plane.md).
 
 ## Thinking
 

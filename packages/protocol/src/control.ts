@@ -28,7 +28,7 @@ export interface PermissionRequest {
  * Distinct from {@link PermissionRequest} on purpose. `kind: 'decision'` on the wire already
  * means "a permission was answered"; choice cards are the noop-style business question the
  * composer stands in for (merge? publish? which of these tasks?). See
- * notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md.
+ * notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md.
  */
 export interface ChoiceRequest {
   choiceId: string;

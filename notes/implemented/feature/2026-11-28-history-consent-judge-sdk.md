@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 母决策：[自治团队架构](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)。  
+> 母决策：[自治团队架构](../architecture/2026-11-09-autonomous-team-from-noop.md)。  
 > 并列：[手机派活补齐](./2026-11-28-phone-ops-models-push.md)。
 
 ## 做了什么

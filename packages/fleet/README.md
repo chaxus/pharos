@@ -5,7 +5,7 @@ parsing, auto-choice, and hard gates. No DOM, no wrangler, no session host.
 
 **Architecture choice:** agents keeps the realtime control plane (WSS + DO +
 `canUseTool`); this package ports noop's _team brain_ semantics. See
-[`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](../../notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
+[`notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md`](../../notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md).
 
 **Gates (noop-aligned):** `APPROVABLE_GATES` unlock for one run after an owner
 tap; `ALWAYS_GATES` and `[gates].extra` never unlock. agents applies them inside

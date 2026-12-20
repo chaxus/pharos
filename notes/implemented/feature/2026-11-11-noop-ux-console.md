@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 母决策：[自治团队架构](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)。  
+> 母决策：[自治团队架构](../architecture/2026-11-09-autonomous-team-from-noop.md)。  
 > 对照：[huacnlee/noop](https://github.com/huacnlee/noop) 的 `app/App.tsx` / `notify.ts` / 决策卡闭环。
 
 ## 做了什么

@@ -3,7 +3,7 @@
 Status: implemented
 
 > 对照：noop 用 Bun；本仓库被问「是否也改成 Bun，性能会不会更好」。  
-> 相关：[noop 混合架构](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)、[可发布包](./2026-08-18-publishable-packages.md)、[第一天事后](../../postmortem/2026-08-02-first-day-in-production.md)。
+> 相关：[noop 混合架构](../architecture/2026-11-09-autonomous-team-from-noop.md)、[可发布包](./2026-08-18-publishable-packages.md)、[第一天事后](../../postmortem/2026-08-02-first-day-in-production.md)。
 
 ## 结论
 

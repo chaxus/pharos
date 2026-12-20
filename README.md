@@ -20,17 +20,17 @@ Pharos combines a **real-time outbound WebSocket control plane** (Cloudflare Wor
 
 ## What it does
 
-|                                 |                                                                                                                         |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| **6-platform client (`nsh`)**   | One codebase targeting Web, macOS, Windows, Linux, iOS, and Android — IM split layout on desktop, drawer on mobile      |
-| **Multi-harness first-class**   | Built-in Claude Agent SDK, auto-detected native `cursor-agent` (never `--yolo`), and generic ACP stdio harnesses        |
-| **Remote = local permissions**  | Mid-turn `canUseTool` approvals straight to your phone; respects `~/.claude/settings.json` with zero bypass overrides   |
-| **Decision cards & hard gates** | Irreversible Bash (`merge`, `force-push`, `publish`) becomes a choice card; `gh repo delete` / `rm -rf /` stay locked   |
-| **Streaming UX & deliverables** | Collapsible execution traces, unified Diff & changed-files card, workspace file drawer, `/` & `@` triggers              |
-| **Client-side Secret Mask**     | Redacts API keys (`sk-`, `ghp_`, `AKIA`), `Bearer` tokens, and `.env` secrets by default with a per-block reveal        |
-| **Fleet autonomy (optional)**   | Seed a local team workbench (`agents fleet-init`); background routines, medic self-repair, and graduated autonomy       |
-| **Built-in multi-account**      | Zero-SSO sub-account keys (`phk_…`, SHA-256 hashed) + RFC 8628 `agents login` pairing + optional GitHub/Google SSO      |
-| **Logs, tokens & preview**      | Browse authoritative local transcripts, export Markdown/JSONL, count real tokens per model, and proxy local dev servers |
+|                                 |                                                                                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **6-platform ADE (`nsh`)**      | One codebase for Web, macOS, Windows, Linux, iOS, and Android — 3-pane desktop Inspector (Changes/Artifacts/Files), `Cmd+K` palette, mobile drawer |
+| **Multi-harness & Worktrees**   | Claude Agent SDK, native `cursor-agent` (never `--yolo`), generic ACP harnesses, plus isolated Git Worktrees with one-click PR/Merge/Clean         |
+| **Remote = local permissions**  | Mid-turn `canUseTool` approvals straight to your phone; respects `~/.claude/settings.json` with zero bypass overrides                              |
+| **Decision cards & hard gates** | Irreversible Bash (`merge`, `force-push`, `publish`) becomes a choice card; `gh repo delete` / `rm -rf /` stay locked                              |
+| **Streaming UX & Artifacts**    | Collapsible execution traces, unified Diff & changed-files card, interactive HTML/SVG Artifact WebView cards, `/` & `@` triggers                   |
+| **Security & E2E (optional)**   | Client-side Secret Mask, zero-dependency WebAuthn Passkeys (Face ID / Touch ID), and optional AES-256-GCM control-plane E2E encryption             |
+| **Fleet & Cron Schedules**      | Optional local team workbench (`pharos fleet-init`), routines, medic self-repair, graduated autonomy, and 5-field cron recurring schedules         |
+| **Built-in multi-account**      | Zero-SSO sub-account keys (`phk_…`, SHA-256 hashed) + RFC 8628 `pharos login` pairing + one-time `pharos open` magic link + optional SSO           |
+| **Logs, tokens & escape hatch** | Authoritative local transcripts, real per-model tokens, dev-server preview proxy, `herdr`/`tmux` terminal adoption, and on-demand screenshots      |
 
 English and Simplified Chinese, light and dark following the system.
 
@@ -138,7 +138,7 @@ Set `"dispatch": { "harness": "claude" }` (or `cursor`, `codex`, …) in `~/.con
 - **Always-blocked commands** (`gh repo delete`, `gh secret`, `rm -rf /|~`, `gates.extra`) can never be unlocked by a card.
 - **Ordinary tool asks** still follow `~/.claude/settings.json`; raising autonomy never sets `bypassPermissions`.
 
-Architecture notes: [`notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md`](./notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
+Architecture notes: [`notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md`](./notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md).
 
 ## What this costs
 

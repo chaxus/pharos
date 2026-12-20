@@ -1,6 +1,6 @@
 {
   "name": "@alixex/agents-fleet",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "Autonomous AI team primitives: graduated autonomy, decision cards, hard gates. Logic only — no DOM, no wrangler.",
   "exports": {
@@ -25,7 +25,7 @@
     "gates",
     "fleet"
   ],
-  "homepage": "https://github.com/chaxus/agents#readme",
+  "homepage": "https://github.com/chaxus/pharos#readme",
   "publishConfig": {
     "access": "public",
     "exports": {
@@ -38,7 +38,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/chaxus/agents.git",
+    "url": "git+https://github.com/chaxus/pharos.git",
     "directory": "packages/fleet"
   },
   "files": [

@@ -2,7 +2,7 @@
 
 [English](./README.md)
 
-[agents](https://github.com/chaxus/agents) 的网页控制台 / 中转 / 设备 CLI 三方之间所有 WebSocket
+[agents](https://github.com/chaxus/pharos) 的网页控制台 / 中转 / 设备 CLI 三方之间所有 WebSocket
 消息的 TypeScript 类型定义，是这三者的**单一事实来源**。
 
 零依赖、无需构建：`exports` 直接指向 TypeScript 源码，bundler 或 Node ≥ 23 拿来就能用。
@@ -77,4 +77,4 @@ id 由调用方生成：浏览器自己生成 `sessionId`，这样不用等一�
 
 ## 许可
 
-MIT。属于 [agents](https://github.com/chaxus/agents) 项目。
+MIT。属于 [agents](https://github.com/chaxus/pharos) 项目。

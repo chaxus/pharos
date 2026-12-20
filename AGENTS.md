@@ -12,18 +12,20 @@ the _why_ lives in [`notes/`](./notes/README.md), never restated here.
 A self-hosted console for driving coding agents that run on your own machines — and, in
 progress, an autonomous team layer on top of that control plane. Parts:
 
-| Part       | Directory           | What it does                                                                                                             |
-| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Relay      | `apps/relay-cf`     | Cloudflare Worker + one Durable Object: hosts the site and the console, routes WebSocket traffic, stores session history |
-| Console    | `apps/relay-cf/web` | The web UI (ranui + builder, Vite), served by the same Worker                                                            |
-| Device CLI | `apps/cli`          | Runs on each machine: dials out to the relay, hosts sessions through the Claude Agent SDK / ACP                          |
-| Protocol   | `packages/protocol` | Wire types shared by relay, CLI and web. **Single source of truth** — change it here first                               |
-| Fleet      | `packages/fleet`    | Autonomy, choice-card helpers, hard gates — product brain primitives (no DOM, no wrangler); npm: `@alixex/agents-fleet`  |
-| Templates  | `templates/fleet`   | Seed agents / memory / policies for a future fleet data directory                                                        |
+| Part           | Directory           | What it does                                                                                                                          |
+| -------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Relay          | `apps/relay-cf`     | Cloudflare Worker + Durable Objects: hosts the site and console, routes WebSocket traffic, stores session history, passkeys & leases  |
+| 6-Platform App | `apps/client-nsh`   | Primary console (`longbridge/nsh`) for Web, macOS, Windows, Linux, iOS, Android; staged into `relay-cf/public/app/` on deploy         |
+| Landing / Web  | `apps/relay-cf/web` | Zero-JS static landing page (`index.html`), PWA assets, and legacy `ranui` fallback built by Vite                                     |
+| Device CLI     | `apps/cli`          | Runs on each machine (`pharos`): dials out to the relay, hosts sessions via Claude Agent SDK / Cursor / ACP, fleet daemon & scheduler |
+| macOS Host     | `apps/host-mac`     | Experimental Rust host spike (ACP bridge + WebRTC DataChannel remote screen); not on the main release path                            |
+| Protocol       | `packages/protocol` | Wire types & optional E2E helpers shared by relay, CLI and clients. **Single source of truth** — change it here first                 |
+| Fleet          | `packages/fleet`    | Autonomy, choice-card helpers, hard gates — product brain primitives (no DOM, no wrangler); npm: `@alixex/agents-fleet`               |
+| Templates      | `templates/fleet`   | Seed agents / memory / policies for the local fleet data directory                                                                    |
 
 Why this shape and not ttyd / tmux / Tailscale: [the pivot note](./notes/implemented/architecture/2026-08-02-pivot-to-cloudflare.md).
 The hybrid with noop's autonomous team (agents keeps the realtime control plane and
-remote=local permissions; fleet brain comes from noop): [the architecture note](./notes/proposed/architecture/2026-11-09-autonomous-team-from-noop.md).
+remote=local permissions; fleet brain comes from noop): [the architecture note](./notes/implemented/architecture/2026-11-09-autonomous-team-from-noop.md).
 The device installs **one** command, and that constraint is the product.
 
 Inside the relay, `src/hub.ts` only routes and fans out WebSocket traffic; every SQL statement

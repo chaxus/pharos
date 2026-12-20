@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 相关：[多 agent 与 provider](./2026-08-03-multi-agent-and-providers.md)、[noop 自治团队](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)。  
+> 相关：[多 agent 与 provider](./2026-08-03-multi-agent-and-providers.md)、[noop 自治团队](../architecture/2026-11-09-autonomous-team-from-noop.md)。  
 > ACP 对接形状参考 [yetone/magpie](https://github.com/yetone/magpie)（`codex-acp` / `claude-agent-acp` / `pi-acp` 等）。
 
 ## 做了什么

@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 母决策：[自治团队架构](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)。  
+> 母决策：[自治团队架构](../architecture/2026-11-09-autonomous-team-from-noop.md)。  
 > 前序：[noop 表面补齐](./2026-11-11-noop-full-surface.md)、[门禁对齐](./2026-11-11-fleet-gates-align-noop.md)。
 
 ## 做了什么

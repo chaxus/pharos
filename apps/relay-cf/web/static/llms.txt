@@ -5,7 +5,7 @@
 > agent, approve or deny the tool calls it wants to make, dispatch new tasks, and proxy a
 > machine's local dev server into your browser.
 
-Source: https://github.com/chaxus/agents
+Source: https://github.com/chaxus/pharos
 
 ## What it is
 
@@ -47,11 +47,11 @@ pnpm --filter agents-cli start
 It lets a remote agent run commands and change files on your computer. Deploy it with the
 care you would give an exposed SSH port. The CLI allows read-only tools by default;
 anything that writes or executes waits for approval in the browser.
-See https://github.com/chaxus/agents/blob/main/SECURITY.md
+See https://github.com/chaxus/pharos/blob/main/SECURITY.md
 
 ## Docs
 
-- README: https://github.com/chaxus/agents/blob/main/README.md
-- Contributor/agent conventions: https://github.com/chaxus/agents/blob/main/AGENTS.md
-- Relay: https://github.com/chaxus/agents/blob/main/apps/relay-cf/README.md
-- Device CLI: https://github.com/chaxus/agents/blob/main/apps/cli/README.md
+- README: https://github.com/chaxus/pharos/blob/main/README.md
+- Contributor/agent conventions: https://github.com/chaxus/pharos/blob/main/AGENTS.md
+- Relay: https://github.com/chaxus/pharos/blob/main/apps/relay-cf/README.md
+- Device CLI: https://github.com/chaxus/pharos/blob/main/apps/cli/README.md

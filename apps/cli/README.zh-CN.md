@@ -3,7 +3,7 @@
 [English](./README.md)
 
 一台机器上**只需要装这一个东西**。它主动**拨出**连到你的
-[agents](https://github.com/chaxus/agents) 中转；任务到达时，用 Claude Agent SDK 在本地托管会话：
+[agents](https://github.com/chaxus/pharos) 中转；任务到达时，用 Claude Agent SDK 在本地托管会话：
 消息实时流回网页控制台，需要授权的工具调用会挂起等你在手机上批准，不可逆 Bash 经
 `@alixex/agents-fleet` 门禁升级为**决策卡**（选项 + 推荐），dev server 的预览隧道也走同一条连接。
 
@@ -134,7 +134,7 @@ agents 只多做一件事：把批准这个动作**送出去**——询问出现
 ## 中转得是你自己的
 
 这里没有一个公共服务可以注册，这个包里也**没有内置任何中转地址**。每个人部署自己的那一份——
-大约两分钟，跑在 Cloudflare 免费额度内。见[项目 README](https://github.com/chaxus/agents#装起来)。
+大约两分钟，跑在 Cloudflare 免费额度内。见[项目 README](https://github.com/chaxus/pharos#装起来)。
 
 把这个 CLI 指向别人的部署是行不通的：访问密钥就是那份部署的 `AGENTS_KEY`，
 握手会返回 `401`，此时 CLI **直接停下并告诉你原因，而不是反复重连**。
@@ -146,8 +146,8 @@ agents 只多做一件事：把批准这个动作**送出去**——询问出现
 ## 安全
 
 这个 CLI 会让远端 agent 在你的机器上跑命令、改文件。请按对待暴露在外的 SSH 端口那样的谨慎程度部署——
-见 [SECURITY.md](https://github.com/chaxus/agents/blob/main/SECURITY.md)。
+见 [SECURITY.md](https://github.com/chaxus/pharos/blob/main/SECURITY.md)。
 
 ## 许可
 
-MIT。属于 [agents](https://github.com/chaxus/agents) 项目。
+MIT。属于 [agents](https://github.com/chaxus/pharos) 项目。

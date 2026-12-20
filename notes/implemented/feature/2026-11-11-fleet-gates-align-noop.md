@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 母决策：[2026-11-09 自治团队架构](../../proposed/architecture/2026-11-09-autonomous-team-from-noop.md)。  
+> 母决策：[2026-11-09 自治团队架构](../architecture/2026-11-09-autonomous-team-from-noop.md)。  
 > 权限事后：[2026-08-02 第一天](../../postmortem/2026-08-02-first-day-in-production.md)。
 
 ## 做了什么
